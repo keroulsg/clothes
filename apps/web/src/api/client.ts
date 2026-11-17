@@ -267,6 +267,20 @@ class ApiClient {
       }
     },
 
+    forgotPassword: async (email: string): Promise<{ message: string; status: string; debug_token?: string }> => {
+      return this.request('/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      });
+    },
+
+    resetPassword: async (payload: { email: string; token: string; password: string; password_confirmation: string }): Promise<{ message: string; status: string }> => {
+      return this.request('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+
     registerCompany: async (payload: { company_name: string; subdomain?: string; owner_name: string; email: string; password: string; phone?: string; plan_tier?: string }): Promise<LoginResponse> => {
       const res = await this.request<any>('/auth/register-company', {
         method: 'POST',
@@ -2451,6 +2465,18 @@ class ApiClient {
     },
     getActiveOverrides: async (): Promise<{ overrides: any[] }> => {
       return this.request('/subscription/overrides');
+    },
+    submitPaymentRequest: async (formData: FormData): Promise<{ message: string; payment_request: any }> => {
+      return this.request('/subscriptions/payment-requests', {
+        method: 'POST',
+        body: formData,
+      });
+    },
+    getMyLatestPaymentRequest: async (): Promise<{ latest_payment_request: any }> => {
+      return this.request('/subscriptions/payment-requests/my-latest');
+    },
+    getMySubscriptionStatus: async (): Promise<any> => {
+      return this.request('/subscriptions/my-status');
     },
   };
 

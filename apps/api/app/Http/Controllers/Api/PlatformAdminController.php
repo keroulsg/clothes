@@ -4,8 +4,12 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\FactorySubscription;
+use App\Models\MarketplaceRequesterSubscription;
+use App\Models\SubscriptionPaymentRequest;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\SubscriptionUsageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -121,10 +125,39 @@ class PlatformAdminController extends Controller
         }
 
         $totalTenants = Tenant::withoutGlobalScopes()->count();
-        $activeTenants = Tenant::withoutGlobalScopes()->where('status', 'active')->count();
+        $activeSubscribers = Tenant::withoutGlobalScopes()->where('status', 'active')->count();
         $trialTenants = Tenant::withoutGlobalScopes()->where('status', 'trial')->count();
         $suspendedTenants = Tenant::withoutGlobalScopes()->where('status', 'suspended')->count();
-        $totalUsers = \App\Models\User::withoutGlobalScopes()->count();
+        $pendingPaymentTenants = Tenant::withoutGlobalScopes()->whereIn('status', ['pending_payment', 'pending_review', 'pending_approval'])->count();
+        $totalUsers = User::withoutGlobalScopes()->count();
+
+        // Subscriptions
+        $activeErpSubscriptions = FactorySubscription::withoutGlobalScopes()->where('status', 'active')->count();
+        $activeWwSubscriptions = MarketplaceRequesterSubscription::withoutGlobalScopes()->where('status', 'active')->count();
+
+        // Expired Subscriptions
+        $expiredSubscriptions = FactorySubscription::withoutGlobalScopes()
+            ->where(function ($q) {
+                $q->where('status', 'expired')
+                  ->orWhere(function ($sub) {
+                      $sub->whereNotNull('current_period_end')->where('current_period_end', '<', now());
+                  });
+            })->count();
+
+        // Payment Requests
+        $pendingReviews = SubscriptionPaymentRequest::withoutGlobalScopes()->where('status', 'pending')->count();
+        $approvedPaymentsCount = SubscriptionPaymentRequest::withoutGlobalScopes()->where('status', 'approved')->count();
+        $rejectedPaymentsCount = SubscriptionPaymentRequest::withoutGlobalScopes()->where('status', 'rejected')->count();
+
+        // Real Verified Revenue from approved payment requests only
+        $verifiedRevenue = (float) SubscriptionPaymentRequest::withoutGlobalScopes()
+            ->where('status', 'approved')
+            ->sum('submitted_amount');
+
+        // Pending Revenue
+        $pendingRevenue = (float) SubscriptionPaymentRequest::withoutGlobalScopes()
+            ->where('status', 'pending')
+            ->sum('submitted_amount');
 
         $tierCounts = [
             'starter' => Tenant::withoutGlobalScopes()->where('plan_tier', 'starter')->count(),
@@ -141,9 +174,20 @@ class PlatformAdminController extends Controller
         return response()->json([
             'metrics' => [
                 'total_tenants' => $totalTenants,
-                'active_tenants' => $activeTenants,
+                'active_tenants' => $activeSubscribers,
+                'active_subscribers' => $activeSubscribers,
                 'trial_tenants' => $trialTenants,
                 'suspended_tenants' => $suspendedTenants,
+                'pending_payment_tenants' => $pendingPaymentTenants,
+                'pending_payment_reviews' => $pendingReviews,
+                'pending_reviews_count' => $pendingReviews,
+                'approved_payments_count' => $approvedPaymentsCount,
+                'rejected_payments_count' => $rejectedPaymentsCount,
+                'active_erp_subscriptions' => $activeErpSubscriptions,
+                'active_ww_subscriptions' => $activeWwSubscriptions,
+                'expired_subscriptions' => $expiredSubscriptions,
+                'verified_revenue' => $verifiedRevenue,
+                'pending_revenue' => $pendingRevenue,
                 'total_users' => $totalUsers,
                 'tier_counts' => $tierCounts,
             ],
@@ -153,7 +197,7 @@ class PlatformAdminController extends Controller
     }
 
     /**
-     * دليل المستأجرين والمصانع المسجلة في النظام (Tenants Directory)
+     * دليل المشتركين والمستأجرين في النظام (Subscribers Directory)
      */
     public function tenants(Request $request): JsonResponse
     {
@@ -170,10 +214,11 @@ class PlatformAdminController extends Controller
             ->orderBy('created_at', 'desc');
 
         if ($request->filled('search')) {
-            $search = $request->query('search');
+            $search = trim($request->query('search'));
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
                   ->orWhere('code', 'like', "%{$search}%")
+                  ->orWhere('id', 'like', "%{$search}%")
                   ->orWhere('subdomain', 'like', "%{$search}%");
             });
         }
@@ -186,10 +231,65 @@ class PlatformAdminController extends Controller
             $query->where('plan_tier', $request->query('plan_tier'));
         }
 
-        $perPage = min(max((int) $request->query('per_page', 15), 5), 50);
-        $tenants = $query->paginate($perPage);
+        if ($request->filled('payment_status') && $request->query('payment_status') !== 'all') {
+            if ($request->query('payment_status') === 'paid') {
+                $query->whereRaw("json_extract(settings, '$.subscription.is_paid') = 1");
+            } elseif ($request->query('payment_status') === 'unpaid') {
+                $query->where(function ($q) {
+                    $q->whereRaw("json_extract(settings, '$.subscription.is_paid') = 0")
+                      ->orWhereNull('settings');
+                });
+            }
+        }
 
-        return response()->json($tenants);
+        $perPage = min(max((int) $request->query('per_page', 15), 5), 50);
+        $paginated = $query->paginate($perPage);
+
+        // Enhance collection with live subscription and payment info
+        $paginated->getCollection()->transform(function ($tenant) {
+            $latestPayment = SubscriptionPaymentRequest::withoutGlobalScopes()
+                ->where('tenant_id', $tenant->id)
+                ->latest()
+                ->first();
+
+            $pendingPaymentsCount = SubscriptionPaymentRequest::withoutGlobalScopes()
+                ->where('tenant_id', $tenant->id)
+                ->where('status', 'pending')
+                ->count();
+
+            $erpSub = FactorySubscription::withoutGlobalScopes()
+                ->where('tenant_id', $tenant->id)
+                ->with('plan')
+                ->first();
+
+            return [
+                'id' => $tenant->id,
+                'name' => $tenant->name,
+                'code' => $tenant->code,
+                'subdomain' => $tenant->subdomain,
+                'domain' => $tenant->subdomain ? "{$tenant->subdomain}.garmentos.cloud" : null,
+                'tenant_type' => $tenant->tenant_type ?? 'factory',
+                'status' => $tenant->status,
+                'plan_tier' => $tenant->plan_tier,
+                'is_paid' => $tenant->isPaid(),
+                'has_active_access' => $tenant->hasActiveAccess(),
+                'users_count' => $tenant->users_count,
+                'branches_count' => $tenant->branches_count,
+                'created_at' => $tenant->created_at?->toIso8601String(),
+                'expires_at' => $tenant->settings['subscription']['expires_at'] ?? $erpSub?->current_period_end?->toIso8601String(),
+                'latest_payment' => $latestPayment ? [
+                    'id' => $latestPayment->id,
+                    'status' => $latestPayment->status,
+                    'amount' => (float) $latestPayment->submitted_amount,
+                    'payment_method' => $latestPayment->payment_method,
+                    'transfer_reference' => $latestPayment->transfer_reference,
+                    'created_at' => $latestPayment->created_at?->toIso8601String(),
+                ] : null,
+                'pending_payment_requests_count' => $pendingPaymentsCount,
+            ];
+        });
+
+        return response()->json($paginated);
     }
 
     /**
@@ -211,15 +311,57 @@ class PlatformAdminController extends Controller
             }])
             ->findOrFail($id);
 
+        $erpSub = FactorySubscription::withoutGlobalScopes()
+            ->where('tenant_id', $id)
+            ->with(['plan.meters'])
+            ->first();
+
+        $wwSub = MarketplaceRequesterSubscription::withoutGlobalScopes()
+            ->where('tenant_id', $id)
+            ->first();
+
+        $paymentRequests = SubscriptionPaymentRequest::withoutGlobalScopes()
+            ->where('tenant_id', $id)
+            ->with('reviewer:id,name,email')
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        $usageReport = null;
+        try {
+            $usageReport = app(SubscriptionUsageService::class)->getTenantUsageReport($id);
+        } catch (\Throwable $e) {
+            // Safe fallback
+        }
+
         $auditLogs = AuditLog::withoutGlobalScopes()
             ->where('tenant_id', $id)
             ->with('user:id,name,email')
             ->orderBy('created_at', 'desc')
-            ->take(15)
+            ->take(20)
             ->get();
 
         return response()->json([
-            'tenant' => $tenant,
+            'tenant' => [
+                'id' => $tenant->id,
+                'name' => $tenant->name,
+                'code' => $tenant->code,
+                'subdomain' => $tenant->subdomain,
+                'status' => $tenant->status,
+                'plan_tier' => $tenant->plan_tier,
+                'currency' => $tenant->currency,
+                'timezone' => $tenant->timezone,
+                'tenant_type' => $tenant->tenant_type ?? 'factory',
+                'is_paid' => $tenant->isPaid(),
+                'has_active_access' => $tenant->hasActiveAccess(),
+                'created_at' => $tenant->created_at?->toIso8601String(),
+                'settings' => $tenant->settings,
+                'branches' => $tenant->branches,
+                'users' => $tenant->users,
+            ],
+            'erp_subscription' => $erpSub,
+            'marketplace_subscription' => $wwSub,
+            'payment_history' => $paymentRequests,
+            'usage_report' => $usageReport,
             'audit_logs' => $auditLogs,
         ]);
     }

@@ -96,20 +96,71 @@ class IdentifyTenant
                 }
             }
 
-            // 5. التحقق من انتهاء الفترة التجريبية لمصانع الـ ERP (Trial Expiration Enforcement)
-            if ($user->role !== 'platform_admin' && !$tenant->isMarketplaceRequester() && $tenant->isTrialExpired()) {
-                $isAllowedForExpiredTrial = $request->is('api/v1/tenant/profile')
-                    || $request->is('api/v1/tenant/subscription*')
-                    || $request->is('api/v1/auth/*');
+            // 4.6 حظر المصانع غير المسددة أو التي بانتظار اعتماد السداد (Payment Gating & Commercial Lifecycle)
+            if ($user->role !== 'platform_admin' && !$tenant->isMarketplaceRequester()) {
+                $isPendingPayment = in_array($tenant->status, ['pending_payment', 'pending_review', 'pending_approval'], true);
 
-                if (!$isAllowedForExpiredTrial) {
-                    return response()->json([
-                        'error' => 'TrialExpired',
-                        'message' => 'انتهت الفترة التجريبية للشركة. يرجى سداد وتفعيل الاشتراك لاستئناف العمليات.',
-                        'trial_ends_at' => $tenant->settings['subscription']['trial_ends_at'] ?? null,
-                        'subscription_status' => 'trial_expired',
-                        'action_required' => 'subscription_payment',
-                    ], 402);
+                if ($isPendingPayment) {
+                    $isAllowedWhilePending = $request->is('api/v1/tenant/profile')
+                        || $request->is('api/v1/auth/*')
+                        || $request->is('api/v1/subscription*')
+                        || $request->is('api/v1/tenant/subscription*')
+                        || $request->is('api/v1/tenant/payment*')
+                        || $request->is('api/v1/waslat-worsh*');
+
+                    if (!$isAllowedWhilePending) {
+                        return response()->json([
+                            'error' => 'SUBSCRIPTION_PENDING_APPROVAL',
+                            'error_code' => 'SUBSCRIPTION_PENDING_APPROVAL',
+                            'message' => 'حساب المصنع بانتظار سداد وتأكيد الاشتراك عبر إنستاباي. يرجى إتمام التحويل ورفع إثبات الدفع للاعتماد.',
+                            'tenant_status' => $tenant->status,
+                            'is_paid' => false,
+                            'action_required' => 'payment_submission',
+                            'payment_instructions' => [
+                                'instapay_address' => 'garmentos@instapay',
+                                'bank_name' => 'البنك الأهلي المصري (NBE)',
+                                'account_number' => '12345678901234',
+                            ],
+                        ], 402);
+                    }
+                }
+            }
+
+            // 5. التحقق من انتهاء الفترة التجريبية أو صلاحية الاشتراك (Subscription & Trial Expiration Enforcement)
+            if ($user->role !== 'platform_admin' && !$tenant->isMarketplaceRequester()) {
+                if ($tenant->isTrialExpired()) {
+                    $isAllowedForExpiredTrial = $request->is('api/v1/tenant/profile')
+                        || $request->is('api/v1/tenant/subscription*')
+                        || $request->is('api/v1/subscription*')
+                        || $request->is('api/v1/auth/*');
+
+                    if (!$isAllowedForExpiredTrial) {
+                        return response()->json([
+                            'error' => 'TrialExpired',
+                            'error_code' => 'TrialExpired',
+                            'message' => 'انتهت الفترة التجريبية للشركة. يرجى سداد وتفعيل الاشتراك لاستئناف العمليات.',
+                            'trial_ends_at' => $tenant->settings['subscription']['trial_ends_at'] ?? null,
+                            'subscription_status' => 'trial_expired',
+                            'action_required' => 'subscription_payment',
+                        ], 402);
+                    }
+                }
+
+                if ($tenant->isSubscriptionExpired()) {
+                    $isAllowedForExpired = $request->is('api/v1/tenant/profile')
+                        || $request->is('api/v1/tenant/subscription*')
+                        || $request->is('api/v1/subscription*')
+                        || $request->is('api/v1/auth/*');
+
+                    if (!$isAllowedForExpired) {
+                        return response()->json([
+                            'error' => 'SUBSCRIPTION_EXPIRED',
+                            'error_code' => 'SUBSCRIPTION_EXPIRED',
+                            'message' => 'انتهت صلاحية اشتراك المصنع. يرجى سداد وتجديد الاشتراك لاستئناف العمليات.',
+                            'subscription_status' => 'expired',
+                            'action_required' => 'subscription_renewal',
+                        ], 402);
+                    }
                 }
             }
 

@@ -73,6 +73,7 @@ const TenantSubscriptionView = lazy(() => import('./components/subscription/Tena
 const FactorySettingsView = lazy(() => import('./components/settings/FactorySettingsView').then(m => ({ default: m.FactorySettingsView })));
 const WaslatWorshTab = lazy(() => import('./components/marketplace/WaslatWorshTab').then(m => ({ default: m.WaslatWorshTab })));
 const WaslatWorshRequesterPortal = lazy(() => import('./components/marketplace/WaslatWorshRequesterPortal').then(m => ({ default: m.WaslatWorshRequesterPortal })));
+const TenantPaymentGatingView = lazy(() => import('./components/subscription/TenantPaymentGatingView').then(m => ({ default: m.TenantPaymentGatingView })));
 
 const TabLoadingFallback = ({ isAr }: { isAr: boolean }) => (
   <div className="flex flex-col items-center justify-center p-16 space-y-4 min-h-[360px] bg-white/60 dark:bg-slate-900/60 rounded-2xl border border-slate-200/80 dark:border-slate-800 backdrop-blur-sm">
@@ -1245,6 +1246,12 @@ export function App() {
     setTenantName(tenant.name);
     setTenantCode(tenant.code);
     setIsRegisterModalOpen(false);
+
+    if ((tenant as any)?.status === 'pending_payment' || (tenant as any)?.payment_required || (tenant as any)?.has_active_access === false) {
+      // Keep on dedicated commercial gating view
+      return;
+    }
+
     navigateToRoute('erp', 'dashboard');
     await loadBackendData();
   };
@@ -1512,6 +1519,45 @@ export function App() {
             onToggleTheme={toggleTheme}
             onLogout={handleLogout}
             onConvertedToFactory={loadBackendData}
+          />
+        </Suspense>
+      </div>
+    );
+  }
+
+  // 3.5 Factory Commercial Payment Gating
+  const isFactoryPendingPayment =
+    currentUser?.role !== 'platform_admin' &&
+    storedTenant &&
+    !isMarketplaceRequester &&
+    (
+      (storedTenant as any)?.status === 'pending_payment' ||
+      (storedTenant as any)?.status === 'pending_review' ||
+      (storedTenant as any)?.status === 'pending_approval' ||
+      ((storedTenant as any)?.payment_required && !(storedTenant as any)?.is_paid)
+    );
+
+  if (isFactoryPendingPayment) {
+    return (
+      <div dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+        <Suspense fallback={<TabLoadingFallback isAr={lang === 'ar'} />}>
+          <TenantPaymentGatingView
+            isAr={lang === 'ar'}
+            tenant={storedTenant}
+            user={currentUser}
+            onLogout={handleLogout}
+            onActivated={async () => {
+              try {
+                const profileRes: any = await api.tenant.getProfile();
+                if (profileRes?.tenant) {
+                  localStorage.setItem('garmentos_tenant_profile', JSON.stringify(profileRes.tenant));
+                  setTenantName(profileRes.tenant.name);
+                  setTenantCode(profileRes.tenant.code);
+                }
+              } catch {}
+              navigateToRoute('erp', 'dashboard');
+              await loadBackendData();
+            }}
           />
         </Suspense>
       </div>

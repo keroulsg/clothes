@@ -1021,16 +1021,17 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
                 <button
                   onClick={() => {
-                    setActiveTab('ww_payments');
+                    setActiveTab('subscriptions');
+                    setPaymentRequestsSubTab('queue');
                     setIsSidebarOpenMobile(false);
                   }}
                   className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all text-start ${
-                    activeTab === 'ww_payments' || activeTab === 'subscriptions'
+                    activeTab === 'subscriptions' && paymentRequestsSubTab === 'queue'
                       ? 'text-white shadow-md'
                       : isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                   }`}
                   style={
-                    activeTab === 'ww_payments' || activeTab === 'subscriptions'
+                    activeTab === 'subscriptions' && paymentRequestsSubTab === 'queue'
                       ? {
                           backgroundColor: 'var(--brand-primary)',
                           boxShadow: '0 4px 14px 0 rgba(70, 8, 9, 0.35)',
@@ -1082,16 +1083,17 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
                 <button
                   onClick={() => {
-                    setActiveTab('erp_subscriptions');
+                    setActiveTab('subscriptions');
+                    setPaymentRequestsSubTab('factories');
                     setIsSidebarOpenMobile(false);
                   }}
                   className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-all text-start ${
-                    activeTab === 'erp_subscriptions'
+                    activeTab === 'subscriptions' && paymentRequestsSubTab === 'factories'
                       ? 'text-white shadow-md'
                       : isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                   }`}
                   style={
-                    activeTab === 'erp_subscriptions'
+                    activeTab === 'subscriptions' && paymentRequestsSubTab === 'factories'
                       ? {
                           backgroundColor: 'var(--brand-primary)',
                           boxShadow: '0 4px 14px 0 rgba(70, 8, 9, 0.35)',
@@ -1234,7 +1236,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                         </div>
                         <div className={`text-2xl font-black ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>{metrics.total_tenants}</div>
                         <div className={`text-[11px] mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                          {isAr ? 'شركات مسجلة في النظام' : 'Registered tenants'}
+                          {isAr ? 'منشآت ومصانع مسجلة' : 'Registered tenants'}
                         </div>
                       </CCardBody>
                     </CCard>
@@ -1249,9 +1251,9 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                             <CheckCircle2 className="w-4 h-4" />
                           </div>
                         </div>
-                        <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{metrics.active_tenants}</div>
+                        <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{metrics.active_subscribers ?? metrics.active_tenants}</div>
                         <div className="text-[11px] text-emerald-600 dark:text-emerald-400/80 mt-1">
-                          {isAr ? 'سداد مفعل أو معتمد' : 'Paid & active status'}
+                          {isAr ? 'سداد مفعل ومعتمد' : 'Paid & active status'}
                         </div>
                       </CCardBody>
                     </CCard>
@@ -1261,14 +1263,16 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
                       <CCardBody className="p-5">
                         <div className="flex items-center justify-between mb-3">
-                          <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'فترات تجريبية (Trial)' : 'In Trial'}</span>
-                          <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                            <Clock className="w-4 h-4" />
+                          <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'طلبات سداد بالانتظار' : 'Pending Approvals'}</span>
+                          <div className="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                            <CreditCard className="w-4 h-4" />
                           </div>
                         </div>
-                        <div className="text-2xl font-black text-amber-600 dark:text-amber-400">{metrics.trial_tenants}</div>
-                        <div className="text-[11px] text-amber-600 dark:text-amber-400/80 mt-1">
-                          {isAr ? 'خلال فترة الـ 14 يوماً' : '14-day trial period'}
+                        <div className="text-2xl font-black text-rose-500">
+                          {metrics.pending_payment_reviews ?? 0}
+                        </div>
+                        <div className="text-[11px] text-rose-400/90 mt-1">
+                          {isAr ? 'إيصالات تحتاج مراجعة واعتماد' : 'Receipts awaiting audit'}
                         </div>
                       </CCardBody>
                     </CCard>
@@ -1278,15 +1282,68 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
                       <CCardBody className="p-5">
                         <div className="flex items-center justify-between mb-3">
-                          <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'إجمالي المستخدمين' : 'Total Users'}</span>
-                          <div className="w-8 h-8 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
-                            <Users className="w-4 h-4" />
+                          <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'إجمالي الإيراد المعتمد' : 'Verified Revenue'}</span>
+                          <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                            <DollarSign className="w-4 h-4" />
                           </div>
                         </div>
-                        <div className={`text-2xl font-black ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>{metrics.total_users}</div>
+                        <div className="text-2xl font-black text-emerald-400 font-mono">
+                          {Number(metrics.verified_revenue || 0).toLocaleString()} <span className="text-xs font-normal">ج.م</span>
+                        </div>
                         <div className={`text-[11px] mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                          {isAr ? 'عبر جميع المصانع والورش' : 'Across all tenant accounts'}
+                          {isAr ? 'محصل ومعتمد عبر البنك/InstaPay' : 'Verified bank/InstaPay'}
                         </div>
+                      </CCardBody>
+                    </CCard>
+                  </CCol>
+                </CRow>
+
+                {/* Secondary Row: Revenue in Pipeline & Status Breakdown */}
+                <CRow className="g-4">
+                  <CCol xs={12} sm={6} lg={3}>
+                    <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+                      <CCardBody className="p-4">
+                        <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'إيرادات قيد المراجعة' : 'Pending Revenue'}</span>
+                        <div className="text-xl font-bold font-mono text-amber-400 mt-1">
+                          {Number(metrics.pending_revenue || 0).toLocaleString()} <span className="text-xs font-normal">ج.م</span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-1">{isAr ? 'بانتظار تدقيق إثبات التحويل' : 'Under verification'}</div>
+                      </CCardBody>
+                    </CCard>
+                  </CCol>
+
+                  <CCol xs={12} sm={6} lg={3}>
+                    <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+                      <CCardBody className="p-4">
+                        <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'مصانع بانتظار السداد' : 'Pending Payment'}</span>
+                        <div className="text-xl font-bold text-amber-500 mt-1">
+                          {metrics.pending_tenants ?? 0}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-1">{isAr ? 'تسجيلات حديثة لم تسدد بعد' : 'Awaiting transfer'}</div>
+                      </CCardBody>
+                    </CCard>
+                  </CCol>
+
+                  <CCol xs={12} sm={6} lg={3}>
+                    <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+                      <CCardBody className="p-4">
+                        <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'اشتراكات منتهية' : 'Expired Subscriptions'}</span>
+                        <div className="text-xl font-bold text-rose-400 mt-1">
+                          {metrics.expired_subscriptions ?? 0}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-1">{isAr ? 'انتهت مدة صلاحيتها' : 'Expired access'}</div>
+                      </CCardBody>
+                    </CCard>
+                  </CCol>
+
+                  <CCol xs={12} sm={6} lg={3}>
+                    <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+                      <CCardBody className="p-4">
+                        <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'إجمالي المستخدمين' : 'Total Users'}</span>
+                        <div className={`text-xl font-bold ${isDark ? 'text-slate-100' : 'text-slate-900'} mt-1`}>
+                          {metrics.total_users ?? 0}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-1">{isAr ? 'عبر جميع المصانع والورش' : 'Registered user accounts'}</div>
                       </CCardBody>
                     </CCard>
                   </CCol>
@@ -1484,6 +1541,8 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   >
                     <option value="all">{isAr ? 'كافة حالات الاشتراك' : 'All Statuses'}</option>
                     <option value="active">{isAr ? 'نشط (Active)' : 'Active'}</option>
+                    <option value="pending_payment">{isAr ? 'بانتظار السداد (Pending Payment)' : 'Pending Payment'}</option>
+                    <option value="pending_review">{isAr ? 'بانتظار تدقيق الإيصال (Pending Review)' : 'Pending Review'}</option>
                     <option value="trial">{isAr ? 'فترة تجريبية (Trial)' : 'Trial'}</option>
                     <option value="suspended">{isAr ? 'معلق (Suspended)' : 'Suspended'}</option>
                   </CFormSelect>
@@ -1547,6 +1606,14 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                           <CTableDataCell>
                             {t.status === 'active' ? (
                               <CBadge color="success" className="text-[10px] px-2 py-0.5">{isAr ? 'نشط (Active)' : 'Active'}</CBadge>
+                            ) : t.status === 'pending_payment' ? (
+                              <CBadge color="warning" className="text-[10px] px-2 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                {isAr ? 'بانتظار السداد' : 'Pending Payment'}
+                              </CBadge>
+                            ) : t.status === 'pending_review' ? (
+                              <CBadge color="info" className="text-[10px] px-2 py-0.5 bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                                {isAr ? 'بانتظار التدقيق' : 'Pending Review'}
+                              </CBadge>
                             ) : t.status === 'trial' ? (
                               <CBadge color="warning" className="text-[10px] px-2 py-0.5">{isAr ? 'تجريبي (Trial)' : 'Trial'}</CBadge>
                             ) : (
@@ -1994,7 +2061,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         )}
 
         {/* TAB 4: PLATFORM SUBSCRIPTIONS & MANUAL APPROVAL QUEUE (Stage C.4) */}
-        {activeTab === 'subscriptions' && (
+        {(activeTab === 'subscriptions' || activeTab === 'ww_payments' || activeTab === 'erp_subscriptions') && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
@@ -2737,23 +2804,175 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </div>
           ) : (
             <>
-              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-                <div className="text-base font-bold text-slate-100">{selectedTenantForDetails.tenant.name}</div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-slate-400 pt-2 border-t border-slate-800/80">
+              {/* Tenant Overview Card */}
+              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="block text-[10px] text-slate-500">{isAr ? 'كود المستأجر' : 'Tenant Code'}</span>
-                    <span className="font-mono text-slate-800 dark:text-slate-200 font-bold">{selectedTenantForDetails.tenant.code}</span>
+                    <div className="text-base font-bold text-slate-100">{selectedTenantForDetails.tenant.name}</div>
+                    <div className="text-[11px] text-slate-400 font-mono mt-0.5">{selectedTenantForDetails.tenant.id}</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {selectedTenantForDetails.tenant.status === 'active' ? (
+                      <CBadge color="success" className="text-xs px-2.5 py-1">{isAr ? 'نشط (Active)' : 'Active'}</CBadge>
+                    ) : selectedTenantForDetails.tenant.status === 'pending_payment' ? (
+                      <CBadge color="warning" className="text-xs px-2.5 py-1 bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                        {isAr ? 'بانتظار السداد' : 'Pending Payment'}
+                      </CBadge>
+                    ) : selectedTenantForDetails.tenant.status === 'pending_review' ? (
+                      <CBadge color="info" className="text-xs px-2.5 py-1 bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                        {isAr ? 'بانتظار التدقيق' : 'Pending Review'}
+                      </CBadge>
+                    ) : selectedTenantForDetails.tenant.status === 'trial' ? (
+                      <CBadge color="warning" className="text-xs px-2.5 py-1">{isAr ? 'تجريبي (Trial)' : 'Trial'}</CBadge>
+                    ) : (
+                      <CBadge color="danger" className="text-xs px-2.5 py-1">{isAr ? 'معلق (Suspended)' : 'Suspended'}</CBadge>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-slate-400 pt-3 border-t border-slate-800/80 text-[11px]">
+                  <div>
+                    <span className="block text-[10px] text-slate-500">{isAr ? 'كود المصنع' : 'Tenant Code'}</span>
+                    <span className="font-mono text-slate-200 font-bold">{selectedTenantForDetails.tenant.code}</span>
                   </div>
                   <div>
                     <span className="block text-[10px] text-slate-500">{isAr ? 'الدومين الفرعي' : 'Subdomain'}</span>
-                    <span>{selectedTenantForDetails.tenant.subdomain}</span>
+                    <span className="text-slate-200 font-mono">{selectedTenantForDetails.tenant.subdomain}.garmentos.cloud</span>
                   </div>
                   <div>
                     <span className="block text-[10px] text-slate-500">{isAr ? 'الباقة الحالية' : 'Current Plan'}</span>
-                    <span className="capitalize font-semibold text-slate-200">{selectedTenantForDetails.tenant.plan_tier}</span>
+                    <span className="capitalize font-bold text-slate-200">{selectedTenantForDetails.tenant.plan_tier}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-slate-500">{isAr ? 'تاريخ التسجيل' : 'Registered At'}</span>
+                    <span className="text-slate-300">{selectedTenantForDetails.tenant.created_at?.split('T')[0]}</span>
                   </div>
                 </div>
               </div>
+
+              {/* ERP Subscription Details */}
+              {selectedTenantForDetails.erp_subscription && (
+                <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-bold text-xs text-slate-200 flex items-center gap-2">
+                      <CreditCard className="w-4 h-4 text-indigo-400" />
+                      <span>{isAr ? 'تفاصيل اشتراك المنظومة (ERP Subscription)' : 'ERP Subscription Details'}</span>
+                    </h4>
+                    <span className="text-[11px] font-mono text-slate-400">
+                      {selectedTenantForDetails.erp_subscription.plan_code}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-slate-400 pt-2 border-t border-slate-800/80 text-[11px]">
+                    <div>
+                      <span className="block text-[10px] text-slate-500">{isAr ? 'الحالة' : 'Status'}</span>
+                      <span className="font-bold text-slate-200 capitalize">{selectedTenantForDetails.erp_subscription.status}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-slate-500">{isAr ? 'سداد مؤكد' : 'Is Paid'}</span>
+                      <span className={`font-bold ${selectedTenantForDetails.erp_subscription.is_paid ? 'text-emerald-400' : 'text-amber-400'}`}>
+                        {selectedTenantForDetails.erp_subscription.is_paid ? (isAr ? 'نعم (مسدد)' : 'Yes') : (isAr ? 'لا (غير مسدد)' : 'No')}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-slate-500">{isAr ? 'يبدأ في' : 'Starts At'}</span>
+                      <span className="text-slate-300 font-mono">{selectedTenantForDetails.erp_subscription.starts_at?.split('T')[0] || '-'}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-slate-500">{isAr ? 'ينتهي في' : 'Ends At'}</span>
+                      <span className="text-slate-300 font-mono font-bold text-rose-300">{selectedTenantForDetails.erp_subscription.ends_at?.split('T')[0] || '-'}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Resource Meters / Usage Report */}
+              {selectedTenantForDetails.usage_report && (
+                <div className="space-y-2">
+                  <h4 className="font-bold text-xs text-slate-200 flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-purple-400" />
+                    <span>{isAr ? 'حصص الموارد والاستهلاك المسموح (12 SaaS Meters)' : 'Resource Meter Quotas & Usage'}</span>
+                  </h4>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    {Object.entries(selectedTenantForDetails.usage_report).map(([key, data]: [string, any]) => (
+                      <div key={key} className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px]">
+                        <div className="flex items-center justify-between font-medium text-slate-400">
+                          <span className="truncate">{data.label || key}</span>
+                          <span className="font-mono font-bold text-slate-200">
+                            {data.used} / {data.limit >= 999999 ? '∞' : data.limit}
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-slate-800 mt-2 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              data.percentage >= 100 ? 'bg-rose-500' : data.percentage >= 80 ? 'bg-amber-400' : 'bg-emerald-500'
+                            }`}
+                            style={{ width: `${Math.min(data.percentage || 0, 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Payment Requests History */}
+              {selectedTenantForDetails.payment_requests && selectedTenantForDetails.payment_requests.length > 0 && (
+                <div className="space-y-2">
+                  <h4 className="font-bold text-xs text-slate-200 flex items-center gap-2">
+                    <DollarSign className="w-4 h-4 text-emerald-400" />
+                    <span>{isAr ? 'سجل طلبات وإيصالات السداد (InstaPay / تحويلات)' : 'Payment Requests & Receipts History'}</span>
+                  </h4>
+                  <div className="rounded-xl border border-slate-800 overflow-hidden">
+                    <CTable responsive className="text-xs mb-0 text-slate-300">
+                      <CTableHead className="bg-slate-900 text-slate-400">
+                        <CTableRow>
+                          <CTableHeaderCell>{isAr ? 'التاريخ' : 'Date'}</CTableHeaderCell>
+                          <CTableHeaderCell>{isAr ? 'المرجع وطريقة التحويل' : 'Reference & Method'}</CTableHeaderCell>
+                          <CTableHeaderCell>{isAr ? 'المبلغ' : 'Amount'}</CTableHeaderCell>
+                          <CTableHeaderCell>{isAr ? 'الحالة' : 'Status'}</CTableHeaderCell>
+                          <CTableHeaderCell className="text-center">{isAr ? 'الإيصال' : 'Receipt'}</CTableHeaderCell>
+                        </CTableRow>
+                      </CTableHead>
+                      <CTableBody className="divide-y divide-slate-800">
+                        {selectedTenantForDetails.payment_requests.map((pr: any) => (
+                          <CTableRow key={pr.id}>
+                            <CTableDataCell className="font-mono text-[11px]">
+                              {pr.created_at ? pr.created_at.split('T')[0] : '-'}
+                            </CTableDataCell>
+                            <CTableDataCell>
+                              <div className="font-mono font-bold text-indigo-300">{pr.transfer_reference}</div>
+                              <div className="text-[10px] text-slate-500 capitalize">{pr.payment_method}</div>
+                            </CTableDataCell>
+                            <CTableDataCell className="font-mono font-bold text-emerald-400">
+                              {Number(pr.submitted_amount).toLocaleString()} {pr.currency || 'EGP'}
+                            </CTableDataCell>
+                            <CTableDataCell>
+                              <CBadge
+                                color={pr.status === 'approved' ? 'success' : pr.status === 'rejected' ? 'danger' : 'warning'}
+                                className="text-[10px]"
+                              >
+                                {pr.status === 'approved' ? (isAr ? 'معتمد' : 'Approved') : pr.status === 'rejected' ? (isAr ? 'مرفوض' : 'Rejected') : (isAr ? 'قيد التدقيق' : 'Pending')}
+                              </CBadge>
+                            </CTableDataCell>
+                            <CTableDataCell className="text-center">
+                              <CButton
+                                color="secondary"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleOpenReceipt(pr.id)}
+                                className="text-[10px] py-0.5 px-2 text-slate-300 border-slate-700 hover:bg-slate-800"
+                              >
+                                <Eye className="w-3 h-3 inline-block mr-1 rtl:ml-1" />
+                                <span>{isAr ? 'عرض' : 'View'}</span>
+                              </CButton>
+                            </CTableDataCell>
+                          </CTableRow>
+                        ))}
+                      </CTableBody>
+                    </CTable>
+                  </div>
+                </div>
+              )}
 
               {/* Users list */}
               <div>

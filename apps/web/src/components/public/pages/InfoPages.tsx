@@ -158,12 +158,12 @@ export const PricingPage: React.FC<InfoPageProps> = ({ lang, onOpenRegister }) =
           <span>{isAr ? 'خطط أسعار موحدة ومباشرة' : 'Transparent SaaS Packages'}</span>
         </div>
         <h1 className="text-3xl sm:text-5xl font-black text-slate-900 dark:text-white font-sans tracking-tight">
-          {isAr ? 'باقات اشتراك GarmentOS ERP المصممة لمصنعك' : 'GarmentOS ERP Plans Tailored to Your Factory'}
+          {isAr ? 'باقات اشتراك GarmentOS ERP وسوق وصلة ورش' : 'GarmentOS ERP Plans & Waslat Worsh Packages'}
         </h1>
         <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
           {isAr
-            ? 'ابدأ تجربة مجانية كاملة الميزات لمدة 14 يوماً بدون بطاقة ائتمان مسبقة. الترقية أو التحويل متاح بمرونة تامة.'
-            : 'Start with a 14-day free trial. No credit card required. Upgrade or adapt anytime.'}
+            ? 'اختر الباقة المناسبة لحجم مصنعك أو ورشتك. سداد آمن ومباشر عبر InstaPay والتحويلات البنكية مع اعتماد فوري وموثق.'
+            : 'Choose the ideal plan for your garment factory or workshop. Secure, transparent billing via InstaPay and bank transfers.'}
         </p>
 
         {/* Product Category Selector */}
@@ -314,13 +314,13 @@ export const PricingPage: React.FC<InfoPageProps> = ({ lang, onOpenRegister }) =
                 >
                   {productCategory === 'waslat_worsh'
                     ? (isAr ? 'اختيار باقة وصلة ورش وطرح الطلب' : 'Choose Waslat Worsh Pack')
-                    : (isAr ? 'بدء التجربة المجانية (14 يوماً)' : 'Start 14-Day Free Trial')}
+                    : (isAr ? 'طلب الاشتراك وتفعيل المصنع' : 'Subscribe & Activate Factory')}
                 </button>
                 <div className="text-center mt-2">
                   <span className="text-[10px] text-slate-400">
                     {productCategory === 'waslat_worsh'
                       ? (isAr ? `تتيح نشر ${p.quota_rfq_count || 5} طلبات قص وتشغيل` : `Includes ${p.quota_rfq_count || 5} RFQs quota`)
-                      : (isAr ? 'لا حاجة لبطاقة ائتمان مسبقة' : 'No credit card required')}
+                      : (isAr ? 'سداد فوري عبر InstaPay وتحويل بنكي' : 'Direct payment via InstaPay & Bank transfer')}
                   </span>
                 </div>
               </div>

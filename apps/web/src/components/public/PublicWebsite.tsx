@@ -198,10 +198,10 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         : 'Waslat Worsh is a cutting-floor capacity exchange. Anyone can publish RFQs, but only verified factories on the Enterprise ERP tier are eligible to submit bids to ensure technical quality.',
     },
     {
-      q: isAr ? 'هل توجد فترة تجربة مجانية، وماذا يحدث لبياناتنا بعد انتهاء التجربة؟' : 'Is there a free trial, and what happens to our data after it ends?',
+      q: isAr ? 'كيف يتم تفعيل الاشتراك وما هي وسائل السداد المتاحة؟' : 'How is subscription activated and what payment methods are supported?',
       a: isAr
-        ? 'نعم، نوفر تجربة مجانية كاملة الميزات لمدة 14 يوماً بدون الحاجة لأي بطاقة ائتمان. عند الترقية إلى أي باقة تظل جميع بياناتك وموديلاتك محفوظة دون انقطاع، مع إمكانية تصدير كافة بياناتك في أي وقت.'
-        : 'Yes, we provide a 14-day fully-featured trial with zero credit card required. All your data and models remain completely intact upon subscription.',
+        ? 'نوفر سداداً مباشراً عبر InstaPay والتحويلات البنكية. بعد تسجيل حساب مصنعك ورفع إشعار التحويل، يتم تدقيق الإيصال وتفعيل حسابك ومنظومتك السحابية بكافة ميزاتها مع الحفاظ التام على أمان بياناتك.'
+        : 'We support instant payments via InstaPay and Egyptian bank transfers. Once registered and transfer receipt uploaded, your cloud ERP is activated.',
     },
   ];
 
@@ -233,7 +233,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
               onClick={() => onOpenRegister('professional')}
               className="px-6 py-3 rounded-xl bg-white text-[var(--brand-primary)] font-black text-xs sm:text-sm hover:bg-rose-50 transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-black/30"
             >
-              <span>{isAr ? 'بدء التجربة المجانية (14 يوماً)' : 'Start 14-Day Free Trial'}</span>
+              <span>{isAr ? 'تسجيل حساب المصنع' : 'Register Factory Account'}</span>
               <ArrowIcon className="w-4 h-4" />
             </button>
 
@@ -729,7 +729,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                     onClick={() => onOpenRegister('professional')}
                     className="font-bold text-[var(--brand-primary)] dark:text-[#f87171] underline cursor-pointer"
                   >
-                    {isAr ? 'تجربة مجانية لمدة 14 يوماً' : '14-Day Free Trial'}
+                    {isAr ? 'تسجيل مصنعك فوراً' : 'Register Factory'}
                   </button>
                 </div>
               </div>
@@ -747,8 +747,8 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
             </h3>
             <p className="text-xs sm:text-sm text-slate-300 max-w-lg">
               {isAr
-                ? 'ابدأ تجربة مجانية لمدة 14 يوماً مع كافة الميزات مفعلة بالكامل دون الحاجة لبطاقة ائتمان.'
-                : 'Start your 14-day free trial with all features enabled. Zero setup fees, cancel anytime.'}
+                ? 'سجل مصنعك الآن وفعل منظومتك السحابية المتكاملة عبر InstaPay والتحويلات البنكية المباشرة.'
+                : 'Register your factory now and activate your cloud ERP via InstaPay or direct bank transfer.'}
             </p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
@@ -756,7 +756,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
               onClick={() => onOpenRegister('professional')}
               className="btn-brand-primary px-6 py-3 rounded-xl text-white font-bold text-xs sm:text-sm shadow-md cursor-pointer"
             >
-              {isAr ? 'بدء التجربة المجانية' : 'Start Free Trial'}
+              {isAr ? 'تسجيل مصنع جديد' : 'Register Factory'}
             </button>
             <button
               onClick={() => handleNavigate('pricing')}

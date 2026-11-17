@@ -91,8 +91,8 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({
           <Sparkles className="w-5 h-5 text-primary shrink-0 mt-1" />
           <div className="small text-slate-800 dark:text-slate-200 font-medium">
             {isAr
-              ? 'أنشئ حساب مصنعك خلال دقيقة واحدة واحصل على تجربة مجانية تشمل إدارة كاملة للقص، أوامر الإنتاج، المخزون، والتشغيل للغير (CMT).'
-              : 'Create your factory account in 1 minute with a free trial including cutting, production orders, inventory, and CMT subcontracting.'}
+              ? 'أنشئ حساب مصنعك خلال دقيقة واحدة وسدد اشتراكك بسهولة عبر InstaPay أو التحويل البنكي لتفعيل منظومتك فوراً.'
+              : 'Create your factory account in 1 minute and activate your workspace directly via InstaPay or bank transfer.'}
           </div>
         </div>
 

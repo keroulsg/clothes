@@ -108,14 +108,23 @@ class Tenant extends Model
         return now()->greaterThan(\Illuminate\Support\Carbon::parse($trialEndsAt));
     }
 
+    public function isSubscriptionExpired(): bool
+    {
+        $expiresAt = $this->settings['subscription']['expires_at'] ?? null;
+        if ($expiresAt && now()->greaterThan(\Illuminate\Support\Carbon::parse($expiresAt))) {
+            return true;
+        }
+        return false;
+    }
+
     public function hasActiveAccess(): bool
     {
-        if (in_array($this->status, ['suspended', 'cancelled'])) {
+        if (in_array($this->status, ['suspended', 'cancelled', 'pending_payment', 'pending_review', 'expired'])) {
             return false;
         }
 
         if ($this->isPaid()) {
-            return true;
+            return !$this->isSubscriptionExpired();
         }
 
         if ($this->isTrial()) {

@@ -39,7 +39,7 @@ class TenantController extends Controller
                 'code' => $tenantCode,
                 'name' => $validated['company_name'],
                 'subdomain' => $validated['subdomain'] ?? strtolower(Str::slug($validated['company_name'])) . '-' . rand(100, 999),
-                'status' => 'trial', // حساب تجريبي جديد يتطلب سداد الاشتراك للتفعيل التجاري
+                'status' => 'pending_payment', // حساب جديد بانتظار سداد وتأكيد الاشتراك عبر إنستاباي
                 'plan_tier' => $planTier,
                 'currency' => 'EGP',
                 'timezone' => 'Africa/Cairo',
@@ -48,10 +48,10 @@ class TenantController extends Controller
                     'default_cutting_waste_tolerance_pct' => 3.5,
                     'piece_rate_approval_required' => true,
                     'subscription' => [
-                        'status' => 'trial',
+                        'status' => 'pending_payment',
                         'is_paid' => false,
-                        'trial_started_at' => now()->toIso8601String(),
-                        'trial_ends_at' => now()->addDays(14)->toIso8601String(),
+                        'registered_at' => now()->toIso8601String(),
+                        'plan_tier' => $planTier,
                     ],
                 ],
             ]);
@@ -135,8 +135,15 @@ class TenantController extends Controller
             // إصدار رمز المصادقة Sanctum Token
             $token = $user->createToken('auth-token')->plainTextToken;
 
+            $plan = \App\Models\SubscriptionPlan::where('code', $planTier)->first();
+            $planPrice = $plan ? (float) $plan->monthly_price : match($planTier) {
+                'starter' => 1850,
+                'enterprise' => 8900,
+                default => 3800,
+            };
+
             return response()->json([
-                'message' => 'تم إنشاء حساب المصنع والشركة بنجاح (فترة تجريبية 14 يوماً).',
+                'message' => 'تم إنشاء حساب المصنع بنجاح وهو بانتظار سداد وتأكيد الاشتراك عبر إنستاباي.',
                 'token' => $token,
                 'access_token' => $token,
                 'token_type' => 'Bearer',
@@ -148,6 +155,8 @@ class TenantController extends Controller
                     'status' => $tenant->status,
                     'plan_tier' => $tenant->plan_tier,
                     'is_paid' => false,
+                    'payment_required' => true,
+                    'has_active_access' => false,
                 ],
                 'user' => [
                     'id' => $user->id,
@@ -159,6 +168,17 @@ class TenantController extends Controller
                     'id' => $branch->id,
                     'name' => $branch->name,
                     'code' => $branch->code,
+                ],
+                'payment_instructions' => [
+                    'instapay_address' => 'garmentos@instapay',
+                    'bank_name' => 'البنك الأهلي المصري (NBE)',
+                    'account_number' => '12345678901234',
+                    'account_name' => 'شركة GarmentOS للحلول الرقمية',
+                    'currency' => 'EGP',
+                    'plan_code' => $planTier,
+                    'plan_name' => $plan?->name_ar ?? 'باقة المصنع',
+                    'plan_price' => $planPrice,
+                    'notes_ar' => 'يرجى تحويل قيمة الباقة المختارة عبر تطبيق إنستاباي أو التحويل البنكي ثم رفع صورة الإيصال لاعتماد وتفعيل الحساب.',
                 ],
             ], 201);
         });
@@ -318,6 +338,7 @@ class TenantController extends Controller
                 'status' => $tenant->status,
                 'plan_tier' => $tenant->plan_tier,
                 'is_paid' => $tenant->settings['subscription']['is_paid'] ?? false,
+                'has_active_access' => $tenant->hasActiveAccess(),
             ] : null,
         ]);
     }

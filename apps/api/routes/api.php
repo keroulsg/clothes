@@ -23,6 +23,8 @@ Route::prefix('v1')->group(function () {
     Route::post('/auth/register-requester', [TenantController::class, 'registerRequester'])->middleware('throttle:auth');
     Route::post('/auth/login', [TenantController::class, 'login'])->middleware('throttle:auth');
     Route::post('/auth/logout', [TenantController::class, 'logout'])->middleware('auth:sanctum');
+    Route::post('/auth/forgot-password', [\App\Http\Controllers\Api\AuthController::class, 'forgotPassword'])->middleware('throttle:auth');
+    Route::post('/auth/reset-password', [\App\Http\Controllers\Api\AuthController::class, 'resetPassword'])->middleware('throttle:auth');
 
     // التواصل والاستفسارات العامة من الموقع التسويقي (Public Contact Inquiry)
     Route::post('/public/contact', function (\Illuminate\Http\Request $request) {
@@ -198,7 +200,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/products/upload-image', [\App\Http\Controllers\Api\ProductController::class, 'uploadImage'])->middleware('role:company_owner,production_manager,sales_rep');
         Route::post('/products/upload-images', [\App\Http\Controllers\Api\ProductController::class, 'uploadImages'])->middleware('role:company_owner,production_manager,sales_rep');
         Route::post('/products/delete-image', [\App\Http\Controllers\Api\ProductController::class, 'deleteImage'])->middleware('role:company_owner,production_manager,sales_rep');
-        Route::post('/products', [\App\Http\Controllers\Api\ProductController::class, 'store'])->middleware('role:company_owner,production_manager,sales_rep');
+        Route::post('/products', [\App\Http\Controllers\Api\ProductController::class, 'store'])->middleware(['role:company_owner,production_manager,sales_rep', 'quota:garment_models']);
         Route::get('/products/{id}', [\App\Http\Controllers\Api\ProductController::class, 'show']);
         Route::put('/products/{id}', [\App\Http\Controllers\Api\ProductController::class, 'update'])->middleware('role:company_owner,production_manager,sales_rep');
         Route::delete('/products/{id}', [\App\Http\Controllers\Api\ProductController::class, 'destroy'])->middleware('role:company_owner,production_manager');

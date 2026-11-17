@@ -903,6 +903,20 @@ class SubscriptionUsageService
                 ]);
             }
 
+            $tenant = Tenant::withoutGlobalScopes()->find($tenantId);
+            if ($tenant) {
+                $settings = $tenant->settings ?? [];
+                $subSettings = $settings['subscription'] ?? [];
+                $subSettings['is_paid'] = true;
+                $subSettings['status'] = 'active';
+                $subSettings['plan_tier'] = $plan->code;
+                $subSettings['expires_at'] = ($billingCycle === 'annual' ? now()->addYear() : now()->addMonth())->toIso8601String();
+                $settings['subscription'] = $subSettings;
+                $tenant->settings = $settings;
+                $tenant->status = 'active';
+                $tenant->save();
+            }
+
             return $subscription->load('plan.meters');
         });
     }

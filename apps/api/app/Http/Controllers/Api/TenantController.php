@@ -28,12 +28,13 @@ class TenantController extends Controller
             'email' => 'required|email|max:255|unique:users,email',
             'password' => 'required|string|min:8',
             'phone' => 'nullable|string|max:30',
-            'plan_tier' => 'nullable|string|in:starter,professional,enterprise',
+            'plan_tier' => 'nullable|string|in:starter,pro,professional,enterprise',
         ]);
 
         return DB::transaction(function () use ($validated, $request) {
             $tenantCode = 'MFG-' . strtoupper(Str::random(6));
-            $planTier = $validated['plan_tier'] ?? 'professional';
+            $rawPlanTier = $validated['plan_tier'] ?? 'pro';
+            $planTier = $rawPlanTier === 'professional' ? 'pro' : $rawPlanTier;
 
             $tenant = Tenant::create([
                 'code' => $tenantCode,
@@ -383,7 +384,7 @@ class TenantController extends Controller
         $tenant = Tenant::findOrFail($tenantId);
 
         $validated = $request->validate([
-            'plan_tier' => 'nullable|string|in:starter,professional,enterprise',
+            'plan_tier' => 'nullable|string|in:starter,pro,professional,enterprise',
             'payment_reference' => 'nullable|string|max:100', // تجاهل أي ادعاء بالدفع من العميل
         ]);
 
@@ -464,7 +465,7 @@ class TenantController extends Controller
 
         $validated = $request->validate([
             'reason' => 'required|string|min:10|max:500',
-            'plan_tier' => 'nullable|string|in:starter,professional,enterprise',
+            'plan_tier' => 'nullable|string|in:starter,pro,professional,enterprise',
             'authorized_by' => 'required|string|max:255',
         ]);
 

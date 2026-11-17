@@ -590,6 +590,8 @@ class SecurityGateTest extends TestCase
      */
     public function test_trial_expiration_rules_and_subscription_activation(): void
     {
+        config(['app.allow_unpaid_trials' => true]);
+
         // 1. إنشاء شركة جديدة في فترة تجربة سارية
         $tenantTrial = Tenant::create([
             'code' => 'TEN-TRIAL',

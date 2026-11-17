@@ -128,6 +128,9 @@ class Tenant extends Model
         }
 
         if ($this->isTrial()) {
+            if (!config('app.allow_unpaid_trials', false)) {
+                return false;
+            }
             return !$this->isTrialExpired();
         }
 

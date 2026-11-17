@@ -1534,6 +1534,7 @@ export function App() {
       (storedTenant as any)?.status === 'pending_payment' ||
       (storedTenant as any)?.status === 'pending_review' ||
       (storedTenant as any)?.status === 'pending_approval' ||
+      ((storedTenant as any)?.status === 'trial' && !(storedTenant as any)?.is_paid) ||
       ((storedTenant as any)?.payment_required && !(storedTenant as any)?.is_paid)
     );
 

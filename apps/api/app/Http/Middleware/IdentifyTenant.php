@@ -98,7 +98,9 @@ class IdentifyTenant
 
             // 4.6 حظر المصانع غير المسددة أو التي بانتظار اعتماد السداد (Payment Gating & Commercial Lifecycle)
             if ($user->role !== 'platform_admin' && !$tenant->isMarketplaceRequester()) {
-                $isPendingPayment = in_array($tenant->status, ['pending_payment', 'pending_review', 'pending_approval'], true);
+                $isLegacyUnpaidTrial = $tenant->status === 'trial' && !$tenant->isPaid() && !config('app.allow_unpaid_trials', false);
+                $isPendingPayment = in_array($tenant->status, ['pending_payment', 'pending_review', 'pending_approval'], true)
+                    || $isLegacyUnpaidTrial;
 
                 if ($isPendingPayment) {
                     $isAllowedWhilePending = $request->is('api/v1/tenant/profile')

@@ -24,6 +24,7 @@ import {
   CFormInput,
   CFormSelect,
   CFormTextarea,
+  CFormSwitch,
 } from '@coreui/react';
 import {
   ShieldAlert,
@@ -56,6 +57,10 @@ import {
   Bell,
   Volume2,
   VolumeX,
+  Receipt,
+  MessageCircle,
+  Printer,
+  Sliders,
 } from 'lucide-react';
 import { api, type ApiUser } from '../../api/client';
 import type { Language } from '../../types';
@@ -84,7 +89,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
   // Navigation tab (P6: Sidebar Navigation Sections)
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'ww_packages' | 'ww_payments' | 'ww_rfqs' | 'ww_workshops' | 'tenants' | 'erp_subscriptions' | 'domains' | 'audit' | 'subscriptions' | 'saas_features'
+    'overview' | 'ww_packages' | 'ww_payments' | 'ww_rfqs' | 'ww_workshops' | 'tenants' | 'erp_subscriptions' | 'domains' | 'audit' | 'subscriptions' | 'saas_features' | 'invoices' | 'payment_settings'
   >('overview');
   const [isSidebarOpenMobile, setIsSidebarOpenMobile] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
@@ -801,6 +806,87 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
     }
   };
 
+  // --- Payment Channels & Support Settings State ---
+  const [adminPaymentSettings, setAdminPaymentSettings] = useState<any>({
+    vodafone_cash_enabled: true,
+    vodafone_cash_number: '01220821706',
+    instapay_phone_enabled: true,
+    instapay_phone_number: '01220821706',
+    instapay_ipa_enabled: true,
+    instapay_ipa_address: 'garmentos@instapay',
+    bank_transfer_enabled: true,
+    bank_name: 'البنك الأهلي المصري (NBE) - فرع الشركات',
+    bank_account_number: '12345678901234',
+    bank_account_name: 'شركة GarmentOS للحلول الرقمية',
+    whatsapp_enabled: true,
+    whatsapp_number: '201220821706',
+    whatsapp_message: 'السلام عليكم، قمت بسداد اشتراك مصنعي في GarmentOS Cloud وأود تأكيد الاعتماد.',
+    support_phone_enabled: true,
+    support_phone_number: '01220821706',
+    instructions_notes_ar: 'يرجى تحويل قيمة الباقة المختارة عبر إنستاباي أو فودافون كاش أو التحويل البنكي ثم رفع صورة الإيصال لاعتماد وتفعيل الحساب فوراً.',
+  });
+  const [isPaymentSettingsLoading, setIsPaymentSettingsLoading] = useState(false);
+  const [isSavingPaymentSettings, setIsSavingPaymentSettings] = useState(false);
+
+  const loadAdminPaymentSettings = async () => {
+    setIsPaymentSettingsLoading(true);
+    try {
+      const res = await api.adminSubscriptions.getPaymentSettings();
+      if (res?.settings) {
+        setAdminPaymentSettings(res.settings);
+      }
+    } catch (_err) {
+      // fallback
+    } finally {
+      setIsPaymentSettingsLoading(false);
+    }
+  };
+
+  const handleSavePaymentSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingPaymentSettings(true);
+    try {
+      const res = await api.adminSubscriptions.updatePaymentSettings(adminPaymentSettings);
+      setGlobalMessage({
+        type: 'success',
+        text: res.message || (isAr ? 'تم حفظ وتحديث إعدادات قنوات وبيانات السداد بنجاح.' : 'Payment channels updated successfully.'),
+      });
+      if (res?.settings) {
+        setAdminPaymentSettings(res.settings);
+      }
+    } catch (err: any) {
+      setGlobalMessage({
+        type: 'error',
+        text: err?.message || (isAr ? 'فشل حفظ الإعدادات.' : 'Failed to save payment settings.'),
+      });
+    } finally {
+      setIsSavingPaymentSettings(false);
+    }
+  };
+
+  // --- Platform Invoices Archive State ---
+  const [adminInvoicesList, setAdminInvoicesList] = useState<any[]>([]);
+  const [isAdminInvoicesLoading, setIsAdminInvoicesLoading] = useState(false);
+  const [adminInvoicesSearch, setAdminInvoicesSearch] = useState('');
+  const [adminInvoicesPage, setAdminInvoicesPage] = useState(1);
+  const [adminInvoicesTotal, setAdminInvoicesTotal] = useState(0);
+  const [selectedInvoiceForModal, setSelectedInvoiceForModal] = useState<any | null>(null);
+  const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
+
+  const loadAdminInvoices = async (page = 1, search = adminInvoicesSearch) => {
+    setIsAdminInvoicesLoading(true);
+    try {
+      const res = await api.adminSubscriptions.getInvoices({ page, search: search.trim() || undefined });
+      setAdminInvoicesList(res.data || []);
+      setAdminInvoicesTotal(res.total || 0);
+      setAdminInvoicesPage(res.current_page || page);
+    } catch (_err) {
+      setAdminInvoicesList([]);
+    } finally {
+      setIsAdminInvoicesLoading(false);
+    }
+  };
+
   useEffect(() => {
     loadOverview();
   }, []);
@@ -821,6 +907,10 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
       loadFeatures();
     } else if (activeTab === 'erp_subscriptions') {
       loadAdminSubscriptions(1);
+    } else if (activeTab === 'payment_settings') {
+      loadAdminPaymentSettings();
+    } else if (activeTab === 'invoices') {
+      loadAdminInvoices(1);
     }
   }, [activeTab, tenantStatusFilter, tenantPlanFilter, paymentRequestStatusFilter, paymentRequestProductFilter, pkgCategoryFilter, featureCategoryFilter]);
 
@@ -3020,6 +3110,761 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </CCard>
           </div>
         )}
+
+        {/* TAB: INVOICES & RENEWALS ARCHIVE */}
+        {activeTab === 'invoices' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h1 className={`text-xl sm:text-2xl font-black ${isDark ? 'text-white' : 'text-slate-900'} flex items-center gap-2.5`}>
+                  <Receipt className="w-6 h-6 text-emerald-500" />
+                  <span>{isAr ? 'سجل الفواتير المؤكدة وتواريخ التجديد' : 'Confirmed Invoices & Renewals'}</span>
+                </h1>
+                <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                  {isAr
+                    ? 'أرشيف فواتير اشتراكات المصانع المسددة والمعتمدة. تبقى كل فاتورة محفوظة تلقائياً حتى موعد التجديد القادم مع بيان العداد الزمني المتبقي.'
+                    : 'Archive of confirmed tenant subscription invoices. Invoices remain archived with live renewal countdown until next billing cycle.'}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <CButton
+                  color="secondary"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => loadAdminInvoices(adminInvoicesPage)}
+                  disabled={isAdminInvoicesLoading}
+                  className={`text-xs ${isDark ? 'text-slate-300 border-slate-700 hover:bg-slate-800' : 'text-slate-700 border-slate-300 hover:bg-slate-100'}`}
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 inline-block mr-1.5 rtl:ml-1.5 ${isAdminInvoicesLoading ? 'animate-spin' : ''}`} />
+                  <span>{isAr ? 'تحديث الفواتير' : 'Refresh'}</span>
+                </CButton>
+              </div>
+            </div>
+
+            {/* Invoices Search Card */}
+            <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+              <CCardBody className="p-4">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    loadAdminInvoices(1, adminInvoicesSearch);
+                  }}
+                  className="flex flex-col sm:flex-row items-center gap-3"
+                >
+                  <div className="relative flex-1 w-full">
+                    <Search className="w-4 h-4 absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <CFormInput
+                      type="text"
+                      size="sm"
+                      value={adminInvoicesSearch}
+                      onChange={(e) => setAdminInvoicesSearch(e.target.value)}
+                      placeholder={isAr ? 'بحث برقم الفاتورة (INV-...) أو اسم المصنع أو كود المصنع...' : 'Search by invoice number, tenant name, or code...'}
+                      className={`pl-9 rtl:pl-3 rtl:pr-9 text-xs rounded-xl ${isDark ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <CButton
+                      type="submit"
+                      color="primary"
+                      size="sm"
+                      disabled={isAdminInvoicesLoading}
+                      className="text-xs rounded-xl font-bold px-4"
+                      style={{ backgroundColor: 'var(--brand-primary)', borderColor: 'var(--brand-primary)' }}
+                    >
+                      {isAdminInvoicesLoading ? (isAr ? 'جارِ البحث...' : 'Searching...') : (isAr ? 'بحث' : 'Search')}
+                    </CButton>
+                    {adminInvoicesSearch && (
+                      <CButton
+                        type="button"
+                        color="secondary"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setAdminInvoicesSearch('');
+                          loadAdminInvoices(1, '');
+                        }}
+                        className={`text-xs rounded-xl ${isDark ? 'text-slate-300 border-slate-700' : 'text-slate-600 border-slate-300'}`}
+                      >
+                        {isAr ? 'مسح' : 'Clear'}
+                      </CButton>
+                    )}
+                  </div>
+                </form>
+              </CCardBody>
+            </CCard>
+
+            {/* Invoices List Table */}
+            <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+              <CCardHeader className={`p-4 border-b flex items-center justify-between ${isDark ? 'bg-slate-900/60 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800'}`}>
+                <div className="font-bold text-xs flex items-center gap-2">
+                  <Receipt className="w-4 h-4 text-emerald-500" />
+                  <span>{isAr ? 'قائمة الفواتير المعتمدة' : 'Confirmed Invoices'}</span>
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    {adminInvoicesTotal} {isAr ? 'فاتورة' : 'invoices'}
+                  </span>
+                </div>
+              </CCardHeader>
+
+              <CCardBody className="p-0">
+                {isAdminInvoicesLoading ? (
+                  <div className="py-20 text-center">
+                    <CSpinner color="primary" />
+                    <div className={`text-xs mt-3 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                      {isAr ? 'جارِ جلب سجل الفواتير والتجديدات...' : 'Loading invoices...'}
+                    </div>
+                  </div>
+                ) : adminInvoicesList.length === 0 ? (
+                  <div className="py-16 text-center text-slate-400">
+                    <Receipt className="w-12 h-12 mx-auto text-slate-600 mb-3 opacity-40" />
+                    <p className="font-semibold text-sm">{isAr ? 'لا توجد فواتير مطابقة للبحث حالياً.' : 'No invoices found.'}</p>
+                    <p className="text-xs text-slate-500 mt-1">
+                      {isAr ? 'تظهر الفواتير هنا تلقائياً بمجرد اعتماد إيصال سداد أي مصنع في المنصة.' : 'Invoices appear here once subscription payments are approved.'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <CTable responsive align="middle" className="mb-0 text-xs text-slate-300">
+                      <CTableHead className={`${isDark ? 'bg-slate-900 border-b border-slate-800 text-slate-400' : 'bg-slate-100 border-b border-slate-200 text-slate-600'} font-semibold`}>
+                        <CTableRow>
+                          <CTableHeaderCell>{isAr ? 'رقم الفاتورة' : 'Invoice #'}</CTableHeaderCell>
+                          <CTableHeaderCell>{isAr ? 'المصنع / المستأجر' : 'Tenant / Factory'}</CTableHeaderCell>
+                          <CTableHeaderCell>{isAr ? 'الباقة' : 'Plan'}</CTableHeaderCell>
+                          <CTableHeaderCell>{isAr ? 'المبلغ المسدد' : 'Paid Amount'}</CTableHeaderCell>
+                          <CTableHeaderCell>{isAr ? 'طريقة التحويل والرقم المرجعي' : 'Payment Details'}</CTableHeaderCell>
+                          <CTableHeaderCell>{isAr ? 'تاريخ السداد' : 'Paid Date'}</CTableHeaderCell>
+                          <CTableHeaderCell>{isAr ? 'موعد التجديد القادم' : 'Next Renewal'}</CTableHeaderCell>
+                          <CTableHeaderCell className="text-center">{isAr ? 'الإجراءات' : 'Actions'}</CTableHeaderCell>
+                        </CTableRow>
+                      </CTableHead>
+                      <CTableBody>
+                        {adminInvoicesList.map((inv: any) => {
+                          const daysLeft = inv.days_until_renewal;
+                          return (
+                            <CTableRow key={inv.id} className={`border-b ${isDark ? 'border-slate-800/50 hover:bg-slate-900/40' : 'border-slate-200 hover:bg-slate-50'}`}>
+                              <CTableDataCell className="font-mono font-bold text-slate-200">
+                                <div className="flex items-center gap-1.5">
+                                  <Receipt className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                  <span className="text-emerald-400 font-mono text-[11px]">{inv.invoice_number || `INV-${inv.id.substring(0, 8)}`}</span>
+                                </div>
+                              </CTableDataCell>
+                              <CTableDataCell>
+                                <div className="font-bold text-slate-200">{inv.tenant?.name || inv.tenant_name || '-'}</div>
+                                <div className="text-[10px] text-slate-400 font-mono">
+                                  {inv.tenant?.code ? `[${inv.tenant.code}]` : ''} {inv.tenant?.subdomain ? `${inv.tenant.subdomain}.garmentos.cloud` : ''}
+                                </div>
+                              </CTableDataCell>
+                              <CTableDataCell>
+                                <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 capitalize">
+                                  {inv.plan_code}
+                                </span>
+                              </CTableDataCell>
+                              <CTableDataCell className="font-mono font-bold text-slate-100">
+                                {Number(inv.amount).toLocaleString()} {inv.currency || 'EGP'}
+                              </CTableDataCell>
+                              <CTableDataCell>
+                                <div className="text-[11px] font-semibold text-slate-300 capitalize">{inv.payment_method?.replace('_', ' ')}</div>
+                                <div className="text-[10px] text-slate-400 font-mono">Ref: {inv.transaction_reference}</div>
+                              </CTableDataCell>
+                              <CTableDataCell className="font-mono text-[11px] text-slate-300">
+                                {inv.paid_at ? new Date(inv.paid_at).toLocaleDateString() : (inv.created_at ? new Date(inv.created_at).toLocaleDateString() : '-')}
+                              </CTableDataCell>
+                              <CTableDataCell>
+                                <div className="font-mono text-[11px] text-slate-300">
+                                  {inv.renewal_date ? new Date(inv.renewal_date).toLocaleDateString() : '-'}
+                                </div>
+                                {daysLeft !== null && daysLeft !== undefined && (
+                                  <div className="mt-0.5">
+                                    {daysLeft > 7 ? (
+                                      <span className="text-[10px] font-bold text-emerald-400">
+                                        {isAr ? `متبقي ${daysLeft} يوماً` : `${daysLeft} days left`}
+                                      </span>
+                                    ) : daysLeft > 0 ? (
+                                      <span className="text-[10px] font-bold text-amber-400">
+                                        {isAr ? `يستحق قريباً (${daysLeft} أيام)` : `Due soon (${daysLeft}d)`}
+                                      </span>
+                                    ) : (
+                                      <span className="text-[10px] font-bold text-rose-400">
+                                        {isAr ? 'حان موعد التجديد' : 'Due for renewal'}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </CTableDataCell>
+                              <CTableDataCell className="text-center">
+                                <div className="flex items-center justify-center gap-1.5">
+                                  <CButton
+                                    color="secondary"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => {
+                                      setSelectedInvoiceForModal(inv);
+                                      setIsInvoiceModalOpen(true);
+                                    }}
+                                    className={`text-[11px] py-1 px-2.5 rounded-lg font-medium ${isDark ? 'border-slate-700 text-slate-200 hover:bg-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-100'}`}
+                                    title={isAr ? 'عرض الفاتورة والطباعة' : 'View & Print Invoice'}
+                                  >
+                                    <Eye className="w-3.5 h-3.5 inline mr-1 rtl:ml-1 text-indigo-400" />
+                                    <span>{isAr ? 'الفاتورة' : 'Invoice'}</span>
+                                  </CButton>
+
+                                  {inv.id && (
+                                    <CButton
+                                      color="secondary"
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => handleOpenReceipt(inv.id)}
+                                      className={`text-[11px] py-1 px-2.5 rounded-lg font-medium ${isDark ? 'border-slate-700 text-slate-200 hover:bg-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-100'}`}
+                                      title={isAr ? 'معاينة إيصال التحويل البنكي' : 'View Transfer Receipt'}
+                                    >
+                                      <Receipt className="w-3.5 h-3.5 inline mr-1 rtl:ml-1 text-emerald-400" />
+                                      <span>{isAr ? 'الإيصال' : 'Receipt'}</span>
+                                    </CButton>
+                                  )}
+                                </div>
+                              </CTableDataCell>
+                            </CTableRow>
+                          );
+                        })}
+                      </CTableBody>
+                    </CTable>
+                  </div>
+                )}
+              </CCardBody>
+            </CCard>
+          </div>
+        )}
+
+        {/* TAB: PAYMENT SETTINGS (CONTROL PANEL FOR PAYMENT CHANNELS & NUMBERS) */}
+        {activeTab === 'payment_settings' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h1 className={`text-xl sm:text-2xl font-black ${isDark ? 'text-white' : 'text-slate-900'} flex items-center gap-2.5`}>
+                  <Sliders className="w-6 h-6 text-amber-500" />
+                  <span>{isAr ? 'إعدادات قنوات وبيانات السداد الرسمية' : 'Payment Channels & Numbers Control'}</span>
+                </h1>
+                <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                  {isAr
+                    ? 'لوحة التحكم المركزية لتفعيل أو إيقاف قنوات السداد وتعديل الأرقام الرسمية (فودافون كاش، إنستاباي، التحويل البنكي، والواتساب) ديناميكياً وتحديثها فوراً لدى جميع المصانع المشتركة.'
+                    : 'Manage payment channels, phone numbers, bank accounts, and WhatsApp contacts dynamically with live updates across tenant portals.'}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <CButton
+                  color="secondary"
+                  size="sm"
+                  variant="outline"
+                  onClick={loadAdminPaymentSettings}
+                  disabled={isPaymentSettingsLoading}
+                  className={`text-xs ${isDark ? 'text-slate-300 border-slate-700 hover:bg-slate-800' : 'text-slate-700 border-slate-300 hover:bg-slate-100'}`}
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 inline-block mr-1.5 rtl:ml-1.5 ${isPaymentSettingsLoading ? 'animate-spin' : ''}`} />
+                  <span>{isAr ? 'استعادة الإعدادات' : 'Reload'}</span>
+                </CButton>
+              </div>
+            </div>
+
+            <CRow className="g-4">
+              {/* Settings Form Column */}
+              <CCol xs={12} lg={7} xl={8}>
+                <form onSubmit={handleSavePaymentSettings} className="space-y-5">
+                  {/* Channel 1: Vodafone Cash & Wallets */}
+                  <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+                    <CCardHeader className={`p-4 border-b flex items-center justify-between ${isDark ? 'bg-slate-900/60 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800'}`}>
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center font-bold text-xs">
+                          VC
+                        </div>
+                        <div>
+                          <div className="font-bold text-xs">{isAr ? 'فودافون كاش والمحافظ الإلكترونية' : 'Vodafone Cash & Wallets'}</div>
+                          <div className="text-[10px] text-slate-400">{isAr ? 'محافظ الهاتف الذكي (فودافون كاش، أورنج كاش، اتصالات كاش، وي باي)' : 'Smart wallets'}</div>
+                        </div>
+                      </div>
+                      <CFormSwitch
+                        id="switch_vodafone_cash"
+                        checked={Boolean(adminPaymentSettings.vodafone_cash_enabled)}
+                        onChange={(e) =>
+                          setAdminPaymentSettings({
+                            ...adminPaymentSettings,
+                            vodafone_cash_enabled: e.target.checked,
+                          })
+                        }
+                        label={adminPaymentSettings.vodafone_cash_enabled ? (isAr ? 'مفعل' : 'Enabled') : (isAr ? 'معطل' : 'Disabled')}
+                        className="text-xs"
+                      />
+                    </CCardHeader>
+                    <CCardBody className="p-4 space-y-3">
+                      <div>
+                        <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                          {isAr ? 'رقم محفظة فودافون كاش المعتمد' : 'Vodafone Cash Wallet Number'}
+                        </label>
+                        <CFormInput
+                          type="text"
+                          size="sm"
+                          value={adminPaymentSettings.vodafone_cash_number || ''}
+                          onChange={(e) =>
+                            setAdminPaymentSettings({
+                              ...adminPaymentSettings,
+                              vodafone_cash_number: e.target.value,
+                            })
+                          }
+                          placeholder="01220821706"
+                          dir="ltr"
+                          className={`font-mono text-xs rounded-xl ${isDark ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                        />
+                      </div>
+                    </CCardBody>
+                  </CCard>
+
+                  {/* Channel 2: InstaPay Direct Phone */}
+                  <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+                    <CCardHeader className={`p-4 border-b flex items-center justify-between ${isDark ? 'bg-slate-900/60 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800'}`}>
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-bold text-xs">
+                          IP
+                        </div>
+                        <div>
+                          <div className="font-bold text-xs">{isAr ? 'إنستاباي برقم الموبايل المباشر' : 'InstaPay Direct Mobile'}</div>
+                          <div className="text-[10px] text-slate-400">{isAr ? 'التحويل اللحظي المباشر عبر رقم الموبايل المسجل' : 'Instant transfer via mobile number'}</div>
+                        </div>
+                      </div>
+                      <CFormSwitch
+                        id="switch_instapay_phone"
+                        checked={Boolean(adminPaymentSettings.instapay_phone_enabled)}
+                        onChange={(e) =>
+                          setAdminPaymentSettings({
+                            ...adminPaymentSettings,
+                            instapay_phone_enabled: e.target.checked,
+                          })
+                        }
+                        label={adminPaymentSettings.instapay_phone_enabled ? (isAr ? 'مفعل' : 'Enabled') : (isAr ? 'معطل' : 'Disabled')}
+                        className="text-xs"
+                      />
+                    </CCardHeader>
+                    <CCardBody className="p-4 space-y-3">
+                      <div>
+                        <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                          {isAr ? 'رقم موبايل إنستاباي المعتمد' : 'InstaPay Mobile Number'}
+                        </label>
+                        <CFormInput
+                          type="text"
+                          size="sm"
+                          value={adminPaymentSettings.instapay_phone_number || ''}
+                          onChange={(e) =>
+                            setAdminPaymentSettings({
+                              ...adminPaymentSettings,
+                              instapay_phone_number: e.target.value,
+                            })
+                          }
+                          placeholder="01220821706"
+                          dir="ltr"
+                          className={`font-mono text-xs rounded-xl ${isDark ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                        />
+                      </div>
+                    </CCardBody>
+                  </CCard>
+
+                  {/* Channel 3: InstaPay IPA Address */}
+                  <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+                    <CCardHeader className={`p-4 border-b flex items-center justify-between ${isDark ? 'bg-slate-900/60 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800'}`}>
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-sky-500/20 text-sky-400 flex items-center justify-center font-bold text-xs">
+                          @
+                        </div>
+                        <div>
+                          <div className="font-bold text-xs">{isAr ? 'عنوان إنستاباي الرسمي (IPA Address)' : 'InstaPay IPA Address'}</div>
+                          <div className="text-[10px] text-slate-400">{isAr ? 'عنوان الدفع اللحظي الخاص بالمنصة' : 'Payment address e.g. name@instapay'}</div>
+                        </div>
+                      </div>
+                      <CFormSwitch
+                        id="switch_instapay_ipa"
+                        checked={Boolean(adminPaymentSettings.instapay_ipa_enabled)}
+                        onChange={(e) =>
+                          setAdminPaymentSettings({
+                            ...adminPaymentSettings,
+                            instapay_ipa_enabled: e.target.checked,
+                          })
+                        }
+                        label={adminPaymentSettings.instapay_ipa_enabled ? (isAr ? 'مفعل' : 'Enabled') : (isAr ? 'معطل' : 'Disabled')}
+                        className="text-xs"
+                      />
+                    </CCardHeader>
+                    <CCardBody className="p-4 space-y-3">
+                      <div>
+                        <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                          {isAr ? 'عنوان إنستاباي (IPA)' : 'InstaPay Payment Address (IPA)'}
+                        </label>
+                        <CFormInput
+                          type="text"
+                          size="sm"
+                          value={adminPaymentSettings.instapay_ipa_address || ''}
+                          onChange={(e) =>
+                            setAdminPaymentSettings({
+                              ...adminPaymentSettings,
+                              instapay_ipa_address: e.target.value,
+                            })
+                          }
+                          placeholder="garmentos@instapay"
+                          dir="ltr"
+                          className={`font-mono text-xs rounded-xl ${isDark ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                        />
+                      </div>
+                    </CCardBody>
+                  </CCard>
+
+                  {/* Channel 4: Bank Transfer (NBE) */}
+                  <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+                    <CCardHeader className={`p-4 border-b flex items-center justify-between ${isDark ? 'bg-slate-900/60 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800'}`}>
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs">
+                          NBE
+                        </div>
+                        <div>
+                          <div className="font-bold text-xs">{isAr ? 'التحويل البنكي الرسمي (الأهلي NBE)' : 'Official Bank Transfer (NBE)'}</div>
+                          <div className="text-[10px] text-slate-400">{isAr ? 'التحويل المباشر للحساب البنكي الرسمي للشركات' : 'Corporate bank account details'}</div>
+                        </div>
+                      </div>
+                      <CFormSwitch
+                        id="switch_bank_transfer"
+                        checked={Boolean(adminPaymentSettings.bank_transfer_enabled)}
+                        onChange={(e) =>
+                          setAdminPaymentSettings({
+                            ...adminPaymentSettings,
+                            bank_transfer_enabled: e.target.checked,
+                          })
+                        }
+                        label={adminPaymentSettings.bank_transfer_enabled ? (isAr ? 'مفعل' : 'Enabled') : (isAr ? 'معطل' : 'Disabled')}
+                        className="text-xs"
+                      />
+                    </CCardHeader>
+                    <CCardBody className="p-4 space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                            {isAr ? 'اسم البنك والفرع' : 'Bank & Branch'}
+                          </label>
+                          <CFormInput
+                            type="text"
+                            size="sm"
+                            value={adminPaymentSettings.bank_name || ''}
+                            onChange={(e) =>
+                              setAdminPaymentSettings({
+                                ...adminPaymentSettings,
+                                bank_name: e.target.value,
+                              })
+                            }
+                            placeholder="البنك الأهلي المصري (NBE) - فرع الشركات"
+                            className={`text-xs rounded-xl ${isDark ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                          />
+                        </div>
+                        <div>
+                          <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                            {isAr ? 'رقم الحساب البنكي المعتمد' : 'Bank Account Number'}
+                          </label>
+                          <CFormInput
+                            type="text"
+                            size="sm"
+                            value={adminPaymentSettings.bank_account_number || ''}
+                            onChange={(e) =>
+                              setAdminPaymentSettings({
+                                ...adminPaymentSettings,
+                                bank_account_number: e.target.value,
+                              })
+                            }
+                            placeholder="12345678901234"
+                            dir="ltr"
+                            className={`font-mono text-xs rounded-xl ${isDark ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                          {isAr ? 'اسم المستفيد / الحساب' : 'Beneficiary / Account Name'}
+                        </label>
+                        <CFormInput
+                          type="text"
+                          size="sm"
+                          value={adminPaymentSettings.bank_account_name || ''}
+                          onChange={(e) =>
+                            setAdminPaymentSettings({
+                              ...adminPaymentSettings,
+                              bank_account_name: e.target.value,
+                            })
+                          }
+                          placeholder="شركة GarmentOS للحلول الرقمية"
+                          className={`text-xs rounded-xl ${isDark ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                        />
+                      </div>
+                    </CCardBody>
+                  </CCard>
+
+                  {/* Channel 5: Direct WhatsApp & Support Phone */}
+                  <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+                    <CCardHeader className={`p-4 border-b flex items-center justify-between ${isDark ? 'bg-slate-900/60 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800'}`}>
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs">
+                          <MessageCircle className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <div className="font-bold text-xs">{isAr ? 'زر واتساب المباشر للمالك وهاتف الدعم' : 'Owner WhatsApp & Support Hotline'}</div>
+                          <div className="text-[10px] text-slate-400">{isAr ? 'فتح محادثة واتساب فورية بالرسالة المسبقة وتجهيز بيانات المصنع' : 'Direct WhatsApp chat link & support hotline'}</div>
+                        </div>
+                      </div>
+                      <CFormSwitch
+                        id="switch_whatsapp"
+                        checked={Boolean(adminPaymentSettings.whatsapp_enabled)}
+                        onChange={(e) =>
+                          setAdminPaymentSettings({
+                            ...adminPaymentSettings,
+                            whatsapp_enabled: e.target.checked,
+                          })
+                        }
+                        label={adminPaymentSettings.whatsapp_enabled ? (isAr ? 'مفعل' : 'Enabled') : (isAr ? 'معطل' : 'Disabled')}
+                        className="text-xs"
+                      />
+                    </CCardHeader>
+                    <CCardBody className="p-4 space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                            {isAr ? 'رقم واتساب المالك المباشر (صيغة دولية بدون +)' : 'WhatsApp Number (e.g. 201220821706)'}
+                          </label>
+                          <CFormInput
+                            type="text"
+                            size="sm"
+                            value={adminPaymentSettings.whatsapp_number || ''}
+                            onChange={(e) =>
+                              setAdminPaymentSettings({
+                                ...adminPaymentSettings,
+                                whatsapp_number: e.target.value,
+                              })
+                            }
+                            placeholder="201220821706"
+                            dir="ltr"
+                            className={`font-mono text-xs rounded-xl ${isDark ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                          />
+                        </div>
+                        <div>
+                          <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                            {isAr ? 'رقم هاتف الدعم الفوري' : 'Direct Support Hotline'}
+                          </label>
+                          <CFormInput
+                            type="text"
+                            size="sm"
+                            value={adminPaymentSettings.support_phone_number || ''}
+                            onChange={(e) =>
+                              setAdminPaymentSettings({
+                                ...adminPaymentSettings,
+                                support_phone_number: e.target.value,
+                              })
+                            }
+                            placeholder="01220821706"
+                            dir="ltr"
+                            className={`font-mono text-xs rounded-xl ${isDark ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                          {isAr ? 'نص رسالة واتساب المسبقة' : 'Pre-filled WhatsApp Message'}
+                        </label>
+                        <CFormTextarea
+                          rows={2}
+                          value={adminPaymentSettings.whatsapp_message || ''}
+                          onChange={(e) =>
+                            setAdminPaymentSettings({
+                              ...adminPaymentSettings,
+                              whatsapp_message: e.target.value,
+                            })
+                          }
+                          placeholder="السلام عليكم، قمت بسداد اشتراك مصنعي في GarmentOS Cloud وأود تأكيد الاعتماد."
+                          className={`text-xs rounded-xl ${isDark ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                        />
+                      </div>
+                    </CCardBody>
+                  </CCard>
+
+                  {/* Channel 6: Instructions Notes */}
+                  <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+                    <CCardHeader className={`p-4 border-b ${isDark ? 'bg-slate-900/60 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800'}`}>
+                      <div className="font-bold text-xs">{isAr ? 'توجيهات وملاحظات السداد المعروضة للمصانع' : 'Payment Instructions & Notice'}</div>
+                    </CCardHeader>
+                    <CCardBody className="p-4">
+                      <CFormTextarea
+                        rows={3}
+                        value={adminPaymentSettings.instructions_notes_ar || ''}
+                        onChange={(e) =>
+                          setAdminPaymentSettings({
+                            ...adminPaymentSettings,
+                            instructions_notes_ar: e.target.value,
+                          })
+                        }
+                        placeholder="يرجى تحويل قيمة الباقة المختارة عبر إنستاباي أو فودافون كاش أو التحويل البنكي ثم رفع صورة الإيصال لاعتماد وتفعيل الحساب فوراً."
+                        className={`text-xs rounded-xl ${isDark ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                      />
+                    </CCardBody>
+                  </CCard>
+
+                  {/* Submit Button */}
+                  <div className="pt-2">
+                    <CButton
+                      type="submit"
+                      disabled={isSavingPaymentSettings}
+                      className="w-full py-3 rounded-xl font-bold text-xs text-white shadow-md flex items-center justify-center gap-2"
+                      style={{ backgroundColor: 'var(--brand-primary)', borderColor: 'var(--brand-primary)' }}
+                    >
+                      {isSavingPaymentSettings ? (
+                        <>
+                          <CSpinner size="sm" />
+                          <span>{isAr ? 'جارِ حفظ ونشر الإعدادات...' : 'Saving changes...'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Sliders className="w-4 h-4" />
+                          <span>{isAr ? 'حفظ ونشر التعديلات فوراً على المنصة' : 'Save & Publish Payment Settings'}</span>
+                        </>
+                      )}
+                    </CButton>
+                  </div>
+                </form>
+              </CCol>
+
+              {/* Live Preview Column */}
+              <CCol xs={12} lg={5} xl={4}>
+                <div className="sticky top-6 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-400 flex items-center gap-1.5">
+                      <Eye className="w-3.5 h-3.5 text-indigo-400" />
+                      <span>{isAr ? 'معاينة حية لشاشة السداد عند المصانع' : 'Live Tenant Payment Preview'}</span>
+                    </span>
+                    <CBadge color="info" className="text-[10px]">
+                      {isAr ? 'مباشر وتفاعلي' : 'Live Preview'}
+                    </CBadge>
+                  </div>
+
+                  <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4 shadow-xl space-y-4">
+                    <div className="text-xs font-bold text-slate-200 border-b border-slate-800 pb-2">
+                      {isAr ? 'بيانات التحويل الرسمي المعتمدة' : 'Official Payment Channels'}
+                    </div>
+
+                    {/* Preview: Vodafone Cash */}
+                    {adminPaymentSettings.vodafone_cash_enabled && (
+                      <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                        <div className="flex items-center justify-between text-[11px] text-slate-400">
+                          <span>{isAr ? 'فودافون كاش والمحافظ الإلكترونية' : 'Vodafone Cash'}</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300">نشط</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono font-bold text-xs text-rose-400">{adminPaymentSettings.vodafone_cash_number || '01220821706'}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(adminPaymentSettings.vodafone_cash_number || '01220821706');
+                              setGlobalMessage({ type: 'success', text: isAr ? 'تم نسخ الرقم' : 'Copied' });
+                            }}
+                            className="text-[10px] text-slate-400 hover:text-white flex items-center gap-1"
+                          >
+                            <Copy className="w-3 h-3" />
+                            <span>{isAr ? 'نسخ' : 'Copy'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Preview: InstaPay Phone */}
+                    {adminPaymentSettings.instapay_phone_enabled && (
+                      <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                        <div className="flex items-center justify-between text-[11px] text-slate-400">
+                          <span>{isAr ? 'إنستاباي (رقم الموبايل)' : 'InstaPay (Mobile)'}</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300">نشط</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono font-bold text-xs text-indigo-300">{adminPaymentSettings.instapay_phone_number || '01220821706'}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(adminPaymentSettings.instapay_phone_number || '01220821706');
+                              setGlobalMessage({ type: 'success', text: isAr ? 'تم نسخ الرقم' : 'Copied' });
+                            }}
+                            className="text-[10px] text-slate-400 hover:text-white flex items-center gap-1"
+                          >
+                            <Copy className="w-3 h-3" />
+                            <span>{isAr ? 'نسخ' : 'Copy'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Preview: InstaPay IPA */}
+                    {adminPaymentSettings.instapay_ipa_enabled && (
+                      <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                        <div className="flex items-center justify-between text-[11px] text-slate-400">
+                          <span>{isAr ? 'عنوان إنستاباي (IPA)' : 'InstaPay IPA'}</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">نشط</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono font-bold text-xs text-sky-300">{adminPaymentSettings.instapay_ipa_address || 'garmentos@instapay'}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(adminPaymentSettings.instapay_ipa_address || 'garmentos@instapay');
+                              setGlobalMessage({ type: 'success', text: isAr ? 'تم نسخ العنوان' : 'Copied' });
+                            }}
+                            className="text-[10px] text-slate-400 hover:text-white flex items-center gap-1"
+                          >
+                            <Copy className="w-3 h-3" />
+                            <span>{isAr ? 'نسخ' : 'Copy'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Preview: Bank Transfer */}
+                    {adminPaymentSettings.bank_transfer_enabled && (
+                      <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                        <div className="flex items-center justify-between text-[11px] text-slate-400">
+                          <span>{adminPaymentSettings.bank_name || 'البنك الأهلي المصري'}</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">نشط</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono font-bold text-xs text-emerald-300">{adminPaymentSettings.bank_account_number || '12345678901234'}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(adminPaymentSettings.bank_account_number || '12345678901234');
+                              setGlobalMessage({ type: 'success', text: isAr ? 'تم نسخ رقم الحساب' : 'Copied' });
+                            }}
+                            className="text-[10px] text-slate-400 hover:text-white flex items-center gap-1"
+                          >
+                            <Copy className="w-3 h-3" />
+                            <span>{isAr ? 'نسخ' : 'Copy'}</span>
+                          </button>
+                        </div>
+                        <div className="text-[10px] text-slate-400 pt-0.5">{adminPaymentSettings.bank_account_name || 'شركة GarmentOS'}</div>
+                      </div>
+                    )}
+
+                    {/* Preview: WhatsApp Button */}
+                    {adminPaymentSettings.whatsapp_enabled && (
+                      <a
+                        href={`https://wa.me/${adminPaymentSettings.whatsapp_number || '201220821706'}?text=${encodeURIComponent(adminPaymentSettings.whatsapp_message || '')}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center justify-center gap-2 p-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-colors shadow-sm"
+                      >
+                        <MessageCircle className="w-4 h-4" />
+                        <span>{isAr ? 'محادثة فورية مع إدارة المنصة (واتساب)' : 'Chat via WhatsApp'}</span>
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </CCol>
+            </CRow>
+          </div>
+        )}
       </main>
     </div>
 
@@ -4465,6 +5310,171 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             size="sm"
             variant="outline"
             onClick={() => setSubscribersModalOpen(false)}
+          >
+            {isAr ? 'إغلاق' : 'Close'}
+          </CButton>
+        </CModalFooter>
+      </CModal>
+
+      {/* MODAL: PRINTABLE INVOICE MODAL */}
+      <CModal
+        visible={isInvoiceModalOpen}
+        onClose={() => {
+          setIsInvoiceModalOpen(false);
+          setSelectedInvoiceForModal(null);
+        }}
+        size="lg"
+        alignment="center"
+        className="cui-card-dark"
+      >
+        <CModalHeader className="bg-slate-900 border-b border-slate-800 text-slate-100">
+          <CModalTitle className="text-sm font-bold flex items-center gap-2">
+            <Receipt className="w-4 h-4 text-emerald-400" />
+            <span>{isAr ? 'فاتورة اشتراك معتمدة - GarmentOS Cloud' : 'Official Subscription Invoice'}</span>
+          </CModalTitle>
+        </CModalHeader>
+        <CModalBody className="bg-slate-950 p-6 text-xs text-slate-300">
+          {selectedInvoiceForModal && (
+            <div id="printable-invoice" className="bg-white text-slate-900 p-8 rounded-xl shadow-lg space-y-6">
+              {/* Invoice Header */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b pb-6 gap-4">
+                <div>
+                  <div className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+                    <span style={{ color: 'var(--brand-primary, #9e2a3b)' }}>GarmentOS</span>
+                    <span className="text-slate-500 text-sm font-normal">Cloud ERP</span>
+                  </div>
+                  <div className="text-xs text-slate-500 mt-1">منصة الحوسبة السحابية الذكية لمصانع وورش الملابس الجاهزة</div>
+                  <div className="text-[11px] text-slate-400 font-mono mt-0.5">https://garmentos.cloud • support@garmentos.cloud</div>
+                </div>
+                <div className="text-left sm:text-right rtl:sm:text-left">
+                  <div className="text-xl font-black text-slate-900 font-mono">
+                    {selectedInvoiceForModal.invoice_number || `INV-${selectedInvoiceForModal.id?.substring(0, 8)}`}
+                  </div>
+                  <div className="inline-block mt-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                    {isAr ? '✓ مسدد ومعتمد رسمياً' : '✓ PAID & CONFIRMED'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Billed To & Dates Grid */}
+              <div className="grid grid-cols-2 gap-4 text-xs pt-2">
+                <div className="space-y-1">
+                  <span className="font-bold text-slate-500 uppercase tracking-wider text-[10px]">{isAr ? 'بيانات المشترك / المصنع' : 'Billed To'}</span>
+                  <div className="font-black text-sm text-slate-900">{selectedInvoiceForModal.tenant?.name || selectedInvoiceForModal.tenant_name || '-'}</div>
+                  <div className="text-slate-600 font-mono">
+                    {selectedInvoiceForModal.tenant?.code ? `كود المصنع: ${selectedInvoiceForModal.tenant.code}` : ''}
+                  </div>
+                  <div className="text-slate-500 font-mono text-[11px]">
+                    {selectedInvoiceForModal.tenant?.subdomain ? `${selectedInvoiceForModal.tenant.subdomain}.garmentos.cloud` : ''}
+                  </div>
+                </div>
+                <div className="space-y-1 text-left sm:text-right rtl:sm:text-left">
+                  <span className="font-bold text-slate-500 uppercase tracking-wider text-[10px]">{isAr ? 'تفاصيل الفاتورة' : 'Invoice Dates'}</span>
+                  <div className="text-slate-700">
+                    <span className="text-slate-500">{isAr ? 'تاريخ السداد: ' : 'Paid At: '}</span>
+                    <span className="font-mono font-bold">
+                      {selectedInvoiceForModal.paid_at ? new Date(selectedInvoiceForModal.paid_at).toLocaleDateString() : (selectedInvoiceForModal.created_at ? new Date(selectedInvoiceForModal.created_at).toLocaleDateString() : '-')}
+                    </span>
+                  </div>
+                  <div className="text-slate-700">
+                    <span className="text-slate-500">{isAr ? 'تاريخ التجديد القادم: ' : 'Next Renewal: '}</span>
+                    <span className="font-mono font-bold text-emerald-700">
+                      {selectedInvoiceForModal.renewal_date ? new Date(selectedInvoiceForModal.renewal_date).toLocaleDateString() : '-'}
+                    </span>
+                  </div>
+                  <div className="text-slate-500 text-[11px] font-mono">
+                    {isAr ? 'طريقة التحويل: ' : 'Method: '}
+                    <span className="capitalize">{selectedInvoiceForModal.payment_method?.replace('_', ' ')}</span>
+                  </div>
+                  <div className="text-slate-500 text-[11px] font-mono">
+                    {isAr ? 'الرقم المرجعي: ' : 'Ref: '}
+                    <span>{selectedInvoiceForModal.transaction_reference}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Items Table */}
+              <div className="border rounded-xl overflow-hidden mt-4">
+                <table className="w-full text-right rtl:text-right text-xs">
+                  <thead className="bg-slate-100 text-slate-700 border-b font-bold">
+                    <tr>
+                      <th className="p-3">{isAr ? 'البند والوصف' : 'Item & Description'}</th>
+                      <th className="p-3 text-center">{isAr ? 'الباقة' : 'Plan'}</th>
+                      <th className="p-3 text-center">{isAr ? 'المدة' : 'Period'}</th>
+                      <th className="p-3 text-left rtl:text-left">{isAr ? 'المبلغ الإجمالي' : 'Total'}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    <tr>
+                      <td className="p-3">
+                        <div className="font-bold text-slate-900">{isAr ? 'اشتراك تشغيلي سحابي - منظومة GarmentOS ERP' : 'GarmentOS Cloud ERP Subscription'}</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          {isAr
+                            ? 'وصول تشغيلي غير محدود للإنتاج والمخازن والتصنيع لدى الغير والمحاسبة.'
+                            : 'Full access to production, inventory, outsourced workshops, and accounting.'}
+                        </div>
+                      </td>
+                      <td className="p-3 text-center font-mono font-bold capitalize text-slate-800">
+                        {selectedInvoiceForModal.plan_code}
+                      </td>
+                      <td className="p-3 text-center text-slate-600">
+                        {isAr ? 'دورة اشتراك شهرية' : '1 Month'}
+                      </td>
+                      <td className="p-3 text-left rtl:text-left font-mono font-bold text-slate-900 text-sm">
+                        {Number(selectedInvoiceForModal.amount).toLocaleString()} {selectedInvoiceForModal.currency || 'EGP'}
+                      </td>
+                    </tr>
+                  </tbody>
+                  <tfoot className="bg-slate-50 border-t font-bold">
+                    <tr>
+                      <td colSpan={3} className="p-3 text-right rtl:text-right text-slate-700">
+                        {isAr ? 'المبلغ المسدد بالكامل:' : 'Total Amount Paid:'}
+                      </td>
+                      <td className="p-3 text-left rtl:text-left font-mono text-base font-black text-emerald-700">
+                        {Number(selectedInvoiceForModal.amount).toLocaleString()} {selectedInvoiceForModal.currency || 'EGP'}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+
+              {/* Seal & Verification Note */}
+              <div className="pt-4 border-t flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-slate-500">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
+                  <span>
+                    {isAr
+                      ? 'فاتورة إلكترونية معتمدة ومسجلة في قواعد بيانات GarmentOS Cloud برقم مرجعي غير قابل للتعديل.'
+                      : 'Digitally verified electronic invoice issued by GarmentOS Cloud platform.'}
+                  </span>
+                </div>
+                <div className="font-mono text-[10px] text-slate-400">
+                  REF: {selectedInvoiceForModal.id}
+                </div>
+              </div>
+            </div>
+          )}
+        </CModalBody>
+        <CModalFooter className="bg-slate-900 border-t border-slate-800 flex items-center justify-between">
+          <CButton
+            color="primary"
+            size="sm"
+            onClick={() => window.print()}
+            className="flex items-center gap-1.5 font-bold text-xs"
+            style={{ backgroundColor: 'var(--brand-primary)', borderColor: 'var(--brand-primary)' }}
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>{isAr ? 'طباعة الفاتورة' : 'Print Invoice'}</span>
+          </CButton>
+
+          <CButton
+            color="secondary"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setIsInvoiceModalOpen(false);
+              setSelectedInvoiceForModal(null);
+            }}
           >
             {isAr ? 'إغلاق' : 'Close'}
           </CButton>

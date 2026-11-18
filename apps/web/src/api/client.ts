@@ -2478,6 +2478,12 @@ class ApiClient {
     getMySubscriptionStatus: async (): Promise<any> => {
       return this.request('/subscriptions/my-status');
     },
+    getPublicPaymentSettings: async (): Promise<{ settings: any; payment_instructions: any }> => {
+      return this.request('/saas/payment-settings');
+    },
+    getMyInvoices: async (): Promise<{ tenant: any; invoices: any[] }> => {
+      return this.request('/subscriptions/invoices');
+    },
   };
 
   // --- Phase G: Waslat Worsh Integrated B2B Marketplace ---
@@ -2599,6 +2605,12 @@ class ApiClient {
     getMySubscriptionStatus: async (): Promise<any> => {
       return this.request('/subscriptions/my-status');
     },
+    getPublicPaymentSettings: async (): Promise<{ settings: any; payment_instructions: any }> => {
+      return this.request('/saas/payment-settings');
+    },
+    getMyInvoices: async (): Promise<{ tenant: any; invoices: any[] }> => {
+      return this.request('/subscriptions/invoices');
+    },
     // P4: Factory Cutting Workspace Operations & Bids
     getMyBids: async (): Promise<{ bids: any[]; total: number }> => {
       return this.request('/waslat-worsh/my-bids');
@@ -2691,6 +2703,22 @@ class ApiClient {
       return this.request(`/platform-admin/packages/${id}/toggle-active`, {
         method: 'PATCH',
       });
+    },
+    getPaymentSettings: async (): Promise<{ settings: any }> => {
+      return this.request('/platform-admin/payment-settings');
+    },
+    updatePaymentSettings: async (settings: any): Promise<{ message: string; settings: any }> => {
+      return this.request('/platform-admin/payment-settings', {
+        method: 'POST',
+        body: JSON.stringify(settings),
+      });
+    },
+    getInvoices: async (params: { search?: string; page?: number; per_page?: number } = {}): Promise<any> => {
+      const q = new URLSearchParams();
+      if (params.search) q.append('search', params.search);
+      if (params.page) q.append('page', String(params.page));
+      if (params.per_page) q.append('per_page', String(params.per_page));
+      return this.request(`/platform-admin/invoices?${q.toString()}`);
     },
   };
 

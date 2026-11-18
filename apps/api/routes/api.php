@@ -50,6 +50,9 @@ Route::prefix('v1')->group(function () {
         ], 200);
     })->middleware('throttle:5,1');
 
+    // إعدادات قنوات وبيانات السداد والدعم العامة
+    Route::get('/saas/payment-settings', [\App\Http\Controllers\Api\SubscriptionPaymentRequestController::class, 'publicPaymentSettings']);
+
     // استلام إشعارات الدفع الموقعة من بوابات الدفع الإلكتروني (Verified Webhook with throttle)
     Route::middleware('throttle:webhooks')->group(function () {
         Route::post('/subscriptions/webhook/stripe', [\App\Http\Controllers\Api\SubscriptionWebhookController::class, 'handleWebhook'])->defaults('provider', 'stripe');
@@ -78,6 +81,13 @@ Route::prefix('v1')->group(function () {
         Route::get('/platform-admin/subscription-requests/{id}/receipt', [\App\Http\Controllers\Api\SubscriptionPaymentRequestController::class, 'adminReceipt']);
         Route::post('/platform-admin/subscription-requests/{id}/approve', [\App\Http\Controllers\Api\SubscriptionPaymentRequestController::class, 'adminApprove']);
         Route::post('/platform-admin/subscription-requests/{id}/reject', [\App\Http\Controllers\Api\SubscriptionPaymentRequestController::class, 'adminReject']);
+
+        // إدارة قنوات وبيانات السداد والدعم المركزية للمشرف العام
+        Route::get('/platform-admin/payment-settings', [\App\Http\Controllers\Api\SubscriptionPaymentRequestController::class, 'adminGetPaymentSettings']);
+        Route::post('/platform-admin/payment-settings', [\App\Http\Controllers\Api\SubscriptionPaymentRequestController::class, 'adminUpdatePaymentSettings']);
+
+        // أرشيف وسجل فواتير واشتراكات المصانع المسددة
+        Route::get('/platform-admin/invoices', [\App\Http\Controllers\Api\SubscriptionPaymentRequestController::class, 'adminInvoices']);
 
         // إدارة باقات وصلة ورش وحصص طلبات القص (P2: Platform Admin Waslat Worsh Packages)
         Route::get('/platform-admin/packages', [\App\Http\Controllers\Api\SubscriptionPaymentRequestController::class, 'adminPackages']);
@@ -129,6 +139,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/subscriptions/payment-requests', [\App\Http\Controllers\Api\SubscriptionPaymentRequestController::class, 'submitPaymentRequest']);
         Route::get('/subscriptions/payment-requests/my-latest', [\App\Http\Controllers\Api\SubscriptionPaymentRequestController::class, 'myLatest']);
         Route::get('/subscriptions/my-status', [\App\Http\Controllers\Api\SubscriptionPaymentRequestController::class, 'myStatus']);
+        Route::get('/subscriptions/invoices', [\App\Http\Controllers\Api\SubscriptionPaymentRequestController::class, 'myInvoices']);
         Route::get('/tenant/settings/costing', [TenantController::class, 'getCostingSettings']);
         Route::put('/tenant/settings/costing', [TenantController::class, 'updateCostingSettings'])->middleware('role:company_owner,accountant');
         Route::get('/tenant/settings/tax', [TenantController::class, 'getTaxSettings']);

@@ -674,4 +674,240 @@ class SubscriptionPaymentRequestController extends Controller
             'package' => $plan,
         ]);
     }
+
+    /**
+     * إعدادات قنوات وبيانات السداد والدعم المركزية للمنصة
+     */
+    public static function getPlatformPaymentSettings(): array
+    {
+        $defaultSettings = [
+            'vodafone_cash_enabled' => true,
+            'vodafone_cash_number' => '01220821706',
+            'instapay_phone_enabled' => true,
+            'instapay_phone_number' => '01220821706',
+            'instapay_ipa_enabled' => true,
+            'instapay_ipa_address' => 'garmentos@instapay',
+            'bank_transfer_enabled' => true,
+            'bank_name' => 'البنك الأهلي المصري (NBE) - فرع الشركات',
+            'bank_account_number' => '12345678901234',
+            'bank_account_name' => 'شركة GarmentOS للحلول الرقمية',
+            'whatsapp_enabled' => true,
+            'whatsapp_number' => '201220821706',
+            'whatsapp_message' => 'السلام عليكم، قمت بسداد اشتراك مصنعي في GarmentOS Cloud وأود تأكيد الاعتماد.',
+            'support_phone_enabled' => true,
+            'support_phone_number' => '01220821706',
+            'instructions_notes_ar' => 'يرجى تحويل قيمة الباقة المختارة عبر إنستاباي أو فودافون كاش أو التحويل البنكي ثم رفع صورة الإيصال لاعتماد وتفعيل الحساب فوراً.',
+        ];
+
+        try {
+            if (Storage::disk('local')->exists('platform_payment_settings.json')) {
+                $saved = json_decode(Storage::disk('local')->get('platform_payment_settings.json'), true);
+                if (is_array($saved)) {
+                    return array_merge($defaultSettings, $saved);
+                }
+            }
+        } catch (\Throwable $e) {
+            // fallback
+        }
+
+        return $defaultSettings;
+    }
+
+    /**
+     * إعدادات قنوات الدفع العامة المتاحة للمشتركين والجمهور
+     */
+    public function publicPaymentSettings(): JsonResponse
+    {
+        $settings = self::getPlatformPaymentSettings();
+        return response()->json([
+            'settings' => $settings,
+            'payment_instructions' => [
+                'instapay_address' => $settings['instapay_ipa_enabled'] ? $settings['instapay_ipa_address'] : null,
+                'instapay_phone' => $settings['instapay_phone_enabled'] ? $settings['instapay_phone_number'] : null,
+                'vodafone_cash' => $settings['vodafone_cash_enabled'] ? $settings['vodafone_cash_number'] : null,
+                'bank_name' => $settings['bank_transfer_enabled'] ? $settings['bank_name'] : null,
+                'account_number' => $settings['bank_transfer_enabled'] ? $settings['bank_account_number'] : null,
+                'account_name' => $settings['bank_transfer_enabled'] ? $settings['bank_account_name'] : null,
+                'phone_support' => $settings['support_phone_enabled'] ? $settings['support_phone_number'] : null,
+                'whatsapp_number' => $settings['whatsapp_enabled'] ? $settings['whatsapp_number'] : null,
+                'whatsapp_message' => $settings['whatsapp_enabled'] ? $settings['whatsapp_message'] : null,
+                'currency' => 'EGP',
+                'notes_ar' => $settings['instructions_notes_ar'],
+            ],
+        ]);
+    }
+
+    /**
+     * لوحة المشرف العام: قراءة إعدادات قنوات وبيانات السداد والدعم
+     */
+    public function adminGetPaymentSettings(Request $request): JsonResponse
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        return response()->json([
+            'settings' => self::getPlatformPaymentSettings(),
+        ]);
+    }
+
+    /**
+     * لوحة المشرف العام: تحديث وحفظ إعدادات قنوات وبيانات السداد والدعم
+     */
+    public function adminUpdatePaymentSettings(Request $request): JsonResponse
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        $validated = $request->validate([
+            'vodafone_cash_enabled' => 'boolean',
+            'vodafone_cash_number' => 'nullable|string|max:50',
+            'instapay_phone_enabled' => 'boolean',
+            'instapay_phone_number' => 'nullable|string|max:50',
+            'instapay_ipa_enabled' => 'boolean',
+            'instapay_ipa_address' => 'nullable|string|max:100',
+            'bank_transfer_enabled' => 'boolean',
+            'bank_name' => 'nullable|string|max:150',
+            'bank_account_number' => 'nullable|string|max:50',
+            'bank_account_name' => 'nullable|string|max:150',
+            'whatsapp_enabled' => 'boolean',
+            'whatsapp_number' => 'nullable|string|max:50',
+            'whatsapp_message' => 'nullable|string|max:500',
+            'support_phone_enabled' => 'boolean',
+            'support_phone_number' => 'nullable|string|max:50',
+            'instructions_notes_ar' => 'nullable|string|max:500',
+        ]);
+
+        $current = self::getPlatformPaymentSettings();
+        $updated = array_merge($current, $validated);
+
+        Storage::disk('local')->put('platform_payment_settings.json', json_encode($updated, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+
+        AuditLog::withoutGlobalScopes()->create([
+            'user_id' => $admin->id,
+            'action' => 'platform_payment_settings_updated',
+            'auditable_type' => 'PlatformSettings',
+            'auditable_id' => 'payment_settings',
+            'old_values' => $current,
+            'new_values' => $updated,
+            'ip_address' => $request->ip(),
+        ]);
+
+        return response()->json([
+            'message' => 'تم حفظ وتحديث إعدادات قنوات وبيانات السداد بنجاح.',
+            'settings' => $updated,
+        ]);
+    }
+
+    /**
+     * لوحة المشرف العام: أرشيف وسجل فواتير واشتراكات المصانع المسددة
+     */
+    public function adminInvoices(Request $request): JsonResponse
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        $query = SubscriptionPaymentRequest::withoutGlobalScopes()
+            ->with(['tenant', 'user'])
+            ->where('status', 'approved');
+
+        if ($request->filled('search')) {
+            $search = trim($request->search);
+            $query->where(function ($q) use ($search) {
+                $q->where('transfer_reference', 'like', "%{$search}%")
+                  ->orWhere('plan_name', 'like', "%{$search}%")
+                  ->orWhereHas('tenant', function ($tq) use ($search) {
+                      $tq->where('name', 'like', "%{$search}%")
+                         ->orWhere('code', 'like', "%{$search}%");
+                  });
+            });
+        }
+
+        $invoices = $query->latest('reviewed_at')->paginate((int) ($request->per_page ?? 20));
+
+        $invoices->getCollection()->transform(function ($item) {
+            $tenant = $item->tenant;
+            $subscription = FactorySubscription::withoutGlobalScopes()->where('tenant_id', $item->tenant_id)->first();
+            $expiresAt = $tenant?->settings['subscription']['expires_at'] ?? $subscription?->current_period_end;
+            $expiresAtCarbon = $expiresAt ? \Carbon\Carbon::parse($expiresAt) : null;
+            $daysUntilRenewal = $expiresAtCarbon ? (int) now()->diffInDays($expiresAtCarbon, false) : null;
+
+            return [
+                'id' => $item->id,
+                'invoice_number' => 'INV-' . ($item->reviewed_at ? $item->reviewed_at->format('Ymd') : date('Ymd')) . '-' . substr(strtoupper(md5($item->id)), 0, 6),
+                'tenant_name' => $tenant?->name ?? 'مصنع غير محدد',
+                'tenant_code' => $tenant?->code ?? '-',
+                'tenant_id' => $item->tenant_id,
+                'plan_name' => $item->plan_name,
+                'plan_code' => $item->plan_code,
+                'amount_paid' => (float) $item->submitted_amount,
+                'currency' => $item->currency ?? 'EGP',
+                'payment_method' => $item->payment_method,
+                'transfer_reference' => $item->transfer_reference,
+                'receipt_file_path' => $item->receipt_file_path,
+                'paid_at' => $item->reviewed_at?->toIso8601String() ?? $item->created_at->toIso8601String(),
+                'renewal_date' => $expiresAtCarbon?->toIso8601String(),
+                'days_until_renewal' => $daysUntilRenewal,
+                'is_active_until_renewal' => $daysUntilRenewal !== null && $daysUntilRenewal > 0,
+            ];
+        });
+
+        return response()->json($invoices);
+    }
+
+    /**
+     * فواتير وسجل سداد المصنع المشترك حتى ميعاد التجديد القادم
+     */
+    public function myInvoices(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $tenantId = app()->bound('current_tenant_id') ? app('current_tenant_id') : $user->tenant_id;
+        $tenant = Tenant::withoutGlobalScopes()->find($tenantId);
+
+        $paymentRequests = SubscriptionPaymentRequest::where('tenant_id', $tenantId)
+            ->latest()
+            ->get();
+
+        $subscription = FactorySubscription::where('tenant_id', $tenantId)->first();
+        $expiresAt = $tenant?->settings['subscription']['expires_at'] ?? $subscription?->current_period_end;
+        $expiresAtCarbon = $expiresAt ? \Carbon\Carbon::parse($expiresAt) : null;
+        $daysUntilRenewal = $expiresAtCarbon ? (int) now()->diffInDays($expiresAtCarbon, false) : null;
+
+        $invoices = $paymentRequests->map(function ($item) use ($tenant, $expiresAtCarbon, $daysUntilRenewal) {
+            return [
+                'id' => $item->id,
+                'invoice_number' => 'INV-' . ($item->reviewed_at ? $item->reviewed_at->format('Ymd') : $item->created_at->format('Ymd')) . '-' . substr(strtoupper(md5($item->id)), 0, 6),
+                'plan_name' => $item->plan_name,
+                'plan_code' => $item->plan_code,
+                'status' => $item->status, // approved, pending, rejected
+                'amount_paid' => (float) $item->submitted_amount,
+                'currency' => $item->currency ?? 'EGP',
+                'payment_method' => $item->payment_method,
+                'transfer_reference' => $item->transfer_reference,
+                'paid_at' => $item->reviewed_at?->toIso8601String() ?? $item->created_at->toIso8601String(),
+                'created_at' => $item->created_at->toIso8601String(),
+                'rejection_reason' => $item->rejection_reason,
+                'renewal_date' => ($item->status === 'approved') ? $expiresAtCarbon?->toIso8601String() : null,
+                'days_until_renewal' => ($item->status === 'approved') ? $daysUntilRenewal : null,
+            ];
+        });
+
+        return response()->json([
+            'tenant' => [
+                'id' => $tenant?->id,
+                'name' => $tenant?->name,
+                'code' => $tenant?->code,
+                'plan_tier' => $tenant?->plan_tier,
+                'status' => $tenant?->status,
+                'renewal_date' => $expiresAtCarbon?->toIso8601String(),
+                'days_until_renewal' => $daysUntilRenewal,
+            ],
+            'invoices' => $invoices,
+        ]);
+    }
 }

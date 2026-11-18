@@ -175,11 +175,14 @@ class TenantController extends Controller
                     'bank_name' => 'البنك الأهلي المصري (NBE)',
                     'account_number' => '12345678901234',
                     'account_name' => 'شركة GarmentOS للحلول الرقمية',
+                    'phone_support' => '01220821706',
+                    'vodafone_cash' => '01220821706',
+                    'instapay_mobile' => '01220821706',
                     'currency' => 'EGP',
                     'plan_code' => $planTier,
                     'plan_name' => $plan?->name_ar ?? 'باقة المصنع',
                     'plan_price' => $planPrice,
-                    'notes_ar' => 'يرجى تحويل قيمة الباقة المختارة عبر تطبيق إنستاباي أو التحويل البنكي ثم رفع صورة الإيصال لاعتماد وتفعيل الحساب.',
+                    'notes_ar' => 'يرجى تحويل قيمة الباقة المختارة عبر تطبيق إنستاباي أو فودافون كاش أو التحويل البنكي ثم رفع صورة الإيصال لاعتماد وتفعيل الحساب.',
                 ],
             ], 201);
         });

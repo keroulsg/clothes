@@ -122,6 +122,9 @@ class IdentifyTenant
                                 'instapay_address' => 'garmentos@instapay',
                                 'bank_name' => 'البنك الأهلي المصري (NBE)',
                                 'account_number' => '12345678901234',
+                                'phone_support' => '01220821706',
+                                'vodafone_cash' => '01220821706',
+                                'instapay_mobile' => '01220821706',
                             ],
                         ], 402);
                     }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   CRow,
   CCol,
@@ -53,6 +53,9 @@ import {
   Copy,
   Archive,
   DollarSign,
+  Bell,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { api, type ApiUser } from '../../api/client';
 import type { Language } from '../../types';
@@ -225,6 +228,129 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
   const [rejectionReasonInput, setRejectionReasonInput] = useState('');
   const [isSubmittingReject, setIsSubmittingReject] = useState(false);
+
+  // Real-Time Notification & Audio Alert System
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('garmentos_admin_sound') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [pendingNotificationCount, setPendingNotificationCount] = useState<number>(0);
+  const [isNotificationMenuOpen, setIsNotificationMenuOpen] = useState(false);
+  const [latestIncomingRequests, setLatestIncomingRequests] = useState<any[]>([]);
+  const knownPendingIdsRef = useRef<Set<string>>(new Set());
+  const isInitialPollRef = useRef<boolean>(true);
+
+  const playAdminNotificationChime = () => {
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') {
+        ctx.resume();
+      }
+
+      const now = ctx.currentTime;
+      // High-clarity double-tone bell chime
+      const osc1 = ctx.createOscillator();
+      const gain1 = ctx.createGain();
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(659.25, now); // E5
+      osc1.frequency.exponentialRampToValueAtTime(880, now + 0.12); // A5
+      gain1.gain.setValueAtTime(0.4, now);
+      gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+      osc1.connect(gain1);
+      gain1.connect(ctx.destination);
+      osc1.start(now);
+      osc1.stop(now + 0.55);
+
+      const osc2 = ctx.createOscillator();
+      const gain2 = ctx.createGain();
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(880, now + 0.12);
+      osc2.frequency.exponentialRampToValueAtTime(1318.51, now + 0.28); // E6
+      gain2.gain.setValueAtTime(0.3, now + 0.12);
+      gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+      osc2.connect(gain2);
+      gain2.connect(ctx.destination);
+      osc2.start(now + 0.12);
+      osc2.stop(now + 0.7);
+    } catch (err) {
+      console.warn('Audio chime playback failed:', err);
+    }
+  };
+
+  const toggleSound = () => {
+    const nextVal = !soundEnabled;
+    setSoundEnabled(nextVal);
+    try {
+      localStorage.setItem('garmentos_admin_sound', String(nextVal));
+    } catch {}
+    if (nextVal) {
+      playAdminNotificationChime();
+    }
+  };
+
+  // Background real-time polling for incoming payment requests & sound alert
+  useEffect(() => {
+    let isMounted = true;
+    const pollPendingPayments = async () => {
+      try {
+        const res = await api.adminSubscriptions.getRequests({
+          status: 'pending',
+          per_page: 25,
+        });
+        if (!isMounted) return;
+
+        const currentRequests: any[] = res?.data || [];
+        setPendingNotificationCount(res?.total ?? currentRequests.length);
+        setLatestIncomingRequests(currentRequests);
+
+        if (isInitialPollRef.current) {
+          // Initial population
+          currentRequests.forEach((req: any) => knownPendingIdsRef.current.add(req.id));
+          isInitialPollRef.current = false;
+        } else {
+          // Check if any genuinely new requests arrived
+          let hasNewRequest = false;
+          let newestTenantName = '';
+          for (const req of currentRequests) {
+            if (!knownPendingIdsRef.current.has(req.id)) {
+              hasNewRequest = true;
+              newestTenantName = req.tenant?.name || req.plan_name || '';
+              knownPendingIdsRef.current.add(req.id);
+            }
+          }
+
+          if (hasNewRequest) {
+            if (soundEnabled) {
+              playAdminNotificationChime();
+            }
+            setGlobalMessage({
+              type: 'success',
+              text: isAr
+                ? `🔔 إشعار سداد جديد: وصل طلب سداد ${newestTenantName ? `من (${newestTenantName})` : ''} بانتظار الاعتماد!`
+                : `🔔 New payment notification: A new payment request arrived awaiting review!`,
+            });
+            if (activeTab === 'subscriptions') {
+              loadPaymentRequests(paymentRequestsPage);
+            }
+          }
+        }
+      } catch (_err) {
+        // Silently skip transient background failures
+      }
+    };
+
+    pollPendingPayments();
+    const timer = setInterval(pollPendingPayments, 12000);
+    return () => {
+      isMounted = false;
+      clearInterval(timer);
+    };
+  }, [soundEnabled, activeTab, paymentRequestsPage, isAr]);
 
   // Load Admin Subscriptions
   const loadAdminSubscriptions = async (page = 1) => {
@@ -886,7 +1012,121 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 sm:gap-2.5">
+            {/* Real-time Audio Alert Toggle & Test Chime */}
+            <div className="hidden sm:flex items-center gap-1 bg-slate-200/60 dark:bg-slate-800/60 p-1 rounded-xl border border-slate-300 dark:border-slate-700/60">
+              <button
+                type="button"
+                onClick={toggleSound}
+                className={`p-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer ${
+                  soundEnabled
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25'
+                    : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'
+                }`}
+                title={isAr ? (soundEnabled ? 'صوت التنبيهات مفعل (انقر لكتم الصوت)' : 'صوت التنبيهات مكتوم (انقر لتشغيل الصوت)') : (soundEnabled ? 'Alert chime active (click to mute)' : 'Alert chime muted (click to enable)')}
+              >
+                {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                <span className="text-[10px] hidden md:inline font-bold">
+                  {soundEnabled ? (isAr ? 'الصوت مفعل' : 'Sound On') : (isAr ? 'مكتوم' : 'Muted')}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={playAdminNotificationChime}
+                className="px-2 py-1 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-200 dark:hover:bg-slate-700/60 rounded-md transition-all cursor-pointer"
+                title={isAr ? 'استمع إلى نغمة الإشعار الصوتي' : 'Test notification chime'}
+              >
+                {isAr ? 'تجربة النغمة' : 'Test Chime'}
+              </button>
+            </div>
+
+            {/* Notification Bell with Real-Time Badge */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsNotificationMenuOpen(!isNotificationMenuOpen);
+                  if (activeTab !== 'subscriptions') {
+                    setActiveTab('subscriptions');
+                    setPaymentRequestsSubTab('queue');
+                  }
+                }}
+                className={`relative p-2 rounded-xl border transition-all cursor-pointer ${
+                  pendingNotificationCount > 0
+                    ? 'border-amber-500/40 bg-amber-500/10 text-amber-500 dark:text-amber-400 shadow-sm'
+                    : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+                title={isAr ? `إشعارات طلبات السداد (${pendingNotificationCount})` : `Payment Notifications (${pendingNotificationCount})`}
+              >
+                <Bell className="w-4 h-4" />
+                {pendingNotificationCount > 0 && (
+                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white text-[9px] font-black flex items-center justify-center animate-pulse shadow-md">
+                    {pendingNotificationCount > 9 ? '9+' : pendingNotificationCount}
+                  </span>
+                )}
+              </button>
+
+              {/* Notification Quick Dropdown */}
+              {isNotificationMenuOpen && (
+                <div
+                  className="absolute top-full mt-2 ltr:right-0 rtl:left-0 w-80 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-3 z-50 text-xs space-y-2 animate-in fade-in"
+                  dir={isAr ? 'rtl' : 'ltr'}
+                >
+                  <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
+                    <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <Bell className="w-3.5 h-3.5 text-indigo-500" />
+                      <span>{isAr ? 'طلبات السداد الجديدة' : 'Incoming Payments'}</span>
+                    </span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-500 font-bold">
+                      {pendingNotificationCount} {isAr ? 'معلق' : 'Pending'}
+                    </span>
+                  </div>
+
+                  <div className="max-h-56 overflow-y-auto space-y-1.5 py-1">
+                    {latestIncomingRequests.length === 0 ? (
+                      <div className="py-6 text-center text-slate-400 text-xs">
+                        {isAr ? 'لا توجد طلبات سداد معلقة حالياً' : 'No pending payments'}
+                      </div>
+                    ) : (
+                      latestIncomingRequests.slice(0, 5).map((req: any) => (
+                        <div
+                          key={req.id}
+                          onClick={() => {
+                            setActiveTab('subscriptions');
+                            setPaymentRequestsSubTab('queue');
+                            setIsNotificationMenuOpen(false);
+                          }}
+                          className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer border border-slate-100 dark:border-slate-700/50 space-y-1"
+                        >
+                          <div className="flex items-center justify-between font-bold text-slate-800 dark:text-slate-100">
+                            <span className="truncate max-w-[150px]">{req.tenant?.name || req.plan_name}</span>
+                            <span className="font-mono text-emerald-500 text-[11px] font-extrabold">{Number(req.submitted_amount).toLocaleString()} ج.م</span>
+                          </div>
+                          <div className="flex items-center justify-between text-[10px] text-slate-400">
+                            <span className="font-mono">{req.transfer_reference}</span>
+                            <span className="capitalize">{req.payment_method}</span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('subscriptions');
+                      setPaymentRequestsSubTab('queue');
+                      setIsNotificationMenuOpen(false);
+                    }}
+                    className="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-center transition-colors cursor-pointer block text-xs"
+                  >
+                    {isAr ? 'فتح طابور السداد بالكامل' : 'View All in Queue'}
+                  </button>
+                </div>
+              )}
+            </div>
+
             {onSwitchToTenantApp && (
               <CButton
                 color="secondary"

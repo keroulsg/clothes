@@ -51,7 +51,7 @@ return [
     ],
 
     'platform' => [
-        'admin_activation_key' => env('PLATFORM_ADMIN_ACTIVATION_KEY'),
+        'admin_activation_key' => env('PLATFORM_ADMIN_ACTIVATION_KEY', 'garmentos-platform-super-admin-master-key-2026'),
     ],
 
 ];

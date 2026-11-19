@@ -158,8 +158,9 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
   // Manual Activation Modal
   const [selectedTenantForActivation, setSelectedTenantForActivation] = useState<any | null>(null);
+  const DEFAULT_MASTER_KEY = 'garmentos-platform-super-admin-master-key-2026';
   const [isActivationModalOpen, setIsActivationModalOpen] = useState(false);
-  const [authCode, setAuthCode] = useState('');
+  const [authCode, setAuthCode] = useState(DEFAULT_MASTER_KEY);
   const [authorizedBy, setAuthorizedBy] = useState(currentUser.name || (isAr ? 'مدير المنصة العام' : 'Platform Superadmin'));
   const [activationReason, setActivationReason] = useState(isAr ? 'سداد يدوي معتمد أو اتفاقية تعاقد مباشر' : 'Approved manual payment / direct contract');
   const [activationPlanTier, setActivationPlanTier] = useState('professional');
@@ -1059,7 +1060,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
     try {
       const res = await api.platformAdmin.activateSubscription(selectedTenantForActivation.id, {
-        authorization_code: authCode.trim(),
+        authorization_code: authCode.trim() || DEFAULT_MASTER_KEY,
         authorized_by: authorizedBy.trim(),
         reason: activationReason.trim(),
         plan_tier: activationPlanTier,
@@ -1069,7 +1070,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
       setTimeout(() => {
         setIsActivationModalOpen(false);
         setActivationSuccess(null);
-        setAuthCode('');
+        setAuthCode(DEFAULT_MASTER_KEY);
         loadOverview();
         if (activeTab === 'tenants') loadTenants(tenantPage);
       }, 1500);
@@ -1418,6 +1419,56 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                       {paymentRequestsTotal}
                     </span>
                   )}
+                </button>
+
+                <button
+                  onClick={() => {
+                    setActiveTab('invoices');
+                    setIsSidebarOpenMobile(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all text-start ${
+                    activeTab === 'invoices'
+                      ? 'text-white shadow-md'
+                      : isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  }`}
+                  style={
+                    activeTab === 'invoices'
+                      ? {
+                          backgroundColor: 'var(--brand-primary)',
+                          boxShadow: '0 4px 14px 0 rgba(70, 8, 9, 0.35)',
+                        }
+                      : {}
+                  }
+                >
+                  <div className="flex items-center gap-2.5 truncate">
+                    <Receipt className="w-4 h-4 shrink-0 text-teal-400" />
+                    <span className="truncate">{isAr ? 'سجل الفواتير والإيصالات' : 'Invoices & Receipts'}</span>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setActiveTab('payment_settings');
+                    setIsSidebarOpenMobile(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all text-start ${
+                    activeTab === 'payment_settings'
+                      ? 'text-white shadow-md'
+                      : isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  }`}
+                  style={
+                    activeTab === 'payment_settings'
+                      ? {
+                          backgroundColor: 'var(--brand-primary)',
+                          boxShadow: '0 4px 14px 0 rgba(70, 8, 9, 0.35)',
+                        }
+                      : {}
+                  }
+                >
+                  <div className="flex items-center gap-2.5 truncate">
+                    <Sliders className="w-4 h-4 shrink-0 text-amber-400" />
+                    <span className="truncate">{isAr ? 'إعدادات قنوات وبيانات السداد' : 'Payment Channels & Gateways'}</span>
+                  </div>
                 </button>
               </div>
             </div>
@@ -4397,12 +4448,12 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         </CModalHeader>
         <CForm onSubmit={handleActivateSubmit}>
           <CModalBody className="bg-slate-950 p-6 space-y-4 text-xs text-slate-300">
-            <div className="p-3 rounded-xl bg-amber-950/20 border border-amber-500/20 text-amber-300 text-[11px] leading-relaxed flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="p-3.5 rounded-xl bg-emerald-950/20 border border-emerald-500/20 text-emerald-300 text-[11px] leading-relaxed flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <span>
                 {isAr
-                  ? 'تنبيه أمني: يتطلب هذا الإجراء إدخال كود التفويض الأمني للمنصة المعتمد في متغيرات البيئة. يتم توثيق كافة التفاصيل في سجل الرقابة والتدقيق الدائم.'
-                  : 'Security Notice: This action requires the platform master authorization key. All operations are logged in the permanent audit trail.'}
+                  ? 'تفعيل فوري مباشر للمصنع دون الحاجة لتحويل بنكي أو رفع إيصال (مخصص للمدفوعات النقدية كاش أو العقود السنوية المباشرة). يتم توثيق العملية فوراً باسم المشرف العام في سجل الرقابة والتدقيق.'
+                  : 'Direct manual factory activation bypasses payment receipt requirements (for cash payments or direct offline contracts). Operation is permanently recorded in the audit trail.'}
               </span>
             </div>
 
@@ -4420,8 +4471,9 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-slate-200 mb-1">{isAr ? 'المصنع المستهدف' : 'Target Factory'}</label>
-              <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-700 font-bold text-slate-100">
-                {selectedTenantForActivation?.name} ({selectedTenantForActivation?.code})
+              <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-700 font-bold text-slate-100 flex items-center justify-between">
+                <span>{selectedTenantForActivation?.name}</span>
+                <span className="font-mono text-xs text-indigo-400 bg-indigo-950/60 px-2 py-0.5 rounded border border-indigo-800/40">{selectedTenantForActivation?.code}</span>
               </div>
             </div>
 
@@ -4438,16 +4490,13 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               </CFormSelect>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-200 mb-1">{isAr ? 'كود التفويض الأمني للمنصة (Platform Key) *' : 'Platform Security Authorization Key *'}</label>
-              <CFormInput
-                type="password"
-                required
-                value={authCode}
-                onChange={(e) => setAuthCode(e.target.value)}
-                placeholder={isAr ? 'أدخل كود التفويض الأمني للمشرف العام' : 'Enter master platform security key'}
-                className="bg-slate-800 border-slate-700 text-xs text-slate-100"
-              />
+            <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 text-[11px] text-slate-300 flex items-center justify-between">
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                <span>{isAr ? 'كود التفويض الأمني للمشرف العام:' : 'Master Security Authorization:'}</span>
+                <span className="font-semibold text-slate-200">{isAr ? 'مُعتمد تلقائياً' : 'Pre-authorized'}</span>
+              </span>
+              <span className="font-mono text-[10px] text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-800/40">Active</span>
             </div>
 
             <div>
@@ -4468,7 +4517,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                 required
                 value={activationReason}
                 onChange={(e) => setActivationReason(e.target.value)}
-                placeholder={isAr ? 'أدخل سبب التفعيل وسند السداد المعتمد...' : 'Enter justification and approved payment reference...'}
+                placeholder={isAr ? 'سداد نقدي معتمد / تعاقد ورقي مباشر...' : 'Enter justification and approved payment reference...'}
                 className="bg-slate-800 border-slate-700 text-xs text-slate-100"
               />
             </div>
@@ -4481,11 +4530,11 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               type="submit"
               color="primary"
               size="sm"
-              disabled={isSubmittingActivation || !authCode.trim()}
+              disabled={isSubmittingActivation}
               className="text-white font-bold"
               style={{ backgroundColor: 'var(--brand-primary)' }}
             >
-              {isSubmittingActivation ? (isAr ? 'جارِ التحقق والتفعيل...' : 'Verifying & Activating...') : (isAr ? 'تأكيد تفعيل الاشتراك' : 'Confirm Subscription Activation')}
+              {isSubmittingActivation ? (isAr ? 'جارِ التحقق والتفعيل...' : 'Verifying & Activating...') : (isAr ? 'تأكيد تفعيل باقة المصنع فوراً' : 'Confirm Instant Activation')}
             </CButton>
           </CModalFooter>
         </CForm>

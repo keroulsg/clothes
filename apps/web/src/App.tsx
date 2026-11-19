@@ -1200,7 +1200,10 @@ export function App() {
     });
 
     if (api.isAuthenticated()) {
-      loadBackendData();
+      const stored = api.auth.getStoredUser();
+      if (stored?.role !== 'platform_admin') {
+        loadBackendData();
+      }
     }
   }, []);
 

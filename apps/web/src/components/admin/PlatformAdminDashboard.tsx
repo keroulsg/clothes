@@ -1102,9 +1102,9 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
   };
 
   return (
-    <div className={`min-h-screen ${isDark ? 'bg-[#070a13] text-slate-100' : 'bg-slate-100 text-slate-900'} transition-colors duration-200`}>
-      {/* 1. Super Admin Navbar */}
-      <header className={`sticky top-0 z-40 backdrop-blur-xl border-b ${isDark ? 'border-slate-800 bg-[#0c101a]/95 text-slate-100' : 'border-slate-200 bg-white/95 text-slate-900'} px-4 lg:px-6 py-3`}>
+    <div className={`min-h-screen ${isDark ? 'bg-[#0b0f19] text-slate-100' : 'bg-slate-50 text-slate-900'} transition-colors duration-200 font-sans`}>
+      {/* 1. Super Admin CoreUI Modern Navbar */}
+      <header className={`sticky top-0 z-40 backdrop-blur-xl border-b ${isDark ? 'border-slate-800/80 bg-[#0f172a]/95 text-slate-100' : 'border-slate-200 bg-white/95 text-slate-900'} px-4 lg:px-6 py-2.5 shadow-sm`}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button
@@ -1116,23 +1116,15 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </button>
 
             <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-lg shrink-0"
-              style={{ backgroundColor: 'var(--brand-primary)' }}
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-md shadow-indigo-600/30 shrink-0 bg-gradient-to-tr from-indigo-700 to-indigo-500"
             >
               <ShieldAlert className="w-5 h-5 text-white" />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-extrabold text-base tracking-tight text-slate-900 dark:text-white">GarmentOS Cloud</span>
-                <span
-                  className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded border"
-                  style={{
-                    backgroundColor: isDark ? 'rgba(158, 42, 59, 0.25)' : 'rgba(127, 22, 37, 0.08)',
-                    color: isDark ? '#fca5a5' : 'var(--brand-primary)',
-                    borderColor: isDark ? '#871b29' : 'rgba(127, 22, 37, 0.3)',
-                  }}
-                >
-                  Platform Super Admin
+                <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-500 dark:text-indigo-400 border border-indigo-500/30">
+                  CoreUI Platform Admin
                 </span>
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
@@ -1300,16 +1292,16 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         <aside
           className={`
             fixed lg:sticky top-[61px] bottom-0 z-30 w-64 shrink-0
-            ${isDark ? 'bg-[#0a0e19] border-slate-800/80 text-slate-200' : 'bg-white border-slate-200 text-slate-800'}
-            border-r rtl:border-r-0 rtl:border-l transition-transform duration-300
+            bg-[#0f172a] border-slate-800/80 text-slate-200
+            border-r rtl:border-r-0 rtl:border-l rtl:border-slate-800 transition-transform duration-300
             ${isSidebarOpenMobile ? 'translate-x-0' : 'max-lg:-translate-x-full rtl:max-lg:translate-x-full'}
-            flex flex-col justify-between overflow-y-auto h-[calc(100vh-61px)]
+            flex flex-col justify-between overflow-y-auto h-[calc(100vh-61px)] shadow-xl
           `}
         >
           <div className="p-3.5 space-y-5">
             {/* Group 1: Overview */}
             <div className="space-y-1">
-              <span className="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              <span className="px-3 text-[10px] font-black uppercase tracking-wider text-slate-400">
                 {isAr ? 'نظرة عامة' : 'Overview'}
               </span>
               <div className="space-y-0.5 mt-1">
@@ -1318,21 +1310,13 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     setActiveTab('overview');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-all text-start ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
                     activeTab === 'overview'
-                      ? 'text-white shadow-md'
-                      : isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
                   }`}
-                  style={
-                    activeTab === 'overview'
-                      ? {
-                          backgroundColor: 'var(--brand-primary)',
-                          boxShadow: '0 4px 14px 0 rgba(70, 8, 9, 0.35)',
-                        }
-                      : {}
-                  }
                 >
-                  <LayoutDashboard className="w-4 h-4 shrink-0" />
+                  <LayoutDashboard className="w-4 h-4 shrink-0 text-indigo-400" />
                   <span className="truncate">{isAr ? 'لوحة المؤشرات العامة' : 'Platform Overview'}</span>
                 </button>
               </div>
@@ -1340,7 +1324,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
             {/* Group 2: Unified SaaS Plans & Features */}
             <div className="space-y-1">
-              <span className="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              <span className="px-3 text-[10px] font-black uppercase tracking-wider text-slate-400">
                 {isAr ? 'الباقات والاشتراكات السحابية' : 'SaaS Plans & Features'}
               </span>
               <div className="space-y-0.5 mt-1">
@@ -1349,19 +1333,11 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     setActiveTab('ww_packages');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-all text-start ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
                     activeTab === 'ww_packages'
-                      ? 'text-white shadow-md'
-                      : isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
                   }`}
-                  style={
-                    activeTab === 'ww_packages'
-                      ? {
-                          backgroundColor: 'var(--brand-primary)',
-                          boxShadow: '0 4px 14px 0 rgba(70, 8, 9, 0.35)',
-                        }
-                      : {}
-                  }
                 >
                   <Package className="w-4 h-4 shrink-0 text-amber-400" />
                   <span className="truncate">{isAr ? 'إدارة الباقات والأسعار' : 'Packages Manager'}</span>
@@ -1372,19 +1348,11 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     setActiveTab('saas_features');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-all text-start ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
                     activeTab === 'saas_features'
-                      ? 'text-white shadow-md'
-                      : isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
                   }`}
-                  style={
-                    activeTab === 'saas_features'
-                      ? {
-                          backgroundColor: 'var(--brand-primary)',
-                          boxShadow: '0 4px 14px 0 rgba(70, 8, 9, 0.35)',
-                        }
-                      : {}
-                  }
                 >
                   <Layers className="w-4 h-4 shrink-0 text-cyan-400" />
                   <span className="truncate">{isAr ? 'كتالوج الميزات والصلاحيات' : 'Features Catalog'}</span>
@@ -1396,19 +1364,11 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     setPaymentRequestsSubTab('queue');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all text-start ${
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
                     activeTab === 'subscriptions' && paymentRequestsSubTab === 'queue'
-                      ? 'text-white shadow-md'
-                      : isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
                   }`}
-                  style={
-                    activeTab === 'subscriptions' && paymentRequestsSubTab === 'queue'
-                      ? {
-                          backgroundColor: 'var(--brand-primary)',
-                          boxShadow: '0 4px 14px 0 rgba(70, 8, 9, 0.35)',
-                        }
-                      : {}
-                  }
                 >
                   <div className="flex items-center gap-2.5 truncate">
                     <CreditCard className="w-4 h-4 shrink-0 text-emerald-400" />
@@ -1426,19 +1386,11 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     setActiveTab('invoices');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all text-start ${
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
                     activeTab === 'invoices'
-                      ? 'text-white shadow-md'
-                      : isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
                   }`}
-                  style={
-                    activeTab === 'invoices'
-                      ? {
-                          backgroundColor: 'var(--brand-primary)',
-                          boxShadow: '0 4px 14px 0 rgba(70, 8, 9, 0.35)',
-                        }
-                      : {}
-                  }
                 >
                   <div className="flex items-center gap-2.5 truncate">
                     <Receipt className="w-4 h-4 shrink-0 text-teal-400" />
@@ -1451,19 +1403,11 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     setActiveTab('payment_settings');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all text-start ${
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
                     activeTab === 'payment_settings'
-                      ? 'text-white shadow-md'
-                      : isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
                   }`}
-                  style={
-                    activeTab === 'payment_settings'
-                      ? {
-                          backgroundColor: 'var(--brand-primary)',
-                          boxShadow: '0 4px 14px 0 rgba(70, 8, 9, 0.35)',
-                        }
-                      : {}
-                  }
                 >
                   <div className="flex items-center gap-2.5 truncate">
                     <Sliders className="w-4 h-4 shrink-0 text-amber-400" />
@@ -1475,7 +1419,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
             {/* Group 3: ERP Platform */}
             <div className="space-y-1">
-              <span className="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              <span className="px-3 text-[10px] font-black uppercase tracking-wider text-slate-400">
                 {isAr ? 'منصة المصانع ERP' : 'ERP Platform'}
               </span>
               <div className="space-y-0.5 mt-1">
@@ -1484,19 +1428,11 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     setActiveTab('tenants');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-all text-start ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
                     activeTab === 'tenants'
-                      ? 'text-white shadow-md'
-                      : isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
                   }`}
-                  style={
-                    activeTab === 'tenants'
-                      ? {
-                          backgroundColor: 'var(--brand-primary)',
-                          boxShadow: '0 4px 14px 0 rgba(70, 8, 9, 0.35)',
-                        }
-                      : {}
-                  }
                 >
                   <Building2 className="w-4 h-4 shrink-0 text-sky-400" />
                   <span className="truncate">{isAr ? 'دليل المصانع والشركات' : 'Tenants Directory'}</span>
@@ -1508,19 +1444,11 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     setPaymentRequestsSubTab('factories');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-all text-start ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
                     activeTab === 'subscriptions' && paymentRequestsSubTab === 'factories'
-                      ? 'text-white shadow-md'
-                      : isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
                   }`}
-                  style={
-                    activeTab === 'subscriptions' && paymentRequestsSubTab === 'factories'
-                      ? {
-                          backgroundColor: 'var(--brand-primary)',
-                          boxShadow: '0 4px 14px 0 rgba(70, 8, 9, 0.35)',
-                        }
-                      : {}
-                  }
                 >
                   <Layers className="w-4 h-4 shrink-0 text-purple-400" />
                   <span className="truncate">{isAr ? 'اشتراكات ERP والاستثناءات' : 'ERP Quotas & Overrides'}</span>
@@ -1530,7 +1458,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
             {/* Group 4: Administration & Security */}
             <div className="space-y-1">
-              <span className="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              <span className="px-3 text-[10px] font-black uppercase tracking-wider text-slate-400">
                 {isAr ? 'الإدارة والأمان' : 'Administration'}
               </span>
               <div className="space-y-0.5 mt-1">
@@ -1539,19 +1467,11 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     setActiveTab('domains');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-all text-start ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
                     activeTab === 'domains'
-                      ? 'text-white shadow-md'
-                      : isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
                   }`}
-                  style={
-                    activeTab === 'domains'
-                      ? {
-                          backgroundColor: 'var(--brand-primary)',
-                          boxShadow: '0 4px 14px 0 rgba(70, 8, 9, 0.35)',
-                        }
-                      : {}
-                  }
                 >
                   <Globe className="w-4 h-4 shrink-0 text-indigo-400" />
                   <span className="truncate">{isAr ? 'إدارة النطاقات والمتاجر' : 'Domains Routing'}</span>
@@ -1562,19 +1482,11 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     setActiveTab('audit');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-all text-start ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
                     activeTab === 'audit'
-                      ? 'text-white shadow-md'
-                      : isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
                   }`}
-                  style={
-                    activeTab === 'audit'
-                      ? {
-                          backgroundColor: 'var(--brand-primary)',
-                          boxShadow: '0 4px 14px 0 rgba(70, 8, 9, 0.35)',
-                        }
-                      : {}
-                  }
                 >
                   <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-400" />
                   <span className="truncate">{isAr ? 'سجل الرقابة والتدقيق' : 'Audit Logs'}</span>
@@ -1638,81 +1550,79 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               </div>
             ) : metrics ? (
               <>
-                {/* Metrics Cards Grid */}
+                {/* Metrics Cards Grid - Modern CoreUI Widget Cards */}
                 <CRow className="g-4">
                   <CCol xs={12} sm={6} lg={3}>
-                    <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+                    <CCard className={`rounded-2xl shadow-sm border border-t-4 border-t-indigo-500 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
                       <CCardBody className="p-5">
                         <div className="flex items-center justify-between mb-3">
-                          <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'إجمالي المصانع' : 'Total Tenants'}</span>
-                          <div
-                            className="w-8 h-8 rounded-lg flex items-center justify-center"
-                            style={{
-                              backgroundColor: isDark ? 'rgba(158, 42, 59, 0.25)' : 'rgba(127, 22, 37, 0.08)',
-                              color: isDark ? '#fca5a5' : 'var(--brand-primary)',
-                            }}
-                          >
-                            <Building2 className="w-4 h-4" />
+                          <span className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'إجمالي المصانع' : 'Total Tenants'}</span>
+                          <div className="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-500 dark:text-indigo-400 flex items-center justify-center shadow-sm">
+                            <Building2 className="w-5 h-5" />
                           </div>
                         </div>
-                        <div className={`text-2xl font-black ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>{metrics.total_tenants}</div>
-                        <div className={`text-[11px] mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                          {isAr ? 'منشآت ومصانع مسجلة' : 'Registered tenants'}
+                        <div className={`text-3xl font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>{metrics.total_tenants}</div>
+                        <div className={`text-[11px] mt-1.5 flex items-center gap-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                          <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
+                          <span>{isAr ? 'منشآت ومصانع مسجلة بالمنصة' : 'Registered tenants'}</span>
                         </div>
                       </CCardBody>
                     </CCard>
                   </CCol>
 
                   <CCol xs={12} sm={6} lg={3}>
-                    <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+                    <CCard className={`rounded-2xl shadow-sm border border-t-4 border-t-emerald-500 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
                       <CCardBody className="p-5">
                         <div className="flex items-center justify-between mb-3">
-                          <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'اشتراكات نشطة' : 'Active Subscriptions'}</span>
-                          <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                            <CheckCircle2 className="w-4 h-4" />
+                          <span className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'اشتراكات نشطة' : 'Active Subscriptions'}</span>
+                          <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-500 dark:text-emerald-400 flex items-center justify-center shadow-sm">
+                            <CheckCircle2 className="w-5 h-5" />
                           </div>
                         </div>
-                        <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{metrics.active_subscribers ?? metrics.active_tenants}</div>
-                        <div className="text-[11px] text-emerald-600 dark:text-emerald-400/80 mt-1">
-                          {isAr ? 'سداد مفعل ومعتمد' : 'Paid & active status'}
+                        <div className="text-3xl font-black text-emerald-500 dark:text-emerald-400">{metrics.active_subscribers ?? metrics.active_tenants}</div>
+                        <div className="text-[11px] text-emerald-600 dark:text-emerald-400/90 mt-1.5 flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                          <span>{isAr ? 'سداد مفعل ومعتمد رسمياً' : 'Paid & active status'}</span>
                         </div>
                       </CCardBody>
                     </CCard>
                   </CCol>
 
                   <CCol xs={12} sm={6} lg={3}>
-                    <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+                    <CCard className={`rounded-2xl shadow-sm border border-t-4 border-t-rose-500 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
                       <CCardBody className="p-5">
                         <div className="flex items-center justify-between mb-3">
-                          <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'طلبات سداد بالانتظار' : 'Pending Approvals'}</span>
-                          <div className="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center">
-                            <CreditCard className="w-4 h-4" />
+                          <span className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'طلبات سداد بالانتظار' : 'Pending Approvals'}</span>
+                          <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-500 dark:text-rose-400 flex items-center justify-center shadow-sm">
+                            <CreditCard className="w-5 h-5" />
                           </div>
                         </div>
-                        <div className="text-2xl font-black text-rose-500">
+                        <div className="text-3xl font-black text-rose-500">
                           {metrics.pending_payment_reviews ?? 0}
                         </div>
-                        <div className="text-[11px] text-rose-400/90 mt-1">
-                          {isAr ? 'إيصالات تحتاج مراجعة واعتماد' : 'Receipts awaiting audit'}
+                        <div className="text-[11px] text-rose-400 mt-1.5 flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
+                          <span>{isAr ? 'إيصالات تحتاج مراجعة واعتماد المالك' : 'Receipts awaiting audit'}</span>
                         </div>
                       </CCardBody>
                     </CCard>
                   </CCol>
 
                   <CCol xs={12} sm={6} lg={3}>
-                    <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+                    <CCard className={`rounded-2xl shadow-sm border border-t-4 border-t-teal-500 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
                       <CCardBody className="p-5">
                         <div className="flex items-center justify-between mb-3">
-                          <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'إجمالي الإيراد المعتمد' : 'Verified Revenue'}</span>
-                          <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                            <DollarSign className="w-4 h-4" />
+                          <span className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'إجمالي الإيراد المعتمد' : 'Verified Revenue'}</span>
+                          <div className="w-10 h-10 rounded-xl bg-teal-500/15 text-teal-500 dark:text-teal-400 flex items-center justify-center shadow-sm">
+                            <DollarSign className="w-5 h-5" />
                           </div>
                         </div>
-                        <div className="text-2xl font-black text-emerald-400 font-mono">
+                        <div className="text-3xl font-black text-teal-400 font-mono">
                           {Number(metrics.verified_revenue || 0).toLocaleString()} <span className="text-xs font-normal">ج.م</span>
                         </div>
-                        <div className={`text-[11px] mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                          {isAr ? 'محصل ومعتمد عبر البنك/InstaPay' : 'Verified bank/InstaPay'}
+                        <div className={`text-[11px] mt-1.5 flex items-center gap-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                          <span className="w-2 h-2 rounded-full bg-teal-500"></span>
+                          <span>{isAr ? 'محصل ومعتمد عبر إنستاباي/البنك' : 'Verified bank/InstaPay'}</span>
                         </div>
                       </CCardBody>
                     </CCard>

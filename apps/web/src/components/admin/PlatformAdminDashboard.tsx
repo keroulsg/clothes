@@ -1101,6 +1101,35 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
     }
   };
 
+  const getTabTitle = () => {
+    switch (activeTab) {
+      case 'overview':
+        return isAr ? 'لوحة المؤشرات العامة' : 'Platform Overview';
+      case 'subscriptions':
+        return paymentRequestsSubTab === 'queue'
+          ? (isAr ? 'طابور السداد والاعتماد' : 'Payment Approvals Queue')
+          : (isAr ? 'اشتراكات ERP والاستثناءات' : 'Factory Subscriptions');
+      case 'invoices':
+        return isAr ? 'سجل الفواتير والإيصالات' : 'Invoices & Receipts';
+      case 'ww_packages':
+        return isAr ? 'إدارة الباقات والأسعار' : 'Packages Manager';
+      case 'saas_features':
+        return isAr ? 'كتالوج الميزات والصلاحيات' : 'Features Catalog';
+      case 'payment_settings':
+        return isAr ? 'إعدادات قنوات وبيانات السداد' : 'Payment Channels & Gateways';
+      case 'tenants':
+        return isAr ? 'دليل المصانع والشركات' : 'Tenants Directory';
+      case 'erp_subscriptions':
+        return isAr ? 'اشتراكات ERP والاستثناءات' : 'ERP Subscriptions';
+      case 'domains':
+        return isAr ? 'إدارة النطاقات والمتاجر' : 'Domains Routing';
+      case 'audit':
+        return isAr ? 'سجل الرقابة والتدقيق' : 'Audit Logs';
+      default:
+        return '';
+    }
+  };
+
   return (
     <div className={`min-h-screen ${isDark ? 'bg-[#0b0f19] text-slate-100' : 'bg-slate-50 text-slate-900'} transition-colors duration-200 font-sans`}>
       {/* 1. Super Admin CoreUI Modern Navbar */}
@@ -1123,14 +1152,20 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-extrabold text-base tracking-tight text-slate-900 dark:text-white">GarmentOS Cloud</span>
-                <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-500 dark:text-indigo-400 border border-indigo-500/30">
-                  CoreUI Platform Admin
+                <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30">
+                  CoreUI Admin
+                </span>
+                <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                  <span>{isAr ? 'النظام متصل' : 'Online'}</span>
                 </span>
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
                 <span className="text-slate-900 dark:text-slate-200 font-semibold">{currentUser.name}</span>
                 <span>•</span>
                 <span className="text-slate-600 dark:text-slate-400 font-mono text-[10px]">{currentUser.email}</span>
+                <span className="hidden lg:inline text-slate-400">•</span>
+                <span className="hidden lg:inline font-semibold text-indigo-600 dark:text-indigo-400 text-[10px]">{getTabTitle()}</span>
               </div>
             </div>
           </div>
@@ -1374,11 +1409,15 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     <CreditCard className="w-4 h-4 shrink-0 text-emerald-400" />
                     <span className="truncate">{isAr ? 'طابور السداد والاعتماد' : 'Payment Approvals'}</span>
                   </div>
-                  {paymentRequestsTotal > 0 && (
+                  {pendingNotificationCount > 0 ? (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-slate-950 animate-pulse shadow-sm">
+                      {pendingNotificationCount}
+                    </span>
+                  ) : paymentRequestsTotal > 0 && paymentRequestStatusFilter === 'pending' ? (
                     <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-rose-500/20 text-rose-400 border border-rose-500/40">
                       {paymentRequestsTotal}
                     </span>
-                  )}
+                  ) : null}
                 </button>
 
                 <button
@@ -1505,7 +1544,94 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         )}
 
         {/* 3. Main Content Workspace */}
-        <main className="flex-1 p-4 lg:p-8 min-w-0 overflow-y-auto max-h-[calc(100vh-61px)]">
+        <main className={`flex-1 p-4 lg:p-8 min-w-0 overflow-y-auto max-h-[calc(100vh-61px)] ${isDark ? 'bg-[#0b0f19] text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
+          {/* Breadcrumb Navigation Strip */}
+          <div className="flex items-center justify-between pb-3 mb-6 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <button
+                type="button"
+                onClick={() => setActiveTab('overview')}
+                className="hover:text-indigo-600 dark:hover:text-indigo-400 font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
+              >
+                <LayoutDashboard className="w-3.5 h-3.5 text-indigo-500" />
+                <span>{isAr ? 'الرئيسية' : 'Dashboard'}</span>
+              </button>
+              <span className="text-slate-400">/</span>
+              <span className="font-extrabold text-slate-900 dark:text-white">
+                {getTabTitle()}
+              </span>
+            </div>
+            <div className="hidden sm:flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span>{isAr ? 'النظام متصل ومستقر' : 'System Online'}</span>
+              </span>
+            </div>
+          </div>
+
+          {/* Persistent Payment Approval Success Banner */}
+          {justApprovedInvoice && (
+            <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-indigo-500/10 border-2 border-emerald-500/30 text-slate-800 dark:text-slate-100 shadow-md">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start sm:items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-emerald-500/20">
+                    <CheckCircle2 className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <div className="font-black text-sm text-emerald-700 dark:text-emerald-400 flex items-center gap-2">
+                      <span>{isAr ? 'تم اعتماد السداد بنجاح وتوثيق الفاتورة الرسمية' : 'Payment Approved & Verified'}</span>
+                      <span className="font-mono text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-500/30">
+                        {justApprovedInvoice.invoice_number}
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                      {isAr
+                        ? `تم تفعيل حساب (${justApprovedInvoice.tenant_name || justApprovedInvoice.tenant?.name}) بمبلغ ${Number(justApprovedInvoice.amount).toLocaleString()} ج.م وتسجيل إيصال السداد في سجل الفواتير والمصنع.`
+                        : `Tenant (${justApprovedInvoice.tenant_name}) activated for ${Number(justApprovedInvoice.amount).toLocaleString()} EGP with invoice recorded.`}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <CButton
+                    color="primary"
+                    size="sm"
+                    onClick={() => {
+                      setSelectedInvoiceForModal(justApprovedInvoice);
+                      setIsInvoiceModalOpen(true);
+                    }}
+                    className="text-xs font-bold py-1.5 px-3 flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white border-0 shadow-sm rounded-xl cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>{isAr ? 'معاينة وطباعة الفاتورة' : 'Print Invoice'}</span>
+                  </CButton>
+
+                  <CButton
+                    color="secondary"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setActiveTab('invoices');
+                    }}
+                    className="text-xs font-bold py-1.5 px-3 rounded-xl border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <Receipt className="w-3.5 h-3.5 inline mr-1 text-emerald-500" />
+                    <span>{isAr ? 'سجل الفواتير والإيصالات' : 'All Invoices'}</span>
+                  </CButton>
+
+                  <button
+                    type="button"
+                    onClick={() => setJustApprovedInvoice(null)}
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    title={isAr ? 'إغلاق الإشعار' : 'Dismiss'}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {globalMessage && (
             <CAlert
               color={globalMessage.type === 'success' ? 'success' : 'danger'}
@@ -1519,14 +1645,15 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
         {/* TAB 1: OVERVIEW METRICS */}
         {activeTab === 'overview' && (
-          <div className="space-y-8">
+          <div className="space-y-6">
             <div className="flex items-center justify-between">
               <div>
-                <h1 className={`text-xl sm:text-2xl font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                  {isAr ? 'نظرة عامة على اشتراكات ومصانع المنصة' : 'SaaS Platform Operations'}
+                <h1 className={`text-xl sm:text-2xl font-black ${isDark ? 'text-white' : 'text-slate-900'} flex items-center gap-2`}>
+                  <LayoutDashboard className="w-6 h-6 text-indigo-500" />
+                  <span>{isAr ? 'لوحة المؤشرات العامة والعمليات السحابية' : 'Platform Operations & Metrics'}</span>
                 </h1>
                 <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                  {isAr ? 'إحصائيات حية مستمدة من قاعدة البيانات لعزل وحالة المستأجرين.' : 'Live platform metrics derived from PostgreSQL/SQLite tenant tables.'}
+                  {isAr ? 'إحصائيات حية مستمدة من قاعدة البيانات لمصانع ERP، سوق وصلة ورش، والمدفوعات المحصلة.' : 'Live platform metrics derived from database for ERP factories, Waslat Worsh, and verified revenue.'}
                 </p>
               </div>
 
@@ -1550,10 +1677,45 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               </div>
             ) : metrics ? (
               <>
+                {/* Financial Alert for Pending Approvals */}
+                {(metrics.pending_payment_reviews ?? 0) > 0 && (
+                  <div className="p-4 rounded-2xl bg-amber-500/10 border-2 border-amber-500/30 text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                        <Clock className="w-5 h-5 animate-pulse" />
+                      </div>
+                      <div>
+                        <div className="font-bold text-sm text-slate-900 dark:text-white">
+                          {isAr
+                            ? `تنبيه مالي عاجل: يوجد (${metrics.pending_payment_reviews}) طلب سداد معلق بإيصالات تحويل بانتظار الاعتماد!`
+                            : `Financial Alert: (${metrics.pending_payment_reviews}) pending payment requests awaiting review!`}
+                        </div>
+                        <div className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                          {isAr
+                            ? 'قم بمطابقة إيصال التحويل البنكي أو إنستاباي وتفعيل حساب المشترك فورياً.'
+                            : 'Review bank or InstaPay receipts to activate tenant accounts.'}
+                        </div>
+                      </div>
+                    </div>
+                    <CButton
+                      color="warning"
+                      size="sm"
+                      onClick={() => {
+                        setActiveTab('subscriptions');
+                        setPaymentRequestsSubTab('queue');
+                      }}
+                      className="text-xs font-bold py-2 px-4 bg-amber-500 hover:bg-amber-600 text-slate-950 border-0 rounded-xl cursor-pointer shrink-0 shadow-sm"
+                    >
+                      <CreditCard className="w-3.5 h-3.5 inline mr-1 rtl:ml-1" />
+                      <span>{isAr ? 'الانتقال لطابور السداد والاعتماد ←' : 'Open Approvals Queue →'}</span>
+                    </CButton>
+                  </div>
+                )}
+
                 {/* Metrics Cards Grid - Modern CoreUI Widget Cards */}
                 <CRow className="g-4">
                   <CCol xs={12} sm={6} lg={3}>
-                    <CCard className={`rounded-2xl shadow-sm border border-t-4 border-t-indigo-500 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
+                    <CCard className={`rounded-2xl shadow-sm border border-t-4 border-t-indigo-600 transition-all ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
                       <CCardBody className="p-5">
                         <div className="flex items-center justify-between mb-3">
                           <span className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'إجمالي المصانع' : 'Total Tenants'}</span>
@@ -1571,7 +1733,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   </CCol>
 
                   <CCol xs={12} sm={6} lg={3}>
-                    <CCard className={`rounded-2xl shadow-sm border border-t-4 border-t-emerald-500 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
+                    <CCard className={`rounded-2xl shadow-sm border border-t-4 border-t-emerald-500 transition-all ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
                       <CCardBody className="p-5">
                         <div className="flex items-center justify-between mb-3">
                           <span className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'اشتراكات نشطة' : 'Active Subscriptions'}</span>
@@ -1589,27 +1751,27 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   </CCol>
 
                   <CCol xs={12} sm={6} lg={3}>
-                    <CCard className={`rounded-2xl shadow-sm border border-t-4 border-t-rose-500 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
+                    <CCard className={`rounded-2xl shadow-sm border border-t-4 border-t-amber-500 transition-all ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
                       <CCardBody className="p-5">
                         <div className="flex items-center justify-between mb-3">
                           <span className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'طلبات سداد بالانتظار' : 'Pending Approvals'}</span>
-                          <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-500 dark:text-rose-400 flex items-center justify-center shadow-sm">
+                          <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-500 dark:text-amber-400 flex items-center justify-center shadow-sm">
                             <CreditCard className="w-5 h-5" />
                           </div>
                         </div>
-                        <div className="text-3xl font-black text-rose-500">
+                        <div className="text-3xl font-black text-amber-500">
                           {metrics.pending_payment_reviews ?? 0}
                         </div>
-                        <div className="text-[11px] text-rose-400 mt-1.5 flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
-                          <span>{isAr ? 'إيصالات تحتاج مراجعة واعتماد المالك' : 'Receipts awaiting audit'}</span>
+                        <div className="text-[11px] text-amber-500/90 mt-1.5 flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
+                          <span>{isAr ? 'إيصالات تحتاج مراجعة واعتماد المشرف' : 'Receipts awaiting audit'}</span>
                         </div>
                       </CCardBody>
                     </CCard>
                   </CCol>
 
                   <CCol xs={12} sm={6} lg={3}>
-                    <CCard className={`rounded-2xl shadow-sm border border-t-4 border-t-teal-500 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
+                    <CCard className={`rounded-2xl shadow-sm border border-t-4 border-t-teal-500 transition-all ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
                       <CCardBody className="p-5">
                         <div className="flex items-center justify-between mb-3">
                           <span className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'إجمالي الإيراد المعتمد' : 'Verified Revenue'}</span>
@@ -1617,7 +1779,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                             <DollarSign className="w-5 h-5" />
                           </div>
                         </div>
-                        <div className="text-3xl font-black text-teal-400 font-mono">
+                        <div className="text-3xl font-black text-teal-500 font-mono">
                           {Number(metrics.verified_revenue || 0).toLocaleString()} <span className="text-xs font-normal">ج.م</span>
                         </div>
                         <div className={`text-[11px] mt-1.5 flex items-center gap-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -1628,6 +1790,88 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     </CCard>
                   </CCol>
                 </CRow>
+
+                {/* Quick Shortcuts Bar - Modern CoreUI Style */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div
+                    onClick={() => {
+                      setActiveTab('subscriptions');
+                      setPaymentRequestsSubTab('queue');
+                    }}
+                    className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
+                      isDark ? 'bg-slate-900/90 border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/80' : 'bg-white border-slate-200 hover:border-indigo-400 hover:shadow-md'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
+                        <CreditCard className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="font-bold text-xs text-slate-900 dark:text-white">{isAr ? 'طابور السداد والاعتماد' : 'Payment Approvals'}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {(metrics.pending_payment_reviews ?? 0) > 0 ? (isAr ? `${metrics.pending_payment_reviews} بانتظار الاعتماد` : `${metrics.pending_payment_reviews} pending`) : (isAr ? 'لا توجد طلبات معلقة' : 'All clear')}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-slate-400 text-sm font-bold">←</span>
+                  </div>
+
+                  <div
+                    onClick={() => setActiveTab('invoices')}
+                    className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
+                      isDark ? 'bg-slate-900/90 border-slate-800 hover:border-emerald-500/50 hover:bg-slate-800/80' : 'bg-white border-slate-200 hover:border-emerald-400 hover:shadow-md'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+                        <Receipt className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="font-bold text-xs text-slate-900 dark:text-white">{isAr ? 'سجل الفواتير والإيصالات' : 'Invoices & Receipts'}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {adminInvoicesTotal > 0 ? (isAr ? `${adminInvoicesTotal} فاتورة معتمدة` : `${adminInvoicesTotal} confirmed`) : (isAr ? 'أرشيف السداد' : 'Receipts archive')}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-slate-400 text-sm font-bold">←</span>
+                  </div>
+
+                  <div
+                    onClick={() => setActiveTab('ww_packages')}
+                    className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
+                      isDark ? 'bg-slate-900/90 border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/80' : 'bg-white border-slate-200 hover:border-amber-400 hover:shadow-md'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center shrink-0">
+                        <Package className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="font-bold text-xs text-slate-900 dark:text-white">{isAr ? 'إدارة الباقات والتسعير' : 'Packages Manager'}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">{isAr ? 'باقات ERP ووصلة ورش' : 'ERP & Waslat plans'}</div>
+                      </div>
+                    </div>
+                    <span className="text-slate-400 text-sm font-bold">←</span>
+                  </div>
+
+                  <div
+                    onClick={() => setActiveTab('tenants')}
+                    className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
+                      isDark ? 'bg-slate-900/90 border-slate-800 hover:border-sky-500/50 hover:bg-slate-800/80' : 'bg-white border-slate-200 hover:border-sky-400 hover:shadow-md'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center shrink-0">
+                        <Building2 className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="font-bold text-xs text-slate-900 dark:text-white">{isAr ? 'دليل المصانع والشركات' : 'Tenants Directory'}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">{metrics.total_tenants || 0} {isAr ? 'منشأة مسجلة' : 'tenants'}</div>
+                      </div>
+                    </div>
+                    <span className="text-slate-400 text-sm font-bold">←</span>
+                  </div>
+                </div>
 
                 {/* Secondary Row: Revenue in Pipeline & Status Breakdown */}
                 <CRow className="g-4">
@@ -1818,19 +2062,19 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                 </CRow>
 
                 {/* RECENT APPROVED INVOICES & RECEIPTS SECTION */}
-                <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
-                  <CCardHeader className={`border-b font-bold text-xs flex items-center justify-between p-4 ${isDark ? 'bg-slate-900/40 border-slate-800 text-slate-200' : 'bg-slate-100 border-slate-300 text-slate-900'}`}>
+                <CCard className={`rounded-2xl shadow-sm border border-t-4 border-t-emerald-500 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
+                  <CCardHeader className={`border-b font-bold text-xs flex items-center justify-between p-4 ${isDark ? 'bg-slate-900/40 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800'}`}>
                     <div className="flex items-center gap-2">
-                      <Receipt className="w-4 h-4 text-emerald-400" />
+                      <Receipt className="w-4 h-4 text-emerald-500" />
                       <span>{isAr ? 'أحدث الفواتير والإيصالات المسددة المعتمدة' : 'Recent Confirmed Subscription Invoices'}</span>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono">
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-mono font-bold">
                         {adminInvoicesTotal} {isAr ? 'فاتورة معتمدة' : 'invoices'}
                       </span>
                     </div>
                     <CButton
                       color="link"
                       size="sm"
-                      className="text-xs p-0 font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                      className="text-xs p-0 font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
                       onClick={() => setActiveTab('invoices')}
                     >
                       {isAr ? 'سجل الفواتير والتجديد الكامل ←' : 'View Full Invoices Archive →'}
@@ -1839,13 +2083,13 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   <CCardBody className="p-0">
                     {adminInvoicesList.length === 0 ? (
                       <div className="py-8 text-center text-slate-500 text-xs">
-                        <Receipt className="w-8 h-8 mx-auto text-slate-600 mb-2 opacity-40" />
+                        <Receipt className="w-8 h-8 mx-auto text-slate-400 mb-2 opacity-50" />
                         <p>{isAr ? 'لا توجد فواتير معتمدة حتى الآن. بمجرد اعتماد إيصال سداد أي مصنع ستظهر الفاتورة هنا فوراً.' : 'No confirmed invoices yet. Approved payment receipts will appear here immediately.'}</p>
                       </div>
                     ) : (
                       <div className="overflow-x-auto">
-                        <CTable responsive align="middle" className="text-xs mb-0 text-slate-300">
-                          <CTableHead className={`${isDark ? 'bg-slate-950/60 text-slate-400 border-b border-slate-800' : 'bg-slate-100 text-slate-600 border-b border-slate-200'}`}>
+                        <CTable responsive align="middle" className="text-xs mb-0">
+                          <CTableHead className={`${isDark ? 'bg-slate-950/60 text-slate-400 border-b border-slate-800' : 'bg-slate-100 text-slate-600 border-b border-slate-200'} font-semibold`}>
                             <CTableRow>
                               <CTableHeaderCell>{isAr ? 'رقم الفاتورة' : 'Invoice #'}</CTableHeaderCell>
                               <CTableHeaderCell>{isAr ? 'المصنع' : 'Tenant'}</CTableHeaderCell>
@@ -1859,29 +2103,29 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                           </CTableHead>
                           <CTableBody>
                             {adminInvoicesList.slice(0, 5).map((inv: any) => (
-                              <CTableRow key={inv.id} className={`border-b ${isDark ? 'border-slate-800/40 hover:bg-slate-800/20' : 'border-slate-200 hover:bg-slate-50'}`}>
-                                <CTableDataCell className="font-mono font-bold text-emerald-400">
+                              <CTableRow key={inv.id} className={`border-b ${isDark ? 'border-slate-800/40 hover:bg-slate-800/20' : 'border-slate-100 hover:bg-slate-50'}`}>
+                                <CTableDataCell className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
                                   {inv.invoice_number}
                                 </CTableDataCell>
-                                <CTableDataCell className="font-bold text-slate-200">
+                                <CTableDataCell className={`font-bold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
                                   {inv.tenant?.name || inv.tenant_name}
                                 </CTableDataCell>
                                 <CTableDataCell>
-                                  <span className="capitalize px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                                  <span className="capitalize px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30">
                                     {inv.plan_code}
                                   </span>
                                 </CTableDataCell>
-                                <CTableDataCell className="font-mono font-bold text-slate-100">
+                                <CTableDataCell className={`font-mono font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                   {Number(inv.amount || inv.amount_paid || 0).toLocaleString()} {inv.currency || 'EGP'}
                                 </CTableDataCell>
-                                <CTableDataCell className="capitalize text-slate-300">
+                                <CTableDataCell className={`capitalize ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                                   {inv.payment_method?.replace('_', ' ')}
                                 </CTableDataCell>
-                                <CTableDataCell className="font-mono text-slate-400 text-[11px]">
+                                <CTableDataCell className={`font-mono ${isDark ? 'text-slate-400' : 'text-slate-500'} text-[11px]`}>
                                   {inv.paid_at ? new Date(inv.paid_at).toLocaleDateString() : '-'}
                                 </CTableDataCell>
                                 <CTableDataCell className="font-mono text-[11px]">
-                                  <span className={inv.days_until_renewal && inv.days_until_renewal > 7 ? 'text-emerald-400' : 'text-amber-400'}>
+                                  <span className={inv.days_until_renewal && inv.days_until_renewal > 7 ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-amber-600 dark:text-amber-400 font-bold'}>
                                     {inv.renewal_date ? new Date(inv.renewal_date).toLocaleDateString() : '-'}
                                   </span>
                                 </CTableDataCell>
@@ -1895,10 +2139,10 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                                         setSelectedInvoiceForModal(inv);
                                         setIsInvoiceModalOpen(true);
                                       }}
-                                      className="text-[11px] py-1 px-2.5 rounded-lg border-slate-700 text-slate-200 hover:bg-slate-800"
+                                      className={`text-[11px] py-1 px-2.5 rounded-xl border ${isDark ? 'border-slate-700 text-slate-200 hover:bg-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-100'}`}
                                       title={isAr ? 'معاينة الفاتورة والطباعة' : 'View & Print Invoice'}
                                     >
-                                      <Eye className="w-3.5 h-3.5 inline mr-1 rtl:ml-1 text-indigo-400" />
+                                      <Eye className="w-3.5 h-3.5 inline mr-1 rtl:ml-1 text-indigo-500" />
                                       <span>{isAr ? 'الفاتورة' : 'Invoice'}</span>
                                     </CButton>
                                     <CButton
@@ -1906,10 +2150,10 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                                       size="sm"
                                       variant="outline"
                                       onClick={() => handleOpenReceipt(inv.id)}
-                                      className="text-[11px] py-1 px-2.5 rounded-lg border-slate-700 text-slate-200 hover:bg-slate-800"
+                                      className={`text-[11px] py-1 px-2.5 rounded-xl border ${isDark ? 'border-slate-700 text-slate-200 hover:bg-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-100'}`}
                                       title={isAr ? 'معاينة إيصال التحويل' : 'View Receipt'}
                                     >
-                                      <Receipt className="w-3.5 h-3.5 inline mr-1 rtl:ml-1 text-emerald-400" />
+                                      <Receipt className="w-3.5 h-3.5 inline mr-1 rtl:ml-1 text-emerald-500" />
                                       <span>{isAr ? 'الإيصال' : 'Receipt'}</span>
                                     </CButton>
                                   </div>
@@ -1932,11 +2176,12 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h1 className="text-xl font-extrabold text-slate-100">
-                  {isAr ? 'دليل المصانع والشركات المستأجرة' : 'Tenants Directory'}
+                <h1 className={`text-xl sm:text-2xl font-black ${isDark ? 'text-white' : 'text-slate-900'} flex items-center gap-2`}>
+                  <Building2 className="w-6 h-6 text-indigo-500" />
+                  <span>{isAr ? 'دليل المصانع والشركات المستأجرة' : 'Tenants Directory'}</span>
                 </h1>
-                <p className="text-xs text-slate-400 mt-1">
-                  {isAr ? 'إدارة الشركات المستأجرة، تفعيل الاشتراكات، ومراقبة حالة المصانع.' : 'Monitor tenant status, manage plan activations, and review accounts.'}
+                <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                  {isAr ? 'إدارة الشركات المستأجرة، تفعيل الاشتراكات، ومراقبة حالة المصانع وحسابات التشغيل.' : 'Monitor tenant status, manage plan activations, and review accounts.'}
                 </p>
               </div>
 
@@ -1947,7 +2192,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   variant="outline"
                   onClick={() => loadTenants(tenantPage)}
                   disabled={isTenantsLoading}
-                  className="text-xs text-slate-300 border-slate-700 hover:bg-slate-800"
+                  className={`text-xs ${isDark ? 'text-slate-300 border-slate-700 hover:bg-slate-800' : 'text-slate-700 border-slate-300 hover:bg-slate-100'}`}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 inline-block mr-1.5 rtl:ml-1.5 ${isTenantsLoading ? 'animate-spin' : ''}`} />
                   <span>{isAr ? 'تحديث' : 'Refresh'}</span>
@@ -1956,17 +2201,17 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </div>
 
             {/* Filters Bar */}
-            <CCard className="bg-slate-900/80 border-slate-800 rounded-2xl p-4 shadow-sm">
+            <CCard className={`rounded-2xl p-4 shadow-sm border ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-slate-400 absolute right-3 rtl:right-3 rtl:left-auto left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <CFormInput
                     type="text"
                     value={tenantSearch}
                     onChange={(e) => setTenantSearch(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') loadTenants(1); }}
                     placeholder={isAr ? 'بحث بالاسم، الكود، أو الدومين الفرعي...' : 'Search by name, code, or subdomain...'}
-                    className="bg-slate-800/80 border-slate-700 text-xs text-slate-100 pr-9 py-2"
+                    className={`text-xs rounded-xl py-2 px-9 ${isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
                   />
                 </div>
 
@@ -1974,7 +2219,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   <CFormSelect
                     value={tenantStatusFilter}
                     onChange={(e) => setTenantStatusFilter(e.target.value)}
-                    className="bg-slate-800/80 border-slate-700 text-xs text-slate-100 py-2"
+                    className={`text-xs rounded-xl py-2 ${isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
                   >
                     <option value="all">{isAr ? 'كافة حالات الاشتراك' : 'All Statuses'}</option>
                     <option value="active">{isAr ? 'نشط (Active)' : 'Active'}</option>
@@ -1989,7 +2234,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   <CFormSelect
                     value={tenantPlanFilter}
                     onChange={(e) => setTenantPlanFilter(e.target.value)}
-                    className="bg-slate-800/80 border-slate-700 text-xs text-slate-100 py-2"
+                    className={`text-xs rounded-xl py-2 ${isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
                   >
                     <option value="all">{isAr ? 'كافة الباقات' : 'All Plan Tiers'}</option>
                     <option value="starter">{isAr ? 'باقة الورش (Starter)' : 'Starter'}</option>
@@ -2001,20 +2246,20 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </CCard>
 
             {/* Tenants Table */}
-            <CCard className="bg-slate-900/80 border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+            <CCard className={`rounded-2xl shadow-sm overflow-hidden border ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
               <CCardBody className="p-0">
                 {isTenantsLoading ? (
                   <div className="py-20 text-center">
                     <CSpinner color="primary" />
-                    <div className="text-xs text-slate-400 mt-3">{isAr ? 'جارِ جلب المصانع...' : 'Loading tenants...'}</div>
+                    <div className={`text-xs mt-3 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'جارِ جلب المصانع...' : 'Loading tenants...'}</div>
                   </div>
                 ) : tenants.length === 0 ? (
                   <div className="py-16 text-center text-slate-400 text-xs">
                     {isAr ? 'لا توجد مصانع تطابق معايير البحث.' : 'No tenants match search criteria.'}
                   </div>
                 ) : (
-                  <CTable responsive align="middle" className="text-xs mb-0 text-slate-200">
-                    <CTableHead className="bg-slate-950/60 text-slate-400 border-b border-slate-800">
+                  <CTable responsive align="middle" className="text-xs mb-0">
+                    <CTableHead className={`${isDark ? 'bg-slate-950/70 text-slate-400 border-b border-slate-800' : 'bg-slate-100 text-slate-600 border-b border-slate-200'} font-semibold`}>
                       <CTableRow>
                         <CTableHeaderCell>{isAr ? 'اسم المصنع / الشركة' : 'Company Name'}</CTableHeaderCell>
                         <CTableHeaderCell>{isAr ? 'الكود والمعرف' : 'Code & Subdomain'}</CTableHeaderCell>
@@ -2025,18 +2270,18 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                         <CTableHeaderCell className="text-center">{isAr ? 'الإجراءات الإدارية' : 'Actions'}</CTableHeaderCell>
                       </CTableRow>
                     </CTableHead>
-                    <CTableBody className="divide-y divide-slate-800">
+                    <CTableBody className={`divide-y ${isDark ? 'divide-slate-800' : 'divide-slate-100'}`}>
                       {tenants.map((t) => (
-                        <CTableRow key={t.id} className="hover:bg-slate-800/40 transition-colors">
-                          <CTableDataCell className="font-bold text-slate-100">
+                        <CTableRow key={t.id} className={`transition-colors ${isDark ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50'}`}>
+                          <CTableDataCell className={`font-bold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
                             {t.name}
                           </CTableDataCell>
                           <CTableDataCell>
-                            <span className="font-mono text-slate-800 dark:text-slate-200 text-[11px] font-bold">{t.code}</span>
-                            <div className="text-[10px] text-slate-400">{t.subdomain}</div>
+                            <span className="font-mono text-indigo-600 dark:text-indigo-400 text-[11px] font-bold">[{t.code}]</span>
+                            <div className="text-[10px] text-slate-500 font-mono">{t.subdomain ? `${t.subdomain}.garmentos.cloud` : '-'}</div>
                           </CTableDataCell>
                           <CTableDataCell>
-                            <span className="capitalize font-semibold text-slate-300">
+                            <span className="capitalize font-semibold px-2 py-0.5 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
                               {t.plan_tier || 'professional'}
                             </span>
                           </CTableDataCell>
@@ -2044,11 +2289,11 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                             {t.status === 'active' ? (
                               <CBadge color="success" className="text-[10px] px-2 py-0.5">{isAr ? 'نشط (Active)' : 'Active'}</CBadge>
                             ) : t.status === 'pending_payment' ? (
-                              <CBadge color="warning" className="text-[10px] px-2 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                              <CBadge color="warning" className="text-[10px] px-2 py-0.5 bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30">
                                 {isAr ? 'بانتظار السداد' : 'Pending Payment'}
                               </CBadge>
                             ) : t.status === 'pending_review' ? (
-                              <CBadge color="info" className="text-[10px] px-2 py-0.5 bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                              <CBadge color="info" className="text-[10px] px-2 py-0.5 bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/30">
                                 {isAr ? 'بانتظار التدقيق' : 'Pending Review'}
                               </CBadge>
                             ) : t.status === 'trial' ? (
@@ -2057,10 +2302,10 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                               <CBadge color="danger" className="text-[10px] px-2 py-0.5">{isAr ? 'معلق (Suspended)' : 'Suspended'}</CBadge>
                             )}
                           </CTableDataCell>
-                          <CTableDataCell className="text-slate-400">
+                          <CTableDataCell className={isDark ? 'text-slate-400' : 'text-slate-600'}>
                             {t.users_count || 1} {isAr ? 'مستخدم' : 'users'} • {t.branches_count || 1} {isAr ? 'فروع' : 'branches'}
                           </CTableDataCell>
-                          <CTableDataCell className="text-[11px] text-slate-400">
+                          <CTableDataCell className={`text-[11px] font-mono ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                             {t.created_at ? t.created_at.split('T')[0] : ''}
                           </CTableDataCell>
                           <CTableDataCell>
@@ -2069,7 +2314,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                                 color="secondary"
                                 variant="outline"
                                 size="sm"
-                                className="text-[11px] py-1 px-2.5 text-slate-300 border-slate-700 hover:bg-slate-800"
+                                className={`text-[11px] py-1 px-2.5 rounded-xl border ${isDark ? 'text-slate-300 border-slate-700 hover:bg-slate-800' : 'text-slate-700 border-slate-300 hover:bg-slate-100'}`}
                                 onClick={() => handleOpenDetails(t)}
                               >
                                 {isAr ? 'التفاصيل' : 'Details'}
@@ -2078,7 +2323,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                               <CButton
                                 color="primary"
                                 size="sm"
-                                className="text-[11px] py-1 px-2.5 text-white font-bold"
+                                className="text-[11px] py-1 px-2.5 text-white font-bold rounded-xl"
                                 style={{ backgroundColor: 'var(--brand-primary)', borderColor: 'var(--brand-primary)' }}
                                 onClick={() => {
                                   setSelectedTenantForActivation(t);
@@ -2094,7 +2339,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                                   color="danger"
                                   variant="ghost"
                                   size="sm"
-                                  className="text-[11px] py-1 px-2 text-rose-400 hover:bg-rose-950/30"
+                                  className="text-[11px] py-1 px-2 text-rose-500 hover:bg-rose-500/10 rounded-xl"
                                   onClick={() => {
                                     setSelectedTenantForSuspend(t);
                                     setIsSuspendModalOpen(true);
@@ -2377,12 +2622,13 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         {/* TAB 3: PLATFORM AUDIT LOGS */}
         {activeTab === 'audit' && (
           <div className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h1 className="text-xl font-extrabold text-slate-100">
-                  {isAr ? 'سجل الرقابة والتدقيق العام للمنصة' : 'Platform Audit Trail'}
+                <h1 className={`text-xl sm:text-2xl font-black ${isDark ? 'text-white' : 'text-slate-900'} flex items-center gap-2.5`}>
+                  <ShieldCheck className="w-6 h-6 text-indigo-500" />
+                  <span>{isAr ? 'سجل الرقابة والتدقيق العام للمنصة' : 'Platform Audit Trail'}</span>
                 </h1>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                   {isAr ? 'توثيق حتمي للعمليات الحساسة (تفعيل الاشتراكات، تعليق الحسابات) مع عنوان الـ IP والمسؤول.' : 'Immutable audit trail of high-impact administrative actions.'}
                 </p>
               </div>
@@ -2393,27 +2639,27 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                 variant="outline"
                 onClick={() => loadAuditLogs(auditPage)}
                 disabled={isAuditLoading}
-                className="text-xs text-slate-300 border-slate-700 hover:bg-slate-800"
+                className={`text-xs ${isDark ? 'text-slate-300 border-slate-700 hover:bg-slate-800' : 'text-slate-700 border-slate-300 hover:bg-slate-100'}`}
               >
                 <RefreshCw className={`w-3.5 h-3.5 inline-block mr-1.5 rtl:ml-1.5 ${isAuditLoading ? 'animate-spin' : ''}`} />
                 <span>{isAr ? 'تحديث' : 'Refresh'}</span>
               </CButton>
             </div>
 
-            <CCard className="bg-slate-900/80 border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+            <CCard className={`rounded-2xl shadow-sm overflow-hidden border ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
               <CCardBody className="p-0">
                 {isAuditLoading ? (
                   <div className="py-20 text-center">
                     <CSpinner color="primary" />
-                    <div className="text-xs text-slate-400 mt-3">{isAr ? 'جارِ جلب سجلات التدقيق...' : 'Loading audit logs...'}</div>
+                    <div className={`text-xs mt-3 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'جارِ جلب سجلات التدقيق...' : 'Loading audit logs...'}</div>
                   </div>
                 ) : auditLogs.length === 0 ? (
-                  <div className="py-16 text-center text-slate-400 text-xs">
+                  <div className={`py-16 text-center text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                     {isAr ? 'لا توجد سجلات تدقيق مسجلة.' : 'No audit logs recorded.'}
                   </div>
                 ) : (
-                  <CTable responsive align="middle" className="text-xs mb-0 text-slate-200">
-                    <CTableHead className="bg-slate-950/60 text-slate-400 border-b border-slate-800">
+                  <CTable responsive align="middle" className={`text-xs mb-0 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                    <CTableHead className={`${isDark ? 'bg-slate-950/70 border-b border-slate-800 text-slate-400' : 'bg-slate-100 border-b border-slate-200 text-slate-600'} font-semibold`}>
                       <CTableRow>
                         <CTableHeaderCell>{isAr ? 'نوع الإجراء' : 'Action'}</CTableHeaderCell>
                         <CTableHeaderCell>{isAr ? 'المسؤول والمشرف' : 'Actor'}</CTableHeaderCell>
@@ -2423,17 +2669,17 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                         <CTableHeaderCell>{isAr ? 'التاريخ والوقت' : 'Timestamp'}</CTableHeaderCell>
                       </CTableRow>
                     </CTableHead>
-                    <CTableBody className="divide-y divide-slate-800">
+                    <CTableBody className={`divide-y ${isDark ? 'divide-slate-800' : 'divide-slate-100'}`}>
                       {auditLogs.map((log) => (
-                        <CTableRow key={log.id} className="hover:bg-slate-800/40 transition-colors">
-                          <CTableDataCell className="font-bold text-slate-100">
+                        <CTableRow key={log.id} className={`${isDark ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50'} transition-colors`}>
+                          <CTableDataCell className={`font-bold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
                             {log.action === 'admin_manual_activation' ? (
-                              <span className="text-emerald-400 flex items-center gap-1.5">
+                              <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 font-bold">
                                 <Key className="w-3.5 h-3.5" />
                                 <span>{isAr ? 'تفعيل اشتراك يدوي' : 'Manual Activation'}</span>
                               </span>
                             ) : log.action === 'admin_suspend_tenant' ? (
-                              <span className="text-rose-400 flex items-center gap-1.5">
+                              <span className="text-rose-600 dark:text-rose-400 flex items-center gap-1.5 font-bold">
                                 <XCircle className="w-3.5 h-3.5" />
                                 <span>{isAr ? 'تعليق حساب مصنع' : 'Suspend Tenant'}</span>
                               </span>
@@ -2442,16 +2688,16 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                             )}
                           </CTableDataCell>
                           <CTableDataCell>
-                            <div className="font-medium">{log.user?.name || (isAr ? 'مشرف المنصة' : 'Platform Admin')}</div>
+                            <div className={`font-medium ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{log.user?.name || (isAr ? 'مشرف المنصة' : 'Platform Admin')}</div>
                             <div className="text-[10px] text-slate-500 font-mono">{log.user?.email}</div>
                           </CTableDataCell>
                           <CTableDataCell className="font-mono text-slate-600 dark:text-slate-300 text-[11px]">
                             {log.tenant_id ? String(log.tenant_id).substring(0, 13) + '...' : 'Global'}
                           </CTableDataCell>
-                          <CTableDataCell className="font-mono text-slate-400 text-[11px]">
+                          <CTableDataCell className="font-mono text-slate-500 dark:text-slate-400 text-[11px]">
                             {log.ip_address || '127.0.0.1'}
                           </CTableDataCell>
-                          <CTableDataCell className="text-[11px] text-slate-400 max-w-xs truncate">
+                          <CTableDataCell className="text-[11px] text-slate-600 dark:text-slate-400 max-w-xs truncate">
                             {log.new_values?.reason || log.new_values?.plan_tier || JSON.stringify(log.new_values || {})}
                           </CTableDataCell>
                           <CTableDataCell className="text-[11px] text-slate-500 font-mono">
@@ -2464,13 +2710,13 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                 )}
 
                 {auditTotalPages > 1 && (
-                  <div className="p-3 border-t border-slate-800 d-flex justify-content-between align-items-center text-xs text-slate-400">
+                  <div className={`p-3 border-t flex justify-between items-center text-xs ${isDark ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-600'}`}>
                     <span>
                       {isAr
                         ? `صفحة ${auditPage} من ${auditTotalPages}`
                         : `Page ${auditPage} of ${auditTotalPages}`}
                     </span>
-                    <div className="d-flex gap-2">
+                    <div className="flex gap-2">
                       <CButton
                         size="sm"
                         color="secondary"
@@ -2502,11 +2748,11 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
-                <h1 className="text-xl font-extrabold text-slate-100 flex items-center gap-2">
-                  <CreditCard className="w-5 h-5 text-rose-500" />
+                <h1 className={`text-xl sm:text-2xl font-black ${isDark ? 'text-white' : 'text-slate-900'} flex items-center gap-2`}>
+                  <CreditCard className="w-6 h-6 text-rose-500" />
                   <span>{isAr ? 'إدارة الاشتراكات واعتماد إثباتات السداد اليدوية' : 'Subscriptions & Manual Payment Approval Queue'}</span>
                 </h1>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                   {isAr
                     ? 'مراجعة وتدقيق إيصالات التحويل البنكي و InstaPay لباقات وصلة ورش واشتراكات ERP واعتمادها ذرياً.'
                     : 'Review bank & InstaPay transfer proofs for Waslat Worsh packs & ERP plans with atomic activation.'}
@@ -2523,7 +2769,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     loadAdminSubscriptions(1);
                   }}
                   disabled={isPaymentRequestsLoading || isAdminSubsLoading}
-                  className="text-xs text-slate-300 border-slate-700 hover:bg-slate-800"
+                  className={`text-xs ${isDark ? 'text-slate-300 border-slate-700 hover:bg-slate-800' : 'text-slate-700 border-slate-300 hover:bg-slate-100'}`}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 inline-block mr-1.5 rtl:ml-1.5 ${isPaymentRequestsLoading || isAdminSubsLoading ? 'animate-spin' : ''}`} />
                   <span>{isAr ? 'تحديث' : 'Refresh'}</span>
@@ -2532,20 +2778,20 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </div>
 
             {/* Sub-Tabs Switcher */}
-            <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
+            <div className={`flex items-center gap-2 border-b pb-3 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
               <button
                 type="button"
                 onClick={() => setPaymentRequestsSubTab('queue')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
                   paymentRequestsSubTab === 'queue'
-                    ? 'bg-rose-600 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-rose-600 text-white shadow-md'
+                    : isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
                 <span>{isAr ? 'طابور مراجعة السداد اليدوي' : 'Manual Payment Queue'}</span>
-                {paymentRequests.filter((r) => r.status === 'pending').length > 0 && (
-                  <span className="ms-1.5 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">
-                    {paymentRequests.filter((r) => r.status === 'pending').length}
+                {pendingNotificationCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black animate-pulse">
+                    {pendingNotificationCount}
                   </span>
                 )}
               </button>
@@ -2553,10 +2799,10 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setPaymentRequestsSubTab('factories')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   paymentRequestsSubTab === 'factories'
-                    ? 'bg-rose-600 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-rose-600 text-white shadow-md'
+                    : isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
                 <span>{isAr ? 'اشتراكات المصانع وحصص الاستهلاك (SaaS Meters)' : 'Factory Subscriptions'}</span>
@@ -2566,66 +2812,10 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             {/* 1. PAYMENT REQUESTS APPROVAL QUEUE */}
             {paymentRequestsSubTab === 'queue' && (
               <div className="space-y-4">
-                {/* JUST APPROVED INVOICE SUCCESS BANNER */}
-                {justApprovedInvoice && (
-                  <div className="p-4 rounded-2xl bg-emerald-950/40 border border-emerald-500/40 text-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
-                        <CheckCircle2 className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <div className="font-bold text-sm text-emerald-100">
-                          {isAr ? 'تم اعتماد السداد بنجاح وتوليد الفاتورة الرسمية' : 'Payment Approved & Invoice Generated'}
-                        </div>
-                        <div className="text-xs text-emerald-300/80 font-mono mt-0.5">
-                          {isAr ? 'رقم الفاتورة المسجلة:' : 'Invoice #:'} <strong className="text-white">{justApprovedInvoice.invoice_number}</strong> • {justApprovedInvoice.tenant_name}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <CButton
-                        color="primary"
-                        size="sm"
-                        onClick={() => {
-                          setSelectedInvoiceForModal(justApprovedInvoice);
-                          setIsInvoiceModalOpen(true);
-                        }}
-                        className="text-xs font-bold py-1.5 px-3 flex items-center gap-1.5 shadow-sm"
-                        style={{ backgroundColor: 'var(--brand-primary)', borderColor: 'var(--brand-primary)' }}
-                      >
-                        <Printer className="w-3.5 h-3.5" />
-                        <span>{isAr ? 'معاينة وطباعة الفاتورة الآن' : 'Print Invoice'}</span>
-                      </CButton>
-
-                      <CButton
-                        color="secondary"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setActiveTab('invoices');
-                          setJustApprovedInvoice(null);
-                        }}
-                        className="text-xs text-slate-200 border-slate-700 hover:bg-slate-800"
-                      >
-                        <Receipt className="w-3.5 h-3.5 inline mr-1 text-emerald-400" />
-                        <span>{isAr ? 'عرض سجل الفواتير' : 'Invoices'}</span>
-                      </CButton>
-
-                      <button
-                        type="button"
-                        onClick={() => setJustApprovedInvoice(null)}
-                        className="text-slate-400 hover:text-white p-1"
-                        title={isAr ? 'إغلاق' : 'Close'}
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                )}
-
                 {/* Modern Status Filter Pills & Product Filter */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-900/80 border border-slate-800 shadow-sm">
+                <div className={`flex flex-col md:flex-row md:items-center justify-between gap-3 p-3.5 rounded-2xl border shadow-sm ${
+                  isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'
+                }`}>
                   {/* Status Pills */}
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
@@ -2634,14 +2824,14 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                         paymentRequestStatusFilter === 'pending'
                           ? 'bg-amber-500 text-slate-950 shadow-md font-black'
-                          : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80'
+                          : isDark ? 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
                       <Clock className="w-3.5 h-3.5" />
                       <span>{isAr ? 'قيد المراجعة (معلق)' : 'Pending'}</span>
-                      {paymentRequestsTotal > 0 && paymentRequestStatusFilter === 'pending' && (
+                      {pendingNotificationCount > 0 && (
                         <span className="px-1.5 py-0.2 rounded-full bg-slate-950 text-amber-300 text-[10px] font-black">
-                          {paymentRequestsTotal}
+                          {pendingNotificationCount}
                         </span>
                       )}
                     </button>
@@ -2652,11 +2842,18 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                         paymentRequestStatusFilter === 'approved'
                           ? 'bg-emerald-600 text-white shadow-md font-black'
-                          : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80'
+                          : isDark ? 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>{isAr ? 'المعتمدة والفواتير' : 'Approved & Invoices'}</span>
+                      {metrics?.approved_payments_count !== undefined && (
+                        <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                          paymentRequestStatusFilter === 'approved' ? 'bg-white text-emerald-700' : 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
+                        }`}>
+                          {metrics.approved_payments_count}
+                        </span>
+                      )}
                     </button>
 
                     <button
@@ -2665,7 +2862,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                         paymentRequestStatusFilter === 'rejected'
                           ? 'bg-rose-600 text-white shadow-md font-black'
-                          : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80'
+                          : isDark ? 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
                       <XCircle className="w-3.5 h-3.5" />
@@ -2678,7 +2875,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                         paymentRequestStatusFilter === 'all'
                           ? 'bg-indigo-600 text-white shadow-md font-black'
-                          : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80'
+                          : isDark ? 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
                       <span>{isAr ? 'كافة الطلبات (الكل)' : 'All Requests'}</span>
@@ -2687,38 +2884,40 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
                   {/* Product Filter & Total */}
                   <div className="flex items-center gap-2.5">
-                    <span className="text-xs text-slate-400 font-bold">{isAr ? 'المنتج:' : 'Product:'}</span>
+                    <span className={`text-xs font-bold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'المنتج:' : 'Product:'}</span>
                     <select
                       value={paymentRequestProductFilter}
                       onChange={(e) => setPaymentRequestProductFilter(e.target.value)}
-                      className="px-2.5 py-1.5 rounded-xl border border-slate-700 bg-slate-950 text-xs text-slate-200"
+                      className={`px-2.5 py-1.5 rounded-xl border text-xs ${
+                        isDark ? 'border-slate-700 bg-slate-950 text-slate-200' : 'border-slate-300 bg-slate-50 text-slate-900'
+                      }`}
                     >
                       <option value="all">{isAr ? 'جميع المنتجات' : 'All Products'}</option>
                       <option value="waslat_worsh">{isAr ? 'باقات وصلة ورش (Waslat Worsh)' : 'Waslat Worsh'}</option>
                       <option value="erp">{isAr ? 'اشتراكات المصانع (ERP)' : 'Factory ERP'}</option>
                     </select>
 
-                    <span className="text-xs text-slate-400 font-mono">
+                    <span className={`text-xs font-mono ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                       ({paymentRequestsTotal} {isAr ? 'طلب' : 'items'})
                     </span>
                   </div>
                 </div>
 
                 {/* Queue Table */}
-                <CCard className="bg-slate-900/80 border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+                <CCard className={`rounded-2xl shadow-sm overflow-hidden border ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
                   <CCardBody className="p-0">
                     {isPaymentRequestsLoading ? (
                       <div className="py-20 text-center">
                         <CSpinner color="primary" />
-                        <div className="text-xs text-slate-400 mt-3">{isAr ? 'جارِ تحميل طابور الطلبات...' : 'Loading requests...'}</div>
+                        <div className={`text-xs mt-3 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'جارِ تحميل طابور الطلبات...' : 'Loading requests...'}</div>
                       </div>
                     ) : paymentRequests.length === 0 ? (
                       <div className="py-16 text-center text-slate-400 text-xs">
                         {isAr ? 'لا توجد طلبات سداد تطابق الفلاتر المحددة حالياً.' : 'No payment requests match criteria.'}
                       </div>
                     ) : (
-                      <CTable responsive align="middle" className="text-xs mb-0 text-slate-200">
-                        <CTableHead className="bg-slate-950/60 text-slate-400 border-b border-slate-800">
+                      <CTable responsive align="middle" className="text-xs mb-0">
+                        <CTableHead className={`${isDark ? 'bg-slate-950/70 text-slate-400 border-b border-slate-800' : 'bg-slate-100 text-slate-600 border-b border-slate-200'} font-semibold`}>
                           <CTableRow>
                             <CTableHeaderCell>{isAr ? 'المستأجر' : 'Tenant'}</CTableHeaderCell>
                             <CTableHeaderCell>{isAr ? 'مقدم الطلب' : 'User'}</CTableHeaderCell>
@@ -2727,47 +2926,47 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                             <CTableHeaderCell>{isAr ? 'المرجع وطريقة التحويل' : 'Reference & Method'}</CTableHeaderCell>
                             <CTableHeaderCell>{isAr ? 'التاريخ' : 'Date'}</CTableHeaderCell>
                             <CTableHeaderCell>{isAr ? 'الحالة' : 'Status'}</CTableHeaderCell>
-                            <CTableHeaderCell>{isAr ? 'الإجراءات' : 'Actions'}</CTableHeaderCell>
+                            <CTableHeaderCell className="text-center">{isAr ? 'الإجراءات' : 'Actions'}</CTableHeaderCell>
                           </CTableRow>
                         </CTableHead>
-                        <CTableBody className="divide-y divide-slate-800">
+                        <CTableBody className={`divide-y ${isDark ? 'divide-slate-800' : 'divide-slate-100'}`}>
                           {paymentRequests.map((req: any) => (
-                            <CTableRow key={req.id} className="hover:bg-slate-800/40 transition-colors">
+                            <CTableRow key={req.id} className={`transition-colors ${isDark ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50'}`}>
                               <CTableDataCell>
-                                <div className="font-bold text-slate-100">{req.tenant?.name || 'منشأة'}</div>
-                                <div className="text-[10px] text-slate-400 flex items-center gap-1">
+                                <div className={`font-bold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>{req.tenant?.name || 'منشأة'}</div>
+                                <div className={`text-[10px] flex items-center gap-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                   <span>{req.tenant?.tenant_type === 'marketplace_requester' ? (isAr ? 'طالب وصلة ورش' : 'Requester') : (isAr ? 'مصنع ملابس' : 'Factory')}</span>
-                                  <span className="font-mono text-slate-500">({req.tenant?.code})</span>
+                                  <span className="font-mono text-indigo-500 dark:text-indigo-400">[{req.tenant?.code}]</span>
                                 </div>
                               </CTableDataCell>
 
                               <CTableDataCell>
-                                <div className="text-slate-200 font-medium">{req.user?.name || '-'}</div>
-                                <div className="text-[10px] text-slate-400 font-mono">{req.user?.email}</div>
+                                <div className={`font-medium ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{req.user?.name || '-'}</div>
+                                <div className={`text-[10px] font-mono ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{req.user?.email}</div>
                               </CTableDataCell>
 
                               <CTableDataCell>
-                                <div className="font-bold text-slate-100">{req.plan_name || req.plan_code}</div>
-                                <div className="text-[10px] text-rose-400">
+                                <div className={`font-bold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>{req.plan_name || req.plan_code}</div>
+                                <div className="text-[10px] text-rose-500 dark:text-rose-400 font-semibold">
                                   {req.product_type === 'waslat_worsh' ? (isAr ? `حصة ${req.included_quota_rfqs} طلبات قص` : `${req.included_quota_rfqs} RFQs`) : (isAr ? 'باقة ERP سنوية' : 'ERP Plan')}
                                 </div>
                               </CTableDataCell>
 
                               <CTableDataCell>
-                                <div className="font-mono font-bold text-emerald-400">
+                                <div className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
                                   {Number(req.submitted_amount).toLocaleString()} {req.currency || 'EGP'}
                                 </div>
-                                <div className="text-[10px] text-slate-500 font-mono">
+                                <div className={`text-[10px] font-mono ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
                                   {isAr ? 'المتوقع:' : 'Exp:'} {Number(req.expected_amount).toLocaleString()}
                                 </div>
                               </CTableDataCell>
 
                               <CTableDataCell>
-                                <div className="font-mono font-bold text-indigo-400">{req.transfer_reference}</div>
-                                <div className="text-[10px] text-slate-400 capitalize">{req.payment_method}</div>
+                                <div className="font-mono font-bold text-indigo-600 dark:text-indigo-400">{req.transfer_reference}</div>
+                                <div className={`text-[10px] capitalize ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{req.payment_method?.replace('_', ' ')}</div>
                               </CTableDataCell>
 
-                              <CTableDataCell className="text-slate-400 font-mono text-[11px]">
+                              <CTableDataCell className={`font-mono text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                 {req.created_at ? new Date(req.created_at).toLocaleDateString(isAr ? 'ar-EG' : 'en-US') : '-'}
                               </CTableDataCell>
 
@@ -2781,13 +2980,15 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                               </CTableDataCell>
 
                               <CTableDataCell>
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex items-center justify-center gap-1.5">
                                   <CButton
                                     color="secondary"
                                     variant="outline"
                                     size="sm"
                                     onClick={() => handleOpenReceipt(req.id)}
-                                    className="text-[10px] py-1 px-2 text-slate-300 border-slate-700 hover:bg-slate-800"
+                                    className={`text-[10px] py-1 px-2.5 rounded-xl border ${
+                                      isDark ? 'text-slate-300 border-slate-700 hover:bg-slate-800' : 'text-slate-700 border-slate-300 hover:bg-slate-100'
+                                    }`}
                                     title={isAr ? 'معاينة الإيصال' : 'View Receipt'}
                                   >
                                     <Eye className="w-3.5 h-3.5 inline-block mr-1 rtl:ml-1 text-slate-400" />
@@ -2820,7 +3021,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                                         setSelectedInvoiceForModal(invObj);
                                         setIsInvoiceModalOpen(true);
                                       }}
-                                      className="text-[10px] py-1 px-2 text-emerald-400 border-emerald-500/40 hover:bg-emerald-950/30 flex items-center gap-1 font-bold"
+                                      className="text-[10px] py-1 px-2.5 rounded-xl text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500/10 flex items-center gap-1 font-bold"
                                       title={isAr ? 'معاينة وطباعة الفاتورة' : 'View & Print Invoice'}
                                     >
                                       <Receipt className="w-3.5 h-3.5 inline-block" />
@@ -2837,7 +3038,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                                           setSelectedRequestForApprove(req);
                                           setIsApproveModalOpen(true);
                                         }}
-                                        className="text-[10px] py-1 px-2 font-bold"
+                                        className="text-[10px] py-1 px-2.5 font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white border-0 shadow-sm"
                                         title={isAr ? 'اعتماد وتفعيل ذري' : 'Approve'}
                                       >
                                         <CheckCircle2 className="w-3.5 h-3.5 inline-block mr-1 rtl:ml-1" />
@@ -2853,7 +3054,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                                           setRejectionReasonInput('');
                                           setIsRejectModalOpen(true);
                                         }}
-                                        className="text-[10px] py-1 px-2"
+                                        className="text-[10px] py-1 px-2.5 rounded-xl border border-rose-500/40 text-rose-500 hover:bg-rose-500/10"
                                         title={isAr ? 'رفض الطلب' : 'Reject'}
                                       >
                                         <XCircle className="w-3.5 h-3.5 inline-block mr-1 rtl:ml-1" />
@@ -2875,20 +3076,20 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
             {/* 2. FACTORY SUBSCRIPTIONS & OVERRIDES SUB-TAB */}
             {paymentRequestsSubTab === 'factories' && (
-            <CCard className="bg-slate-900/80 border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+            <CCard className={`rounded-2xl shadow-sm overflow-hidden border ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
               <CCardBody className="p-0">
                 {isAdminSubsLoading ? (
                   <div className="py-20 text-center">
                     <CSpinner color="primary" />
-                    <div className="text-xs text-slate-400 mt-3">{isAr ? 'جارِ جلب الاشتراكات...' : 'Loading subscriptions...'}</div>
+                    <div className={`text-xs mt-3 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'جارِ جلب الاشتراكات...' : 'Loading subscriptions...'}</div>
                   </div>
                 ) : adminSubscriptions.length === 0 ? (
-                  <div className="py-16 text-center text-slate-400 text-xs">
+                  <div className={`py-16 text-center text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                     {isAr ? 'لا توجد اشتراكات مسجلة حالياً.' : 'No active subscriptions recorded.'}
                   </div>
                 ) : (
-                  <CTable responsive align="middle" className="text-xs mb-0 text-slate-200">
-                    <CTableHead className="bg-slate-950/60 text-slate-400 border-b border-slate-800">
+                  <CTable responsive align="middle" className={`text-xs mb-0 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                    <CTableHead className={`${isDark ? 'bg-slate-950/70 border-b border-slate-800 text-slate-400' : 'bg-slate-100 border-b border-slate-200 text-slate-600'} font-semibold`}>
                       <CTableRow>
                         <CTableHeaderCell>{isAr ? 'المصنع المستأجر' : 'Factory / Tenant'}</CTableHeaderCell>
                         <CTableHeaderCell>{isAr ? 'الباقة المفعلة' : 'Plan'}</CTableHeaderCell>
@@ -2898,11 +3099,11 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                         <CTableHeaderCell>{isAr ? 'الإجراءات' : 'Actions'}</CTableHeaderCell>
                       </CTableRow>
                     </CTableHead>
-                    <CTableBody className="divide-y divide-slate-800">
+                    <CTableBody className={`divide-y ${isDark ? 'divide-slate-800' : 'divide-slate-100'}`}>
                       {adminSubscriptions.map((sub: any) => (
-                        <CTableRow key={sub.id} className="hover:bg-slate-800/40 transition-colors">
+                        <CTableRow key={sub.id} className={`${isDark ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50'} transition-colors`}>
                           <CTableDataCell>
-                            <div className="font-bold text-slate-100">{sub.tenant?.name || 'مصنع ملابس'}</div>
+                            <div className={`font-bold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>{sub.tenant?.name || 'مصنع ملابس'}</div>
                             <div className="text-[10px] text-slate-500 font-mono">{sub.tenant?.code}</div>
                           </CTableDataCell>
                           <CTableDataCell>
@@ -2918,7 +3119,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                               {sub.status}
                             </CBadge>
                           </CTableDataCell>
-                          <CTableDataCell className="text-slate-400 font-mono">
+                          <CTableDataCell className={`font-mono text-xs ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
                             {sub.current_period_end ? new Date(sub.current_period_end).toLocaleDateString(isAr ? 'ar-EG' : 'en-US') : '-'}
                           </CTableDataCell>
                           <CTableDataCell>
@@ -2926,7 +3127,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                               color="primary"
                               variant="outline"
                               size="sm"
-                              className="text-[11px] py-1 px-2.5"
+                              className={`text-[11px] py-1 px-2.5 rounded-xl font-bold ${isDark ? 'border-indigo-500/40 text-indigo-300 hover:bg-indigo-950/30' : 'border-indigo-600 text-indigo-700 hover:bg-indigo-50'}`}
                               onClick={() => {
                                 setOverrideTenant(sub.tenant);
                                 setIsOverrideModalOpen(true);
@@ -2952,11 +3153,11 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
-                <h1 className="text-xl font-extrabold text-slate-100 flex items-center gap-2">
-                  <Package className="w-5 h-5 text-amber-500" />
+                <h1 className={`text-xl sm:text-2xl font-black ${isDark ? 'text-white' : 'text-slate-900'} flex items-center gap-2.5`}>
+                  <Package className="w-6 h-6 text-amber-500" />
                   <span>{isAr ? 'إدارة الباقات والأسعار الموحدة (SaaS Packages)' : 'Unified SaaS Packages Manager'}</span>
                 </h1>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                   {isAr
                     ? 'إدارة باقات GarmentOS ERP وسوق وصلة ورش مع حماية لقطات المشتركين السابقة (Snapshot Protection).'
                     : 'Manage ERP and Waslat Worsh commercial packages with immutable subscriber snapshots.'}
@@ -2970,7 +3171,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   variant="outline"
                   onClick={loadPackages}
                   disabled={isPackagesLoading}
-                  className="text-xs text-slate-300 border-slate-700 hover:bg-slate-800"
+                  className={`text-xs ${isDark ? 'text-slate-300 border-slate-700 hover:bg-slate-800' : 'text-slate-700 border-slate-300 hover:bg-slate-100'}`}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 inline-block mr-1.5 rtl:ml-1.5 ${isPackagesLoading ? 'animate-spin' : ''}`} />
                   <span>{isAr ? 'تحديث' : 'Refresh'}</span>
@@ -2983,8 +3184,8 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     resetPkgForm();
                     setIsCreatePkgModalOpen(true);
                   }}
-                  className="text-xs font-bold text-white shadow-md flex items-center gap-1.5"
-                  style={{ backgroundColor: 'var(--brand-primary)' }}
+                  className="text-xs font-bold text-white shadow-md flex items-center gap-1.5 rounded-xl px-3.5 py-2"
+                  style={{ backgroundColor: 'var(--brand-primary)', borderColor: 'var(--brand-primary)' }}
                 >
                   <Plus className="w-4 h-4" />
                   <span>{isAr ? 'إضافة باقة جديدة' : 'New Package'}</span>
@@ -2997,10 +3198,10 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setPkgCategoryFilter('all')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   pkgCategoryFilter === 'all'
                     ? 'bg-rose-600 text-white shadow-sm'
-                    : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                    : isDark ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
                 }`}
               >
                 {isAr ? 'كافة الباقات' : 'All Packages'}
@@ -3008,10 +3209,10 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setPkgCategoryFilter('erp')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   pkgCategoryFilter === 'erp'
                     ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                    : isDark ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
                 }`}
               >
                 {isAr ? 'باقات مصانع GarmentOS ERP' : 'ERP Packages'}
@@ -3019,10 +3220,10 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setPkgCategoryFilter('waslat_worsh')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   pkgCategoryFilter === 'waslat_worsh'
                     ? 'bg-amber-600 text-white shadow-sm'
-                    : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                    : isDark ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
                 }`}
               >
                 {isAr ? 'باقات سوق وصلة ورش' : 'Waslat Worsh Packages'}
@@ -3031,46 +3232,46 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
             {/* Quick Metrics Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <CCard className="bg-slate-900/80 border-slate-800 rounded-2xl p-4">
-                <span className="text-xs text-slate-400 block">{isAr ? 'إجمالي الباقات المعروضة' : 'Total Packages'}</span>
-                <span className="text-2xl font-extrabold text-slate-100 mt-1 block">{packages.length}</span>
+              <CCard className={`p-4 rounded-2xl shadow-sm border border-t-4 border-t-indigo-500 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
+                <span className={`text-xs block font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'إجمالي الباقات المعروضة' : 'Total Packages'}</span>
+                <span className={`text-2xl font-black mt-1 block ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>{packages.length}</span>
               </CCard>
-              <CCard className="bg-slate-900/80 border-slate-800 rounded-2xl p-4">
-                <span className="text-xs text-slate-400 block">{isAr ? 'الباقات النشطة للشراء' : 'Active Packages'}</span>
-                <span className="text-2xl font-extrabold text-emerald-400 mt-1 block">
+              <CCard className={`p-4 rounded-2xl shadow-sm border border-t-4 border-t-emerald-500 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
+                <span className={`text-xs block font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'الباقات النشطة للشراء' : 'Active Packages'}</span>
+                <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 block">
                   {packages.filter((p) => p.is_active).length}
                 </span>
               </CCard>
-              <CCard className="bg-slate-900/80 border-slate-800 rounded-2xl p-4">
-                <span className="text-xs text-slate-400 block">{isAr ? 'معروضة على الموقع العام' : 'Public Packages'}</span>
-                <span className="text-2xl font-extrabold text-indigo-400 mt-1 block">
+              <CCard className={`p-4 rounded-2xl shadow-sm border border-t-4 border-t-sky-500 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
+                <span className={`text-xs block font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'معروضة على الموقع العام' : 'Public Packages'}</span>
+                <span className="text-2xl font-black text-sky-600 dark:text-sky-400 mt-1 block">
                   {packages.filter((p) => p.is_public).length}
                 </span>
               </CCard>
-              <CCard className="bg-slate-900/80 border-slate-800 rounded-2xl p-4">
-                <span className="text-xs text-slate-400 block">{isAr ? 'باقات مؤرشفة' : 'Archived Packages'}</span>
-                <span className="text-2xl font-extrabold text-slate-400 mt-1 block">
+              <CCard className={`p-4 rounded-2xl shadow-sm border border-t-4 border-t-slate-400 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
+                <span className={`text-xs block font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'باقات مؤرشفة' : 'Archived Packages'}</span>
+                <span className={`text-2xl font-black mt-1 block ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                   {packages.filter((p) => p.is_archived).length}
                 </span>
               </CCard>
             </div>
 
             {/* Packages Table */}
-            <CCard className="bg-slate-900/80 border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+            <CCard className={`rounded-2xl shadow-sm overflow-hidden border ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
               <CCardBody className="p-0">
                 {isPackagesLoading ? (
                   <div className="py-20 text-center">
                     <CSpinner color="primary" />
-                    <div className="text-xs text-slate-400 mt-3">{isAr ? 'جارِ جلب الباقات...' : 'Loading packages...'}</div>
+                    <div className={`text-xs mt-3 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'جارِ جلب الباقات...' : 'Loading packages...'}</div>
                   </div>
                 ) : packages.length === 0 ? (
-                  <div className="py-16 text-center text-slate-400">
-                    <Package className="w-10 h-10 mx-auto text-slate-600 mb-2 opacity-50" />
+                  <div className={`py-16 text-center ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                    <Package className="w-10 h-10 mx-auto text-slate-400 mb-2 opacity-50" />
                     <p className="text-sm font-semibold">{isAr ? 'لا توجد باقات معرفة حالياً.' : 'No packages found.'}</p>
                   </div>
                 ) : (
-                  <CTable responsive align="middle" className="mb-0 text-xs text-slate-300">
-                    <CTableHead className="bg-slate-950/70 border-b border-slate-800 text-slate-400 font-semibold">
+                  <CTable responsive align="middle" className={`mb-0 text-xs ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>
+                    <CTableHead className={`${isDark ? 'bg-slate-950/70 border-b border-slate-800 text-slate-400' : 'bg-slate-100 border-b border-slate-200 text-slate-600'} font-semibold`}>
                       <CTableRow>
                         <CTableHeaderCell className="py-3.5 px-4">{isAr ? 'المنتج' : 'Product'}</CTableHeaderCell>
                         <CTableHeaderCell>{isAr ? 'كود الباقة' : 'Code'}</CTableHeaderCell>
@@ -3082,48 +3283,48 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                         <CTableHeaderCell className="text-end px-4">{isAr ? 'إجراءات' : 'Actions'}</CTableHeaderCell>
                       </CTableRow>
                     </CTableHead>
-                    <CTableBody>
+                    <CTableBody className={`divide-y ${isDark ? 'divide-slate-800/50' : 'divide-slate-100'}`}>
                       {packages.map((pkg) => (
-                        <CTableRow key={pkg.id} className="border-b border-slate-800/50 hover:bg-slate-800/30">
+                        <CTableRow key={pkg.id} className={`${isDark ? 'hover:bg-slate-800/30' : 'hover:bg-slate-50'} transition-colors`}>
                           <CTableDataCell className="py-3.5 px-4">
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                               pkg.product_category === 'erp'
-                                ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-                                : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30'
+                                : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
                             }`}>
                               {pkg.product_category === 'erp' ? 'GarmentOS ERP' : 'Waslat Worsh'}
                             </span>
                           </CTableDataCell>
-                          <CTableDataCell className="font-mono font-bold text-slate-200">
+                          <CTableDataCell className={`font-mono font-bold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
                             {pkg.code}
                           </CTableDataCell>
                           <CTableDataCell>
-                            <span className="font-bold text-slate-100 block">{isAr ? pkg.name_ar : pkg.name_en}</span>
-                            <span className="text-[10px] text-slate-400 line-clamp-1">{isAr ? pkg.description_ar : pkg.description_en}</span>
+                            <span className={`font-bold block ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>{isAr ? pkg.name_ar : pkg.name_en}</span>
+                            <span className={`text-[10px] line-clamp-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{isAr ? pkg.description_ar : pkg.description_en}</span>
                           </CTableDataCell>
                           <CTableDataCell className="font-mono">
-                            <div className="font-bold text-emerald-400">{Number(pkg.monthly_price).toLocaleString()} ج.م / شهر</div>
+                            <div className="font-bold text-emerald-600 dark:text-emerald-400">{Number(pkg.monthly_price).toLocaleString()} ج.م / شهر</div>
                             {pkg.annual_price && (
-                              <div className="text-[10px] text-slate-400">{Number(pkg.annual_price).toLocaleString()} ج.م / سنة</div>
+                              <div className={`text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{Number(pkg.annual_price).toLocaleString()} ج.م / سنة</div>
                             )}
                           </CTableDataCell>
                           <CTableDataCell>
                             {pkg.product_category !== 'erp' ? (
-                              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
                                 {pkg.quota_rfq_count} {isAr ? 'طلبات قص' : 'RFQs'} ({pkg.billing_duration || 30} يوماً)
                               </span>
                             ) : (
-                              <span className="text-slate-400">{isAr ? 'مصنع متكامل' : 'Full Factory'}</span>
+                              <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>{isAr ? 'مصنع متكامل' : 'Full Factory'}</span>
                             )}
                           </CTableDataCell>
                           <CTableDataCell>
                             <button
                               type="button"
                               onClick={() => handleTogglePackagePublic(pkg)}
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
+                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
                                 pkg.is_public
-                                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                                  : 'bg-slate-800 text-slate-400 border-slate-700'
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
+                                  : isDark ? 'bg-slate-800 text-slate-400 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-300'
                               }`}
                             >
                               {pkg.is_public ? (isAr ? 'معروضة' : 'Visible') : (isAr ? 'مخفية' : 'Hidden')}
@@ -3133,10 +3334,10 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                             <button
                               type="button"
                               onClick={() => handleTogglePackageActive(pkg)}
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
+                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
                                 pkg.is_active
-                                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                                  : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
+                                  : 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/30'
                               }`}
                             >
                               {pkg.is_active ? (isAr ? 'متاحة للشراء' : 'Active') : (isAr ? 'معطلة' : 'Disabled')}
@@ -3148,7 +3349,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                                 color="secondary"
                                 variant="outline"
                                 size="sm"
-                                className="text-[11px] py-1 px-2 text-slate-300 border-slate-700 hover:bg-slate-800"
+                                className={`text-[11px] py-1 px-2 rounded-xl ${isDark ? 'text-slate-300 border-slate-700 hover:bg-slate-800' : 'text-slate-700 border-slate-300 hover:bg-slate-100'}`}
                                 onClick={() => handleOpenEditPkg(pkg)}
                                 title={isAr ? 'تعديل بيانات الباقة' : 'Edit'}
                               >
@@ -3158,7 +3359,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                                 color="secondary"
                                 variant="outline"
                                 size="sm"
-                                className="text-[11px] py-1 px-2 text-cyan-300 border-slate-700 hover:bg-slate-800"
+                                className={`text-[11px] py-1 px-2 rounded-xl ${isDark ? 'text-cyan-300 border-slate-700 hover:bg-slate-800' : 'text-cyan-700 border-slate-300 hover:bg-slate-100'}`}
                                 onClick={() => handleDuplicatePackage(pkg)}
                                 title={isAr ? 'استنساخ الباقة' : 'Duplicate'}
                               >
@@ -3168,7 +3369,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                                 color="secondary"
                                 variant="outline"
                                 size="sm"
-                                className="text-[11px] py-1 px-2 text-indigo-300 border-slate-700 hover:bg-slate-800"
+                                className={`text-[11px] py-1 px-2 rounded-xl ${isDark ? 'text-indigo-300 border-slate-700 hover:bg-slate-800' : 'text-indigo-700 border-slate-300 hover:bg-slate-100'}`}
                                 onClick={() => handleViewSubscribers(pkg)}
                                 title={isAr ? 'عرض المشتركين' : 'Subscribers'}
                               >
@@ -3178,7 +3379,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                                 color="danger"
                                 variant="outline"
                                 size="sm"
-                                className="text-[11px] py-1 px-2 text-rose-400 border-slate-700 hover:bg-slate-800"
+                                className={`text-[11px] py-1 px-2 rounded-xl ${isDark ? 'text-rose-400 border-slate-700 hover:bg-slate-800' : 'text-rose-600 border-slate-300 hover:bg-slate-100'}`}
                                 onClick={() => handleArchivePackage(pkg)}
                                 title={isAr ? 'أرشفة الباقة' : 'Archive'}
                               >
@@ -3201,11 +3402,11 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
-                <h1 className="text-xl font-extrabold text-slate-100 flex items-center gap-2">
-                  <Layers className="w-5 h-5 text-cyan-400" />
+                <h1 className={`text-xl sm:text-2xl font-black ${isDark ? 'text-white' : 'text-slate-900'} flex items-center gap-2.5`}>
+                  <Layers className="w-6 h-6 text-cyan-500" />
                   <span>{isAr ? 'كتالوج الميزات والصلاحيات السحابية (Feature Catalog)' : 'SaaS Feature Catalog'}</span>
                 </h1>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                   {isAr
                     ? 'إدارة مفاتيح الميزات البرمجية، التحكم في التفعيل العام للميزات على مستوى المنصة، وجدول المقارنة العام.'
                     : 'Manage feature keys, global platform kill-switches, and public comparison matrix visibility.'}
@@ -3219,7 +3420,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   variant="outline"
                   onClick={loadFeatures}
                   disabled={isFeaturesLoading}
-                  className="text-xs text-slate-300 border-slate-700 hover:bg-slate-800"
+                  className={`text-xs ${isDark ? 'text-slate-300 border-slate-700 hover:bg-slate-800' : 'text-slate-700 border-slate-300 hover:bg-slate-100'}`}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 inline-block mr-1.5 rtl:ml-1.5 ${isFeaturesLoading ? 'animate-spin' : ''}`} />
                   <span>{isAr ? 'تحديث' : 'Refresh'}</span>
@@ -3232,10 +3433,10 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setFeatureCategoryFilter('all')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   featureCategoryFilter === 'all'
                     ? 'bg-rose-600 text-white shadow-sm'
-                    : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                    : isDark ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
                 }`}
               >
                 {isAr ? 'كافة الميزات' : 'All Features'}
@@ -3243,10 +3444,10 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setFeatureCategoryFilter('erp')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   featureCategoryFilter === 'erp'
                     ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                    : isDark ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
                 }`}
               >
                 {isAr ? 'ميزات GarmentOS ERP' : 'ERP Features'}
@@ -3254,10 +3455,10 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setFeatureCategoryFilter('waslat_worsh')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   featureCategoryFilter === 'waslat_worsh'
                     ? 'bg-amber-600 text-white shadow-sm'
-                    : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                    : isDark ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
                 }`}
               >
                 {isAr ? 'ميزات سوق وصلة ورش' : 'Waslat Worsh Features'}
@@ -3265,21 +3466,21 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </div>
 
             {/* Features Table */}
-            <CCard className="bg-slate-900/80 border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+            <CCard className={`rounded-2xl shadow-sm overflow-hidden border ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
               <CCardBody className="p-0">
                 {isFeaturesLoading ? (
                   <div className="py-20 text-center">
                     <CSpinner color="primary" />
-                    <div className="text-xs text-slate-400 mt-3">{isAr ? 'جارِ جلب الميزات...' : 'Loading features...'}</div>
+                    <div className={`text-xs mt-3 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'جارِ جلب الميزات...' : 'Loading features...'}</div>
                   </div>
                 ) : saasFeatures.length === 0 ? (
-                  <div className="py-16 text-center text-slate-400">
-                    <Layers className="w-10 h-10 mx-auto text-slate-600 mb-2 opacity-50" />
+                  <div className={`py-16 text-center ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                    <Layers className="w-10 h-10 mx-auto text-slate-400 mb-2 opacity-50" />
                     <p className="text-sm font-semibold">{isAr ? 'لا توجد ميزات مسجلة في الكتالوج.' : 'No features found.'}</p>
                   </div>
                 ) : (
-                  <CTable responsive align="middle" className="mb-0 text-xs text-slate-300">
-                    <CTableHead className="bg-slate-950/70 border-b border-slate-800 text-slate-400 font-semibold">
+                  <CTable responsive align="middle" className={`mb-0 text-xs ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>
+                    <CTableHead className={`${isDark ? 'bg-slate-950/70 border-b border-slate-800 text-slate-400' : 'bg-slate-100 border-b border-slate-200 text-slate-600'} font-semibold`}>
                       <CTableRow>
                         <CTableHeaderCell className="py-3.5 px-4">{isAr ? 'القسم' : 'Category'}</CTableHeaderCell>
                         <CTableHeaderCell>{isAr ? 'مفتاح الميزة (Feature Key)' : 'Feature Key'}</CTableHeaderCell>
@@ -3289,27 +3490,27 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                         <CTableHeaderCell>{isAr ? 'الظهور بجدول المقارنة' : 'Public Comparison'}</CTableHeaderCell>
                       </CTableRow>
                     </CTableHead>
-                    <CTableBody>
+                    <CTableBody className={`divide-y ${isDark ? 'divide-slate-800/50' : 'divide-slate-100'}`}>
                       {saasFeatures.map((feat) => (
-                        <CTableRow key={feat.id} className="border-b border-slate-800/50 hover:bg-slate-800/30">
+                        <CTableRow key={feat.id} className={`${isDark ? 'hover:bg-slate-800/30' : 'hover:bg-slate-50'} transition-colors`}>
                           <CTableDataCell className="py-3.5 px-4">
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                               feat.product_category === 'erp'
-                                ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-                                : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30'
+                                : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
                             }`}>
                               {feat.product_category === 'erp' ? 'ERP' : 'Waslat Worsh'}
                             </span>
                           </CTableDataCell>
-                          <CTableDataCell className="font-mono font-bold text-cyan-300">
+                          <CTableDataCell className={`font-mono font-bold ${isDark ? 'text-cyan-300' : 'text-cyan-700'}`}>
                             {feat.feature_key}
                           </CTableDataCell>
                           <CTableDataCell>
-                            <span className="font-bold text-slate-100 block">{feat.name_ar}</span>
-                            <span className="text-[10px] text-slate-400 block">{feat.name_en}</span>
+                            <span className={`font-bold block ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>{feat.name_ar}</span>
+                            <span className={`text-[10px] block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{feat.name_en}</span>
                           </CTableDataCell>
                           <CTableDataCell>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-800 text-slate-300 border border-slate-700">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${isDark ? 'bg-slate-800 text-slate-300 border border-slate-700' : 'bg-slate-100 text-slate-700 border border-slate-200'}`}>
                               {feat.feature_type || 'boolean'}
                             </span>
                           </CTableDataCell>
@@ -3319,8 +3520,8 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                               onClick={() => handleToggleFeatureActive(feat)}
                               className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition-colors cursor-pointer flex items-center gap-1.5 ${
                                 feat.is_active
-                                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                                  : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
+                                  : 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/30'
                               }`}
                             >
                               {feat.is_active ? (
@@ -3342,8 +3543,8 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                               onClick={() => handleToggleFeaturePublic(feat)}
                               className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
                                 feat.is_public
-                                  ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
-                                  : 'bg-slate-800 text-slate-500 border-slate-700'
+                                  ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30'
+                                  : isDark ? 'bg-slate-800 text-slate-400 border-slate-700' : 'bg-slate-100 text-slate-500 border-slate-300'
                               }`}
                             >
                               {feat.is_public ? (isAr ? 'معروضة بالمقارنة' : 'In Public Table') : (isAr ? 'مخفية' : 'Hidden')}
@@ -3391,7 +3592,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </div>
 
             {/* Invoices Search Card */}
-            <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+            <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
               <CCardBody className="p-4">
                 <form
                   onSubmit={(e) => {
@@ -3408,7 +3609,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                       value={adminInvoicesSearch}
                       onChange={(e) => setAdminInvoicesSearch(e.target.value)}
                       placeholder={isAr ? 'بحث برقم الفاتورة (INV-...) أو اسم المصنع أو كود المصنع...' : 'Search by invoice number, tenant name, or code...'}
-                      className={`pl-9 rtl:pl-3 rtl:pr-9 text-xs rounded-xl ${isDark ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                      className={`pl-9 rtl:pl-3 rtl:pr-9 text-xs rounded-xl py-2 ${isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
                     />
                   </div>
                   <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -3417,7 +3618,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                       color="primary"
                       size="sm"
                       disabled={isAdminInvoicesLoading}
-                      className="text-xs rounded-xl font-bold px-4"
+                      className="text-xs rounded-xl font-bold px-4 py-2"
                       style={{ backgroundColor: 'var(--brand-primary)', borderColor: 'var(--brand-primary)' }}
                     >
                       {isAdminInvoicesLoading ? (isAr ? 'جارِ البحث...' : 'Searching...') : (isAr ? 'بحث' : 'Search')}
@@ -3432,7 +3633,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                           setAdminInvoicesSearch('');
                           loadAdminInvoices(1, '');
                         }}
-                        className={`text-xs rounded-xl ${isDark ? 'text-slate-300 border-slate-700' : 'text-slate-600 border-slate-300'}`}
+                        className={`text-xs rounded-xl py-2 ${isDark ? 'text-slate-300 border-slate-700 hover:bg-slate-800' : 'text-slate-600 border-slate-300 hover:bg-slate-100'}`}
                       >
                         {isAr ? 'مسح' : 'Clear'}
                       </CButton>
@@ -3443,12 +3644,12 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </CCard>
 
             {/* Invoices List Table */}
-            <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+            <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
               <CCardHeader className={`p-4 border-b flex items-center justify-between ${isDark ? 'bg-slate-900/60 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800'}`}>
                 <div className="font-bold text-xs flex items-center gap-2">
                   <Receipt className="w-4 h-4 text-emerald-500" />
                   <span>{isAr ? 'قائمة الفواتير المعتمدة' : 'Confirmed Invoices'}</span>
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                     {adminInvoicesTotal} {isAr ? 'فاتورة' : 'invoices'}
                   </span>
                 </div>
@@ -3464,16 +3665,16 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   </div>
                 ) : adminInvoicesList.length === 0 ? (
                   <div className="py-16 text-center text-slate-400">
-                    <Receipt className="w-12 h-12 mx-auto text-slate-600 mb-3 opacity-40" />
-                    <p className="font-semibold text-sm">{isAr ? 'لا توجد فواتير مطابقة للبحث حالياً.' : 'No invoices found.'}</p>
+                    <Receipt className="w-12 h-12 mx-auto text-slate-400 mb-3 opacity-50" />
+                    <p className="font-semibold text-sm text-slate-800 dark:text-slate-200">{isAr ? 'لا توجد فواتير مطابقة للبحث حالياً.' : 'No invoices found.'}</p>
                     <p className="text-xs text-slate-500 mt-1">
                       {isAr ? 'تظهر الفواتير هنا تلقائياً بمجرد اعتماد إيصال سداد أي مصنع في المنصة.' : 'Invoices appear here once subscription payments are approved.'}
                     </p>
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <CTable responsive align="middle" className="mb-0 text-xs text-slate-300">
-                      <CTableHead className={`${isDark ? 'bg-slate-900 border-b border-slate-800 text-slate-400' : 'bg-slate-100 border-b border-slate-200 text-slate-600'} font-semibold`}>
+                    <CTable responsive align="middle" className="mb-0 text-xs">
+                      <CTableHead className={`${isDark ? 'bg-slate-950/70 border-b border-slate-800 text-slate-400' : 'bg-slate-100 border-b border-slate-200 text-slate-600'} font-semibold`}>
                         <CTableRow>
                           <CTableHeaderCell>{isAr ? 'رقم الفاتورة' : 'Invoice #'}</CTableHeaderCell>
                           <CTableHeaderCell>{isAr ? 'المصنع / المستأجر' : 'Tenant / Factory'}</CTableHeaderCell>
@@ -3485,54 +3686,54 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                           <CTableHeaderCell className="text-center">{isAr ? 'الإجراءات' : 'Actions'}</CTableHeaderCell>
                         </CTableRow>
                       </CTableHead>
-                      <CTableBody>
+                      <CTableBody className={`divide-y ${isDark ? 'divide-slate-800' : 'divide-slate-100'}`}>
                         {adminInvoicesList.map((inv: any) => {
                           const daysLeft = inv.days_until_renewal;
                           return (
-                            <CTableRow key={inv.id} className={`border-b ${isDark ? 'border-slate-800/50 hover:bg-slate-900/40' : 'border-slate-200 hover:bg-slate-50'}`}>
-                              <CTableDataCell className="font-mono font-bold text-slate-200">
+                            <CTableRow key={inv.id} className={`transition-colors ${isDark ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50'}`}>
+                              <CTableDataCell className="font-mono font-bold">
                                 <div className="flex items-center gap-1.5">
                                   <Receipt className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                                  <span className="text-emerald-400 font-mono text-[11px]">{inv.invoice_number || `INV-${inv.id.substring(0, 8)}`}</span>
+                                  <span className="text-emerald-600 dark:text-emerald-400 font-mono text-[11px] font-bold">{inv.invoice_number || `INV-${inv.id.substring(0, 8)}`}</span>
                                 </div>
                               </CTableDataCell>
                               <CTableDataCell>
-                                <div className="font-bold text-slate-200">{inv.tenant?.name || inv.tenant_name || '-'}</div>
-                                <div className="text-[10px] text-slate-400 font-mono">
+                                <div className={`font-bold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>{inv.tenant?.name || inv.tenant_name || '-'}</div>
+                                <div className="text-[10px] text-slate-500 font-mono">
                                   {inv.tenant?.code ? `[${inv.tenant.code}]` : ''} {inv.tenant?.subdomain ? `${inv.tenant.subdomain}.garmentos.cloud` : ''}
                                 </div>
                               </CTableDataCell>
                               <CTableDataCell>
-                                <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 capitalize">
+                                <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 capitalize">
                                   {inv.plan_code}
                                 </span>
                               </CTableDataCell>
-                              <CTableDataCell className="font-mono font-bold text-slate-100">
+                              <CTableDataCell className={`font-mono font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                 {Number(inv.amount || inv.amount_paid || 0).toLocaleString()} {inv.currency || 'EGP'}
                               </CTableDataCell>
                               <CTableDataCell>
-                                <div className="text-[11px] font-semibold text-slate-300 capitalize">{inv.payment_method?.replace('_', ' ')}</div>
-                                <div className="text-[10px] text-slate-400 font-mono">Ref: {inv.transaction_reference || inv.transfer_reference}</div>
+                                <div className={`text-[11px] font-semibold capitalize ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{inv.payment_method?.replace('_', ' ')}</div>
+                                <div className="text-[10px] text-slate-500 font-mono">Ref: {inv.transaction_reference || inv.transfer_reference}</div>
                               </CTableDataCell>
-                              <CTableDataCell className="font-mono text-[11px] text-slate-300">
+                              <CTableDataCell className={`font-mono text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                 {inv.paid_at ? new Date(inv.paid_at).toLocaleDateString() : (inv.created_at ? new Date(inv.created_at).toLocaleDateString() : '-')}
                               </CTableDataCell>
                               <CTableDataCell>
-                                <div className="font-mono text-[11px] text-slate-300">
+                                <div className={`font-mono text-[11px] ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                                   {inv.renewal_date ? new Date(inv.renewal_date).toLocaleDateString() : '-'}
                                 </div>
                                 {daysLeft !== null && daysLeft !== undefined && (
                                   <div className="mt-0.5">
                                     {daysLeft > 7 ? (
-                                      <span className="text-[10px] font-bold text-emerald-400">
+                                      <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
                                         {isAr ? `متبقي ${daysLeft} يوماً` : `${daysLeft} days left`}
                                       </span>
                                     ) : daysLeft > 0 ? (
-                                      <span className="text-[10px] font-bold text-amber-400">
+                                      <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
                                         {isAr ? `يستحق قريباً (${daysLeft} أيام)` : `Due soon (${daysLeft}d)`}
                                       </span>
                                     ) : (
-                                      <span className="text-[10px] font-bold text-rose-400">
+                                      <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
                                         {isAr ? 'حان موعد التجديد' : 'Due for renewal'}
                                       </span>
                                     )}
@@ -3549,11 +3750,13 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                                       setSelectedInvoiceForModal(inv);
                                       setIsInvoiceModalOpen(true);
                                     }}
-                                    className={`text-[11px] py-1 px-2.5 rounded-lg font-medium ${isDark ? 'border-slate-700 text-slate-200 hover:bg-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-100'}`}
+                                    className={`text-[11px] py-1 px-2.5 rounded-xl font-bold flex items-center gap-1 ${
+                                      isDark ? 'border-slate-700 text-slate-200 hover:bg-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-100'
+                                    }`}
                                     title={isAr ? 'عرض الفاتورة والطباعة' : 'View & Print Invoice'}
                                   >
-                                    <Eye className="w-3.5 h-3.5 inline mr-1 rtl:ml-1 text-indigo-400" />
-                                    <span>{isAr ? 'الفاتورة' : 'Invoice'}</span>
+                                    <Printer className="w-3.5 h-3.5 text-indigo-500" />
+                                    <span>{isAr ? 'طباعة' : 'Print'}</span>
                                   </CButton>
 
                                   {inv.id && (
@@ -3562,10 +3765,12 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                                       size="sm"
                                       variant="outline"
                                       onClick={() => handleOpenReceipt(inv.id)}
-                                      className={`text-[11px] py-1 px-2.5 rounded-lg font-medium ${isDark ? 'border-slate-700 text-slate-200 hover:bg-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-100'}`}
+                                      className={`text-[11px] py-1 px-2.5 rounded-xl font-medium ${
+                                        isDark ? 'border-slate-700 text-slate-200 hover:bg-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-100'
+                                      }`}
                                       title={isAr ? 'معاينة إيصال التحويل البنكي' : 'View Transfer Receipt'}
                                     >
-                                      <Receipt className="w-3.5 h-3.5 inline mr-1 rtl:ml-1 text-emerald-400" />
+                                      <Receipt className="w-3.5 h-3.5 inline mr-1 rtl:ml-1 text-emerald-500" />
                                       <span>{isAr ? 'الإيصال' : 'Receipt'}</span>
                                     </CButton>
                                   )}
@@ -3993,27 +4198,27 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     </CBadge>
                   </div>
 
-                  <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4 shadow-xl space-y-4">
-                    <div className="text-xs font-bold text-slate-200 border-b border-slate-800 pb-2">
+                  <div className={`rounded-2xl border ${isDark ? 'border-slate-800 bg-slate-950' : 'border-slate-200 bg-slate-50'} p-4 shadow-md space-y-4`}>
+                    <div className={`text-xs font-bold border-b pb-2 ${isDark ? 'text-slate-200 border-slate-800' : 'text-slate-800 border-slate-200'}`}>
                       {isAr ? 'بيانات التحويل الرسمي المعتمدة' : 'Official Payment Channels'}
                     </div>
 
                     {/* Preview: Vodafone Cash */}
                     {adminPaymentSettings.vodafone_cash_enabled && (
-                      <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
-                        <div className="flex items-center justify-between text-[11px] text-slate-400">
+                      <div className={`p-3 rounded-xl border space-y-1 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
+                        <div className={`flex items-center justify-between text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                           <span>{isAr ? 'فودافون كاش والمحافظ الإلكترونية' : 'Vodafone Cash'}</span>
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300">نشط</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-600 dark:text-rose-300 font-bold">نشط</span>
                         </div>
                         <div className="flex items-center justify-between">
-                          <span className="font-mono font-bold text-xs text-rose-400">{adminPaymentSettings.vodafone_cash_number || '01220821706'}</span>
+                          <span className="font-mono font-bold text-xs text-rose-600 dark:text-rose-400">{adminPaymentSettings.vodafone_cash_number || '01220821706'}</span>
                           <button
                             type="button"
                             onClick={() => {
                               navigator.clipboard?.writeText(adminPaymentSettings.vodafone_cash_number || '01220821706');
                               setGlobalMessage({ type: 'success', text: isAr ? 'تم نسخ الرقم' : 'Copied' });
                             }}
-                            className="text-[10px] text-slate-400 hover:text-white flex items-center gap-1"
+                            className={`text-[10px] flex items-center gap-1 font-medium ${isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'}`}
                           >
                             <Copy className="w-3 h-3" />
                             <span>{isAr ? 'نسخ' : 'Copy'}</span>
@@ -4024,20 +4229,20 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
                     {/* Preview: InstaPay Phone */}
                     {adminPaymentSettings.instapay_phone_enabled && (
-                      <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
-                        <div className="flex items-center justify-between text-[11px] text-slate-400">
+                      <div className={`p-3 rounded-xl border space-y-1 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
+                        <div className={`flex items-center justify-between text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                           <span>{isAr ? 'إنستاباي (رقم الموبايل)' : 'InstaPay (Mobile)'}</span>
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300">نشط</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 font-bold">نشط</span>
                         </div>
                         <div className="flex items-center justify-between">
-                          <span className="font-mono font-bold text-xs text-indigo-300">{adminPaymentSettings.instapay_phone_number || '01220821706'}</span>
+                          <span className="font-mono font-bold text-xs text-indigo-600 dark:text-indigo-300">{adminPaymentSettings.instapay_phone_number || '01220821706'}</span>
                           <button
                             type="button"
                             onClick={() => {
                               navigator.clipboard?.writeText(adminPaymentSettings.instapay_phone_number || '01220821706');
                               setGlobalMessage({ type: 'success', text: isAr ? 'تم نسخ الرقم' : 'Copied' });
                             }}
-                            className="text-[10px] text-slate-400 hover:text-white flex items-center gap-1"
+                            className={`text-[10px] flex items-center gap-1 font-medium ${isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'}`}
                           >
                             <Copy className="w-3 h-3" />
                             <span>{isAr ? 'نسخ' : 'Copy'}</span>
@@ -4048,20 +4253,20 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
                     {/* Preview: InstaPay IPA */}
                     {adminPaymentSettings.instapay_ipa_enabled && (
-                      <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
-                        <div className="flex items-center justify-between text-[11px] text-slate-400">
+                      <div className={`p-3 rounded-xl border space-y-1 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
+                        <div className={`flex items-center justify-between text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                           <span>{isAr ? 'عنوان إنستاباي (IPA)' : 'InstaPay IPA'}</span>
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">نشط</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-600 dark:text-sky-300 font-bold">نشط</span>
                         </div>
                         <div className="flex items-center justify-between">
-                          <span className="font-mono font-bold text-xs text-sky-300">{adminPaymentSettings.instapay_ipa_address || 'garmentos@instapay'}</span>
+                          <span className="font-mono font-bold text-xs text-sky-600 dark:text-sky-300">{adminPaymentSettings.instapay_ipa_address || 'garmentos@instapay'}</span>
                           <button
                             type="button"
                             onClick={() => {
                               navigator.clipboard?.writeText(adminPaymentSettings.instapay_ipa_address || 'garmentos@instapay');
                               setGlobalMessage({ type: 'success', text: isAr ? 'تم نسخ العنوان' : 'Copied' });
                             }}
-                            className="text-[10px] text-slate-400 hover:text-white flex items-center gap-1"
+                            className={`text-[10px] flex items-center gap-1 font-medium ${isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'}`}
                           >
                             <Copy className="w-3 h-3" />
                             <span>{isAr ? 'نسخ' : 'Copy'}</span>
@@ -4072,26 +4277,26 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
                     {/* Preview: Bank Transfer */}
                     {adminPaymentSettings.bank_transfer_enabled && (
-                      <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
-                        <div className="flex items-center justify-between text-[11px] text-slate-400">
+                      <div className={`p-3 rounded-xl border space-y-1 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
+                        <div className={`flex items-center justify-between text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                           <span>{adminPaymentSettings.bank_name || 'البنك الأهلي المصري'}</span>
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">نشط</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 font-bold">نشط</span>
                         </div>
                         <div className="flex items-center justify-between">
-                          <span className="font-mono font-bold text-xs text-emerald-300">{adminPaymentSettings.bank_account_number || '12345678901234'}</span>
+                          <span className="font-mono font-bold text-xs text-emerald-600 dark:text-emerald-300">{adminPaymentSettings.bank_account_number || '12345678901234'}</span>
                           <button
                             type="button"
                             onClick={() => {
                               navigator.clipboard?.writeText(adminPaymentSettings.bank_account_number || '12345678901234');
                               setGlobalMessage({ type: 'success', text: isAr ? 'تم نسخ رقم الحساب' : 'Copied' });
                             }}
-                            className="text-[10px] text-slate-400 hover:text-white flex items-center gap-1"
+                            className={`text-[10px] flex items-center gap-1 font-medium ${isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'}`}
                           >
                             <Copy className="w-3 h-3" />
                             <span>{isAr ? 'نسخ' : 'Copy'}</span>
                           </button>
                         </div>
-                        <div className="text-[10px] text-slate-400 pt-0.5">{adminPaymentSettings.bank_account_name || 'شركة GarmentOS'}</div>
+                        <div className={`text-[10px] pt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{adminPaymentSettings.bank_account_name || 'شركة GarmentOS'}</div>
                       </div>
                     )}
 
@@ -4122,15 +4327,15 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         onClose={() => setIsDetailsModalOpen(false)}
         size="lg"
         alignment="center"
-        className="cui-card-dark"
+        className={isDark ? "cui-card-dark" : ""}
       >
-        <CModalHeader className="bg-slate-900 border-b border-slate-800 text-slate-100">
+        <CModalHeader className={isDark ? "bg-slate-900 border-b border-slate-800 text-slate-100" : "bg-slate-50 border-b border-slate-200 text-slate-900"}>
           <CModalTitle className="text-sm font-bold flex items-center gap-2">
-            <Building2 className="w-4 h-4 text-slate-400" />
+            <Building2 className="w-4 h-4 text-indigo-500" />
             <span>{isAr ? 'بيانات وتفاصيل المصنع' : 'Factory Details & Info'}</span>
           </CModalTitle>
         </CModalHeader>
-        <CModalBody className="bg-slate-950 p-6 text-xs text-slate-300 space-y-5">
+        <CModalBody className={`${isDark ? 'bg-slate-950 text-slate-300' : 'bg-white text-slate-700'} p-6 text-xs space-y-5`}>
           {isDetailsLoading || !selectedTenantForDetails ? (
             <div className="py-12 text-center">
               <CSpinner color="primary" />
@@ -4138,21 +4343,21 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
           ) : (
             <>
               {/* Tenant Overview Card */}
-              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
+              <div className={`p-4 rounded-xl border space-y-3 ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="text-base font-bold text-slate-100">{selectedTenantForDetails.tenant.name}</div>
+                    <div className={`text-base font-bold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>{selectedTenantForDetails.tenant.name}</div>
                     <div className="text-[11px] text-slate-400 font-mono mt-0.5">{selectedTenantForDetails.tenant.id}</div>
                   </div>
                   <div className="flex items-center gap-2">
                     {selectedTenantForDetails.tenant.status === 'active' ? (
                       <CBadge color="success" className="text-xs px-2.5 py-1">{isAr ? 'نشط (Active)' : 'Active'}</CBadge>
                     ) : selectedTenantForDetails.tenant.status === 'pending_payment' ? (
-                      <CBadge color="warning" className="text-xs px-2.5 py-1 bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                      <CBadge color="warning" className="text-xs px-2.5 py-1 bg-amber-500/20 text-amber-500 border border-amber-500/30">
                         {isAr ? 'بانتظار السداد' : 'Pending Payment'}
                       </CBadge>
                     ) : selectedTenantForDetails.tenant.status === 'pending_review' ? (
-                      <CBadge color="info" className="text-xs px-2.5 py-1 bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                      <CBadge color="info" className="text-xs px-2.5 py-1 bg-sky-500/20 text-sky-500 border border-sky-500/30">
                         {isAr ? 'بانتظار التدقيق' : 'Pending Review'}
                       </CBadge>
                     ) : selectedTenantForDetails.tenant.status === 'trial' ? (
@@ -4163,56 +4368,56 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-slate-400 pt-3 border-t border-slate-800/80 text-[11px]">
+                <div className={`grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t text-[11px] ${isDark ? 'border-slate-800/80 text-slate-400' : 'border-slate-200 text-slate-600'}`}>
                   <div>
-                    <span className="block text-[10px] text-slate-500">{isAr ? 'كود المصنع' : 'Tenant Code'}</span>
-                    <span className="font-mono text-slate-200 font-bold">{selectedTenantForDetails.tenant.code}</span>
+                    <span className="block text-[10px] text-slate-400">{isAr ? 'كود المصنع' : 'Tenant Code'}</span>
+                    <span className={`font-mono font-bold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{selectedTenantForDetails.tenant.code}</span>
                   </div>
                   <div>
-                    <span className="block text-[10px] text-slate-500">{isAr ? 'الدومين الفرعي' : 'Subdomain'}</span>
-                    <span className="text-slate-200 font-mono">{selectedTenantForDetails.tenant.subdomain}.garmentos.cloud</span>
+                    <span className="block text-[10px] text-slate-400">{isAr ? 'الدومين الفرعي' : 'Subdomain'}</span>
+                    <span className={`font-mono ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{selectedTenantForDetails.tenant.subdomain}.garmentos.cloud</span>
                   </div>
                   <div>
-                    <span className="block text-[10px] text-slate-500">{isAr ? 'الباقة الحالية' : 'Current Plan'}</span>
-                    <span className="capitalize font-bold text-slate-200">{selectedTenantForDetails.tenant.plan_tier}</span>
+                    <span className="block text-[10px] text-slate-400">{isAr ? 'الباقة الحالية' : 'Current Plan'}</span>
+                    <span className={`capitalize font-bold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{selectedTenantForDetails.tenant.plan_tier}</span>
                   </div>
                   <div>
-                    <span className="block text-[10px] text-slate-500">{isAr ? 'تاريخ التسجيل' : 'Registered At'}</span>
-                    <span className="text-slate-300">{selectedTenantForDetails.tenant.created_at?.split('T')[0]}</span>
+                    <span className="block text-[10px] text-slate-400">{isAr ? 'تاريخ التسجيل' : 'Registered At'}</span>
+                    <span className={isDark ? 'text-slate-300' : 'text-slate-700'}>{selectedTenantForDetails.tenant.created_at?.split('T')[0]}</span>
                   </div>
                 </div>
               </div>
 
               {/* ERP Subscription Details */}
               {selectedTenantForDetails.erp_subscription && (
-                <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2">
+                <div className={`p-4 rounded-xl border space-y-2 ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
                   <div className="flex items-center justify-between">
-                    <h4 className="font-bold text-xs text-slate-200 flex items-center gap-2">
-                      <CreditCard className="w-4 h-4 text-indigo-400" />
+                    <h4 className={`font-bold text-xs flex items-center gap-2 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                      <CreditCard className="w-4 h-4 text-indigo-500" />
                       <span>{isAr ? 'تفاصيل اشتراك المنظومة (ERP Subscription)' : 'ERP Subscription Details'}</span>
                     </h4>
-                    <span className="text-[11px] font-mono text-slate-400">
+                    <span className="text-[11px] font-mono text-slate-500">
                       {selectedTenantForDetails.erp_subscription.plan_code}
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-slate-400 pt-2 border-t border-slate-800/80 text-[11px]">
+                  <div className={`grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t text-[11px] ${isDark ? 'border-slate-800/80 text-slate-400' : 'border-slate-200 text-slate-600'}`}>
                     <div>
-                      <span className="block text-[10px] text-slate-500">{isAr ? 'الحالة' : 'Status'}</span>
-                      <span className="font-bold text-slate-200 capitalize">{selectedTenantForDetails.erp_subscription.status}</span>
+                      <span className="block text-[10px] text-slate-400">{isAr ? 'الحالة' : 'Status'}</span>
+                      <span className={`font-bold capitalize ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{selectedTenantForDetails.erp_subscription.status}</span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-slate-500">{isAr ? 'سداد مؤكد' : 'Is Paid'}</span>
-                      <span className={`font-bold ${selectedTenantForDetails.erp_subscription.is_paid ? 'text-emerald-400' : 'text-amber-400'}`}>
+                      <span className="block text-[10px] text-slate-400">{isAr ? 'سداد مؤكد' : 'Is Paid'}</span>
+                      <span className={`font-bold ${selectedTenantForDetails.erp_subscription.is_paid ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
                         {selectedTenantForDetails.erp_subscription.is_paid ? (isAr ? 'نعم (مسدد)' : 'Yes') : (isAr ? 'لا (غير مسدد)' : 'No')}
                       </span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-slate-500">{isAr ? 'يبدأ في' : 'Starts At'}</span>
-                      <span className="text-slate-300 font-mono">{selectedTenantForDetails.erp_subscription.starts_at?.split('T')[0] || '-'}</span>
+                      <span className="block text-[10px] text-slate-400">{isAr ? 'يبدأ في' : 'Starts At'}</span>
+                      <span className={`font-mono ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{selectedTenantForDetails.erp_subscription.starts_at?.split('T')[0] || '-'}</span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-slate-500">{isAr ? 'ينتهي في' : 'Ends At'}</span>
-                      <span className="text-slate-300 font-mono font-bold text-rose-300">{selectedTenantForDetails.erp_subscription.ends_at?.split('T')[0] || '-'}</span>
+                      <span className="block text-[10px] text-slate-400">{isAr ? 'ينتهي في' : 'Ends At'}</span>
+                      <span className="font-mono font-bold text-rose-600 dark:text-rose-400">{selectedTenantForDetails.erp_subscription.ends_at?.split('T')[0] || '-'}</span>
                     </div>
                   </div>
                 </div>
@@ -4221,20 +4426,20 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               {/* Resource Meters / Usage Report */}
               {selectedTenantForDetails.usage_report && (
                 <div className="space-y-2">
-                  <h4 className="font-bold text-xs text-slate-200 flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-purple-400" />
+                  <h4 className={`font-bold text-xs flex items-center gap-2 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                    <Layers className="w-4 h-4 text-purple-500" />
                     <span>{isAr ? 'حصص الموارد والاستهلاك المسموح (12 SaaS Meters)' : 'Resource Meter Quotas & Usage'}</span>
                   </h4>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                     {Object.entries(selectedTenantForDetails.usage_report).map(([key, data]: [string, any]) => (
-                      <div key={key} className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px]">
-                        <div className="flex items-center justify-between font-medium text-slate-400">
+                      <div key={key} className={`p-2.5 rounded-lg border text-[11px] ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                        <div className={`flex items-center justify-between font-medium ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                           <span className="truncate">{data.label || key}</span>
-                          <span className="font-mono font-bold text-slate-200">
+                          <span className={`font-mono font-bold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
                             {data.used} / {data.limit >= 999999 ? '∞' : data.limit}
                           </span>
                         </div>
-                        <div className="w-full h-1.5 rounded-full bg-slate-800 mt-2 overflow-hidden">
+                        <div className={`w-full h-1.5 rounded-full mt-2 overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
                           <div
                             className={`h-full rounded-full transition-all ${
                               data.percentage >= 100 ? 'bg-rose-500' : data.percentage >= 80 ? 'bg-amber-400' : 'bg-emerald-500'
@@ -4251,13 +4456,13 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               {/* Payment Requests History */}
               {selectedTenantForDetails.payment_requests && selectedTenantForDetails.payment_requests.length > 0 && (
                 <div className="space-y-2">
-                  <h4 className="font-bold text-xs text-slate-200 flex items-center gap-2">
-                    <DollarSign className="w-4 h-4 text-emerald-400" />
+                  <h4 className={`font-bold text-xs flex items-center gap-2 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                    <DollarSign className="w-4 h-4 text-emerald-500" />
                     <span>{isAr ? 'سجل طلبات وإيصالات السداد (InstaPay / تحويلات)' : 'Payment Requests & Receipts History'}</span>
                   </h4>
-                  <div className="rounded-xl border border-slate-800 overflow-hidden">
-                    <CTable responsive className="text-xs mb-0 text-slate-300">
-                      <CTableHead className="bg-slate-900 text-slate-400">
+                  <div className={`rounded-xl border overflow-hidden ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+                    <CTable responsive className={`text-xs mb-0 ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>
+                      <CTableHead className={`${isDark ? 'bg-slate-900 text-slate-400' : 'bg-slate-100 text-slate-600'}`}>
                         <CTableRow>
                           <CTableHeaderCell>{isAr ? 'التاريخ' : 'Date'}</CTableHeaderCell>
                           <CTableHeaderCell>{isAr ? 'المرجع وطريقة التحويل' : 'Reference & Method'}</CTableHeaderCell>
@@ -4266,17 +4471,17 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                           <CTableHeaderCell className="text-center">{isAr ? 'الإيصال' : 'Receipt'}</CTableHeaderCell>
                         </CTableRow>
                       </CTableHead>
-                      <CTableBody className="divide-y divide-slate-800">
+                      <CTableBody className={`divide-y ${isDark ? 'divide-slate-800' : 'divide-slate-100'}`}>
                         {selectedTenantForDetails.payment_requests.map((pr: any) => (
                           <CTableRow key={pr.id}>
                             <CTableDataCell className="font-mono text-[11px]">
                               {pr.created_at ? pr.created_at.split('T')[0] : '-'}
                             </CTableDataCell>
                             <CTableDataCell>
-                              <div className="font-mono font-bold text-indigo-300">{pr.transfer_reference}</div>
+                              <div className="font-mono font-bold text-indigo-600 dark:text-indigo-400">{pr.transfer_reference}</div>
                               <div className="text-[10px] text-slate-500 capitalize">{pr.payment_method}</div>
                             </CTableDataCell>
-                            <CTableDataCell className="font-mono font-bold text-emerald-400">
+                            <CTableDataCell className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
                               {Number(pr.submitted_amount).toLocaleString()} {pr.currency || 'EGP'}
                             </CTableDataCell>
                             <CTableDataCell>
@@ -4293,7 +4498,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                                 variant="outline"
                                 size="sm"
                                 onClick={() => handleOpenReceipt(pr.id)}
-                                className="text-[10px] py-0.5 px-2 text-slate-300 border-slate-700 hover:bg-slate-800"
+                                className={`text-[10px] py-0.5 px-2 rounded-lg ${isDark ? 'text-slate-300 border-slate-700 hover:bg-slate-800' : 'text-slate-700 border-slate-300 hover:bg-slate-100'}`}
                               >
                                 <Eye className="w-3 h-3 inline-block mr-1 rtl:ml-1" />
                                 <span>{isAr ? 'عرض' : 'View'}</span>
@@ -4309,21 +4514,21 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
               {/* Users list */}
               <div>
-                <h4 className="font-bold text-xs text-slate-200 mb-2">{isAr ? 'المستخدمين المسجلين في المصنع' : 'Registered Users in Factory'}</h4>
-                <div className="rounded-xl border border-slate-800 overflow-hidden">
-                  <CTable responsive className="text-xs mb-0 text-slate-300">
-                    <CTableHead className="bg-slate-900 text-slate-400">
+                <h4 className={`font-bold text-xs mb-2 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{isAr ? 'المستخدمين المسجلين في المصنع' : 'Registered Users in Factory'}</h4>
+                <div className={`rounded-xl border overflow-hidden ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+                  <CTable responsive className={`text-xs mb-0 ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>
+                    <CTableHead className={`${isDark ? 'bg-slate-900 text-slate-400' : 'bg-slate-100 text-slate-600'}`}>
                       <CTableRow>
                         <CTableHeaderCell>{isAr ? 'الاسم' : 'Name'}</CTableHeaderCell>
                         <CTableHeaderCell>{isAr ? 'البريد الإلكتروني' : 'Email'}</CTableHeaderCell>
                         <CTableHeaderCell>{isAr ? 'الدور والصلاحية' : 'Role & Permissions'}</CTableHeaderCell>
                       </CTableRow>
                     </CTableHead>
-                    <CTableBody className="divide-y divide-slate-800">
+                    <CTableBody className={`divide-y ${isDark ? 'divide-slate-800' : 'divide-slate-100'}`}>
                       {(selectedTenantForDetails.tenant.users || []).map((u: any) => (
                         <CTableRow key={u.id}>
-                          <CTableDataCell className="font-semibold text-slate-200">{u.name}</CTableDataCell>
-                          <CTableDataCell className="font-mono">{u.email}</CTableDataCell>
+                          <CTableDataCell className={`font-semibold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{u.name}</CTableDataCell>
+                          <CTableDataCell className="font-mono text-slate-500">{u.email}</CTableDataCell>
                           <CTableDataCell>
                             <CBadge color="primary" className="text-[10px]">{u.role}</CBadge>
                           </CTableDataCell>
@@ -4336,63 +4541,70 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </>
           )}
         </CModalBody>
-        <CModalFooter className="bg-slate-900 border-t border-slate-800">
+        <CModalFooter className={isDark ? "bg-slate-900 border-t border-slate-800" : "bg-slate-50 border-t border-slate-200"}>
           <CButton color="secondary" size="sm" onClick={() => setIsDetailsModalOpen(false)}>
             {isAr ? 'إغلاق' : 'Close'}
           </CButton>
         </CModalFooter>
       </CModal>
 
-      {/* MODAL 2: MANUAL SUBSCRIPTION ACTIVATION */}
+      {/* MODAL 2: DIRECT / MANUAL SUBSCRIPTION ACTIVATION */}
       <CModal
         visible={isActivationModalOpen}
         onClose={() => setIsActivationModalOpen(false)}
         alignment="center"
-        className="cui-card-dark"
+        className={isDark ? "cui-card-dark" : ""}
       >
-        <CModalHeader className="bg-slate-900 border-b border-slate-800 text-slate-100">
+        <CModalHeader className={isDark ? "bg-slate-900 border-b border-slate-800 text-slate-100" : "bg-slate-50 border-b border-slate-200 text-slate-900"}>
           <CModalTitle className="text-sm font-bold flex items-center gap-2">
-            <Key className="w-4 h-4 text-emerald-400" />
-            <span>{isAr ? 'تفعيل اشتراك مصنع يدوياً (Manual Subscription Activation)' : 'Manual Subscription Activation'}</span>
+            <Key className="w-4 h-4 text-emerald-500" />
+            <span>{isAr ? 'تفعيل اشتراك يدوي / تعاقد مباشر (Direct Activation)' : 'Manual / Direct Subscription Activation'}</span>
           </CModalTitle>
         </CModalHeader>
         <CForm onSubmit={handleActivateSubmit}>
-          <CModalBody className="bg-slate-950 p-6 space-y-4 text-xs text-slate-300">
-            <div className="p-3.5 rounded-xl bg-emerald-950/20 border border-emerald-500/20 text-emerald-300 text-[11px] leading-relaxed flex items-start gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <span>
-                {isAr
-                  ? 'تفعيل فوري مباشر للمصنع دون الحاجة لتحويل بنكي أو رفع إيصال (مخصص للمدفوعات النقدية كاش أو العقود السنوية المباشرة). يتم توثيق العملية فوراً باسم المشرف العام في سجل الرقابة والتدقيق.'
-                  : 'Direct manual factory activation bypasses payment receipt requirements (for cash payments or direct offline contracts). Operation is permanently recorded in the audit trail.'}
-              </span>
+          <CModalBody className={`${isDark ? 'bg-slate-950 text-slate-300' : 'bg-white text-slate-700'} p-6 space-y-4 text-xs`}>
+            <div className={`p-3.5 rounded-xl border text-[11px] leading-relaxed flex items-start gap-2.5 ${
+              isDark ? 'bg-emerald-950/20 border-emerald-500/20 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            }`}>
+              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold mb-0.5">
+                  {isAr ? 'متى تستخدم هذا الإجراء؟' : 'When to use this action?'}
+                </p>
+                <p className="opacity-90">
+                  {isAr
+                    ? 'هذا التفعيل مخصص فقط للمدفوعات النقدية اليدوية (كاش) أو العقود الورقية المباشرة دون إيصال عبر المنصة. أما السداد الإلكتروني أو التحويلات التي يرفعها المصنع فتُعتمد فورياً بنقرة واحدة من "طابور السداد والاعتماد".'
+                    : 'Use this only for direct cash or offline contracts. Online payment receipts from clients are verified and approved with 1-click in the Approval Queue.'}
+                </p>
+              </div>
             </div>
 
             {activationSuccess && (
-              <CAlert color="success" className="text-xs bg-emerald-950/40 border-emerald-500/30 text-emerald-300">
+              <CAlert color="success" className="text-xs">
                 {activationSuccess}
               </CAlert>
             )}
 
             {activationError && (
-              <CAlert color="danger" className="text-xs bg-rose-950/40 border-rose-500/30 text-rose-300">
+              <CAlert color="danger" className="text-xs">
                 {activationError}
               </CAlert>
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-slate-200 mb-1">{isAr ? 'المصنع المستهدف' : 'Target Factory'}</label>
-              <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-700 font-bold text-slate-100 flex items-center justify-between">
+              <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{isAr ? 'المصنع المستهدف' : 'Target Factory'}</label>
+              <div className={`p-2.5 rounded-lg border font-bold flex items-center justify-between ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}>
                 <span>{selectedTenantForActivation?.name}</span>
-                <span className="font-mono text-xs text-indigo-400 bg-indigo-950/60 px-2 py-0.5 rounded border border-indigo-800/40">{selectedTenantForActivation?.code}</span>
+                <span className="font-mono text-xs text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded border border-indigo-200 dark:border-indigo-800/40">{selectedTenantForActivation?.code}</span>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-200 mb-1">{isAr ? 'باقة التفعيل المطلوبة *' : 'Requested Plan Tier *'}</label>
+              <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{isAr ? 'باقة التفعيل المطلوبة *' : 'Requested Plan Tier *'}</label>
               <CFormSelect
                 value={activationPlanTier}
                 onChange={(e) => setActivationPlanTier(e.target.value)}
-                className="bg-slate-800 border-slate-700 text-xs text-slate-100"
+                className={`text-xs rounded-xl ${isDark ? 'bg-slate-800 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
               >
                 <option value="starter">{isAr ? 'باقة الورش الصغيرة (Starter) — 3 مستخدمين' : 'Starter Workshop (Starter) — 3 Users'}</option>
                 <option value="professional">{isAr ? 'باقة المصانع المتكاملة (Professional) — حتى 10 مستخدمين' : 'Integrated Factory (Professional) — Up to 10 Users'}</option>
@@ -4400,39 +4612,39 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               </CFormSelect>
             </div>
 
-            <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 text-[11px] text-slate-300 flex items-center justify-between">
+            <div className={`p-2.5 rounded-lg border text-[11px] flex items-center justify-between ${isDark ? 'bg-slate-900/80 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'}`}>
               <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
                 <span>{isAr ? 'كود التفويض الأمني للمشرف العام:' : 'Master Security Authorization:'}</span>
-                <span className="font-semibold text-slate-200">{isAr ? 'مُعتمد تلقائياً' : 'Pre-authorized'}</span>
+                <span className={`font-semibold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{isAr ? 'مُعتمد تلقائياً' : 'Pre-authorized'}</span>
               </span>
-              <span className="font-mono text-[10px] text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-800/40">Active</span>
+              <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800/40">Active</span>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-200 mb-1">{isAr ? 'اسم المسؤول المعتمد للتفعيل *' : 'Authorized Officer Name *'}</label>
+              <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{isAr ? 'اسم المسؤول المعتمد للتفعيل *' : 'Authorized Officer Name *'}</label>
               <CFormInput
                 type="text"
                 required
                 value={authorizedBy}
                 onChange={(e) => setAuthorizedBy(e.target.value)}
-                className="bg-slate-800 border-slate-700 text-xs text-slate-100"
+                className={`text-xs rounded-xl ${isDark ? 'bg-slate-800 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-200 mb-1">{isAr ? 'سبب ومسوغ التفعيل الإداري *' : 'Activation Justification & Reason *'}</label>
+              <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{isAr ? 'سبب ومسوغ التفعيل الإداري *' : 'Activation Justification & Reason *'}</label>
               <CFormTextarea
                 rows={2}
                 required
                 value={activationReason}
                 onChange={(e) => setActivationReason(e.target.value)}
                 placeholder={isAr ? 'سداد نقدي معتمد / تعاقد ورقي مباشر...' : 'Enter justification and approved payment reference...'}
-                className="bg-slate-800 border-slate-700 text-xs text-slate-100"
+                className={`text-xs rounded-xl ${isDark ? 'bg-slate-800 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
               />
             </div>
           </CModalBody>
-          <CModalFooter className="bg-slate-900 border-t border-slate-800">
+          <CModalFooter className={isDark ? "bg-slate-900 border-t border-slate-800" : "bg-slate-50 border-t border-slate-200"}>
             <CButton color="secondary" size="sm" onClick={() => setIsActivationModalOpen(false)}>
               {isAr ? 'إلغاء' : 'Cancel'}
             </CButton>
@@ -4455,43 +4667,43 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         visible={isSuspendModalOpen}
         onClose={() => setIsSuspendModalOpen(false)}
         alignment="center"
-        className="cui-card-dark"
+        className={isDark ? "cui-card-dark" : ""}
       >
-        <CModalHeader className="bg-slate-900 border-b border-slate-800 text-slate-100">
-          <CModalTitle className="text-sm font-bold flex items-center gap-2 text-rose-400">
+        <CModalHeader className={isDark ? "bg-slate-900 border-b border-slate-800 text-slate-100" : "bg-slate-50 border-b border-slate-200 text-slate-900"}>
+          <CModalTitle className="text-sm font-bold flex items-center gap-2 text-rose-500">
             <XCircle className="w-4 h-4" />
             <span>{isAr ? 'تعليق حساب المصنع' : 'Suspend Factory Account'}</span>
           </CModalTitle>
         </CModalHeader>
         <CForm onSubmit={handleSuspendSubmit}>
-          <CModalBody className="bg-slate-950 p-6 space-y-4 text-xs text-slate-200">
+          <CModalBody className={`${isDark ? 'bg-slate-950 text-slate-200' : 'bg-white text-slate-700'} p-6 space-y-4 text-xs`}>
             <p>
               {isAr ? (
-                <>هل أنت متأكد من تعليق حساب المصنع <strong className="text-slate-100">"{selectedTenantForSuspend?.name}"</strong>؟ سيتم منع مستخدمي المصنع من الوصول لحين إعادة التفعيل.</>
+                <>هل أنت متأكد من تعليق حساب المصنع <strong className={isDark ? "text-slate-100" : "text-slate-900"}>"{selectedTenantForSuspend?.name}"</strong>؟ سيتم منع مستخدمي المصنع من الوصول لحين إعادة التفعيل.</>
               ) : (
-                <>Are you sure you want to suspend factory account <strong className="text-slate-100">"{selectedTenantForSuspend?.name}"</strong>? All tenant users will be blocked until reactivated.</>
+                <>Are you sure you want to suspend factory account <strong className={isDark ? "text-slate-100" : "text-slate-900"}>"{selectedTenantForSuspend?.name}"</strong>? All tenant users will be blocked until reactivated.</>
               )}
             </p>
 
             {suspendError && (
-              <CAlert color="danger" className="text-xs bg-rose-950/40 border-rose-500/30 text-rose-300">
+              <CAlert color="danger" className="text-xs">
                 {suspendError}
               </CAlert>
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-slate-200 mb-1">{isAr ? 'سبب التعليق وتوثيق القرار *' : 'Suspension Reason & Documentation *'}</label>
+              <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{isAr ? 'سبب التعليق وتوثيق القرار *' : 'Suspension Reason & Documentation *'}</label>
               <CFormTextarea
                 rows={3}
                 required
                 value={suspendReason}
                 onChange={(e) => setSuspendReason(e.target.value)}
                 placeholder={isAr ? 'اذكر سبب التعليق بوضوح...' : 'State suspension reason clearly...'}
-                className="bg-slate-800 border-slate-700 text-xs text-slate-100"
+                className={`text-xs rounded-xl ${isDark ? 'bg-slate-800 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
               />
             </div>
           </CModalBody>
-          <CModalFooter className="bg-slate-900 border-t border-slate-800">
+          <CModalFooter className={isDark ? "bg-slate-900 border-t border-slate-800" : "bg-slate-50 border-t border-slate-200"}>
             <CButton color="secondary" size="sm" onClick={() => setIsSuspendModalOpen(false)}>
               {isAr ? 'إلغاء' : 'Cancel'}
             </CButton>
@@ -4507,39 +4719,39 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         visible={isSubdomainModalOpen}
         onClose={() => setIsSubdomainModalOpen(false)}
         alignment="center"
-        className="cui-card-dark"
+        className={isDark ? "cui-card-dark" : ""}
       >
-        <CModalHeader className="bg-slate-900 border-b border-slate-800 text-slate-100">
+        <CModalHeader className={isDark ? "bg-slate-900 border-b border-slate-800 text-slate-100" : "bg-slate-50 border-b border-slate-200 text-slate-900"}>
           <CModalTitle className="text-sm font-bold flex items-center gap-2">
-            <Globe className="w-4 h-4 text-sky-400" />
+            <Globe className="w-4 h-4 text-sky-500" />
             <span>{isAr ? 'تعديل وتعيين النطاق الفرعي للمنصة' : 'Edit Platform Subdomain'}</span>
           </CModalTitle>
         </CModalHeader>
         <CForm onSubmit={handleSubdomainSubmit}>
-          <CModalBody className="bg-slate-950 p-6 space-y-4 text-xs text-slate-300">
-            <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 text-[11px] leading-relaxed">
+          <CModalBody className={`${isDark ? 'bg-slate-950 text-slate-300' : 'bg-white text-slate-700'} p-6 space-y-4 text-xs`}>
+            <div className={`p-3 rounded-xl border text-[11px] leading-relaxed ${isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>
               {isAr
                 ? 'النطاق الفرعي هو المعرّف الحصري لمصنع المستأجر ومتجره السحابي (مثل: brand.garmentos.cloud). يُسمح فقط بالحروف الإنجليزية الصغيرة والأرقام والشرطة (-) بطول 3 إلى 63 حرفاً.'
                 : 'Subdomains serve as the unique platform routing identifier (e.g. brand.garmentos.cloud). Allowed characters: a-z, 0-9, hyphens (3-63 chars).'}
             </div>
 
             {subdomainError && (
-              <CAlert color="danger" className="text-xs bg-rose-950/40 border-rose-500/30 text-rose-300">
+              <CAlert color="danger" className="text-xs">
                 {subdomainError}
               </CAlert>
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-slate-200 mb-1">
+              <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
                 {isAr ? 'المصنع المستهدف' : 'Target Tenant'}
               </label>
-              <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-700 font-bold text-slate-100">
+              <div className={`p-2.5 rounded-lg border font-bold ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}>
                 {selectedTenantForSubdomain?.name} ({selectedTenantForSubdomain?.code})
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-200 mb-1">
+              <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
                 {isAr ? 'النطاق الفرعي الجديد *' : 'Subdomain Slug *'}
               </label>
               <div className="flex items-center gap-2">
@@ -4549,17 +4761,17 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   value={subdomainInput}
                   onChange={(e) => setSubdomainInput(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
                   placeholder="e.g. modern-textile"
-                  className="bg-slate-800 border-slate-700 text-xs text-slate-100 font-mono"
+                  className={`text-xs font-mono rounded-xl ${isDark ? 'bg-slate-800 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
                 />
                 <span className="text-slate-400 font-mono text-xs shrink-0">.{baseDomain}</span>
               </div>
               <div className="text-[11px] text-slate-500 mt-1 font-mono">
                 {isAr ? 'العنوان المتوقع: ' : 'Target URL: '}
-                <span className="text-sky-400">{subdomainInput || '...'}.{baseDomain}</span>
+                <span className="text-sky-600 dark:text-sky-400">{subdomainInput || '...'}.{baseDomain}</span>
               </div>
             </div>
           </CModalBody>
-          <CModalFooter className="bg-slate-900 border-t border-slate-800">
+          <CModalFooter className={isDark ? "bg-slate-900 border-t border-slate-800" : "bg-slate-50 border-t border-slate-200"}>
             <CButton color="secondary" size="sm" onClick={() => setIsSubdomainModalOpen(false)}>
               {isAr ? 'إلغاء' : 'Cancel'}
             </CButton>
@@ -4583,26 +4795,26 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         onClose={() => setIsCustomDomainModalOpen(false)}
         alignment="center"
         size="lg"
-        className="cui-card-dark"
+        className={isDark ? "cui-card-dark" : ""}
       >
-        <CModalHeader className="bg-slate-900 border-b border-slate-800 text-slate-100">
+        <CModalHeader className={isDark ? "bg-slate-900 border-b border-slate-800 text-slate-100" : "bg-slate-50 border-b border-slate-200 text-slate-900"}>
           <CModalTitle className="text-sm font-bold flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            <ShieldCheck className="w-4 h-4 text-emerald-500" />
             <span>{isAr ? 'إعداد وتوثيق النطاق المخصص (Custom Domain)' : 'Custom Domain & DNS Verification'}</span>
           </CModalTitle>
         </CModalHeader>
         <CForm onSubmit={handleCustomDomainSubmit}>
-          <CModalBody className="bg-slate-950 p-6 space-y-4 text-xs text-slate-300">
-            <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 text-[11px] space-y-2">
-              <div className="font-bold text-slate-200">
+          <CModalBody className={`${isDark ? 'bg-slate-950 text-slate-300' : 'bg-white text-slate-700'} p-6 space-y-4 text-xs`}>
+            <div className={`p-3.5 rounded-xl border text-[11px] space-y-2 ${isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'}`}>
+              <div className={`font-bold ${isDark ? 'text-slate-200' : 'text-slate-900'}`}>
                 {isAr ? 'متطلبات توثيق ملكية النطاق وربطه بالمتجر (DNS Requirements):' : 'DNS Requirements for Custom Domain:'}
               </div>
-              <ol className="list-decimal list-inside space-y-1 text-slate-400 text-[11px]">
+              <ol className="list-decimal list-inside space-y-1 text-[11px]">
                 <li>
                   {isAr
                     ? 'إضافة سجل CNAME في لوحة تحكم النطاق يوجه إلى: '
                     : 'Add a CNAME record pointing to: '}
-                  <code className="text-amber-400 font-mono">cname.{baseDomain}</code>
+                  <code className="text-amber-500 font-mono font-bold">cname.{baseDomain}</code>
                 </li>
                 <li>
                   {isAr
@@ -4613,22 +4825,22 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </div>
 
             {customDomainError && (
-              <CAlert color="danger" className="text-xs bg-rose-950/40 border-rose-500/30 text-rose-300">
+              <CAlert color="danger" className="text-xs">
                 {customDomainError}
               </CAlert>
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-slate-200 mb-1">
+              <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
                 {isAr ? 'المصنع المستهدف' : 'Target Tenant'}
               </label>
-              <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-700 font-bold text-slate-100">
+              <div className={`p-2.5 rounded-lg border font-bold ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}>
                 {selectedTenantForCustomDomain?.name} ({selectedTenantForCustomDomain?.code})
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-200 mb-1">
+              <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
                 {isAr ? 'اسم النطاق المخصص (Fully Qualified Domain Name) *' : 'Custom FQDN Domain Name *'}
               </label>
               <CFormInput
@@ -4636,7 +4848,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                 value={customDomainInput}
                 onChange={(e) => setCustomDomainInput(e.target.value.toLowerCase().trim())}
                 placeholder="e.g. store.brandname.com"
-                className="bg-slate-800 border-slate-700 text-xs text-slate-100 font-mono"
+                className={`text-xs font-mono rounded-xl ${isDark ? 'bg-slate-800 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
               />
               <div className="text-[11px] text-slate-500 mt-1">
                 {isAr ? 'أدخل النطاق بدون http:// أو https://' : 'Do not include http:// or https:// prefix'}
@@ -4644,18 +4856,18 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </div>
 
             {selectedTenantForCustomDomain?.custom_domain_token && (
-              <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5">
-                <div className="text-[11px] font-bold text-slate-300">
+              <div className={`p-3 rounded-xl border space-y-1.5 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                <div className={`text-[11px] font-bold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                   {isAr ? 'رمز التوثيق الأمني (DNS TXT Record):' : 'DNS TXT Verification Token:'}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px]">
-                  <div className="bg-slate-950 p-2 rounded border border-slate-800">
+                  <div className={`p-2 rounded border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
                     <span className="text-slate-500 block">Host / Name:</span>
-                    <span className="font-mono text-slate-200 select-all">{isAr ? '@ أو' : '@ or'} {customDomainInput || 'domain'}</span>
+                    <span className={`font-mono select-all ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{isAr ? '@ أو' : '@ or'} {customDomainInput || 'domain'}</span>
                   </div>
-                  <div className="bg-slate-950 p-2 rounded border border-slate-800">
+                  <div className={`p-2 rounded border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
                     <span className="text-slate-500 block">TXT Value:</span>
-                    <span className="font-mono text-amber-300 select-all font-bold">
+                    <span className="font-mono text-amber-500 select-all font-bold">
                       garmentos-verification={selectedTenantForCustomDomain.custom_domain_token}
                     </span>
                   </div>
@@ -4663,7 +4875,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               </div>
             )}
           </CModalBody>
-          <CModalFooter className="bg-slate-900 border-t border-slate-800">
+          <CModalFooter className={isDark ? "bg-slate-900 border-t border-slate-800" : "bg-slate-50 border-t border-slate-200"}>
             <CButton color="secondary" size="sm" onClick={() => setIsCustomDomainModalOpen(false)}>
               {isAr ? 'إلغاء' : 'Cancel'}
             </CButton>
@@ -4686,21 +4898,21 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         visible={isOverrideModalOpen}
         onClose={() => setIsOverrideModalOpen(false)}
         alignment="center"
-        className="cui-card-dark"
+        className={isDark ? "cui-card-dark" : ""}
       >
-        <CModalHeader className="border-slate-800">
-          <CModalTitle className="text-sm font-bold text-slate-100">
+        <CModalHeader className={isDark ? "bg-slate-900 border-b border-slate-800 text-slate-100" : "bg-slate-50 border-b border-slate-200 text-slate-900"}>
+          <CModalTitle className="text-sm font-bold">
             {isAr ? `منح استثناء حصة تشغيلية: ${overrideTenant?.name || ''}` : `Grant Emergency Quota Override: ${overrideTenant?.name || ''}`}
           </CModalTitle>
         </CModalHeader>
         <CForm onSubmit={handleGrantOverride}>
-          <CModalBody className="space-y-4 text-xs text-slate-300">
+          <CModalBody className={`${isDark ? 'bg-slate-950 text-slate-300' : 'bg-white text-slate-700'} p-6 space-y-4 text-xs`}>
             <div>
-              <label className="block text-slate-400 mb-1">{isAr ? 'العداد المستثنى' : 'Target Meter'}</label>
+              <label className={`block mb-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'العداد المستثنى' : 'Target Meter'}</label>
               <CFormSelect
                 value={overrideMeterKey}
                 onChange={(e) => setOverrideMeterKey(e.target.value)}
-                className="bg-slate-900 border-slate-700 text-slate-200 text-xs"
+                className={`text-xs rounded-xl ${isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
               >
                 <option value="cutting_lays">{isAr ? 'فرشات صالة القص (cutting_lays)' : 'Cutting Lays'}</option>
                 <option value="active_users">{isAr ? 'المستخدمين النشطين (active_users)' : 'Active Users'}</option>
@@ -4712,41 +4924,41 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </div>
 
             <div>
-              <label className="block text-slate-400 mb-1">{isAr ? 'السعة الاستثنائية المؤقتة' : 'Temporary Quota Limit'}</label>
+              <label className={`block mb-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'السعة الاستثنائية المؤقتة' : 'Temporary Quota Limit'}</label>
               <CFormInput
                 type="number"
                 min="1"
                 value={overrideLimit}
                 onChange={(e) => setOverrideLimit(Number(e.target.value))}
-                className="bg-slate-900 border-slate-700 text-slate-200 text-xs font-mono"
+                className={`text-xs font-mono rounded-xl ${isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 mb-1">{isAr ? 'مدة سريان الاستثناء (أيام)' : 'Duration (Days)'}</label>
+              <label className={`block mb-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'مدة سريان الاستثناء (أيام)' : 'Duration (Days)'}</label>
               <CFormInput
                 type="number"
                 min="1"
                 max="30"
                 value={overrideDays}
                 onChange={(e) => setOverrideDays(Number(e.target.value))}
-                className="bg-slate-900 border-slate-700 text-slate-200 text-xs font-mono"
+                className={`text-xs font-mono rounded-xl ${isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 mb-1">{isAr ? 'سبب الاستثناء وتوثيق الاعتماد' : 'Reason / Justification'}</label>
+              <label className={`block mb-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'سبب الاستثناء وتوثيق الاعتماد' : 'Reason / Justification'}</label>
               <CFormTextarea
                 rows={3}
                 value={overrideReason}
                 onChange={(e) => setOverrideReason(e.target.value)}
-                className="bg-slate-900 border-slate-700 text-slate-200 text-xs"
+                className={`text-xs rounded-xl ${isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
                 placeholder={isAr ? 'اكتب سبب الاستثناء لتسجيله في دفاتر التدقيق...' : 'Reason for audit trail...'}
                 required
               />
             </div>
           </CModalBody>
-          <CModalFooter className="border-slate-800">
+          <CModalFooter className={isDark ? "bg-slate-900 border-t border-slate-800" : "bg-slate-50 border-t border-slate-200"}>
             <CButton
               color="secondary"
               variant="ghost"
@@ -4773,19 +4985,20 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         alignment="center"
         size="sm"
         backdrop="static"
+        className={isDark ? "cui-card-dark" : ""}
       >
-        <CModalHeader closeButton>
-          <CModalTitle className="text-sm font-bold flex items-center gap-2 text-rose-400">
+        <CModalHeader closeButton className={isDark ? "bg-slate-900 border-b border-slate-800" : "bg-slate-50 border-b border-slate-200"}>
+          <CModalTitle className="text-sm font-bold flex items-center gap-2 text-rose-500">
             <LogOut className="w-4 h-4" />
             <span>{isAr ? 'تأكيد تسجيل خروج المنظومة' : 'Confirm Admin Logout'}</span>
           </CModalTitle>
         </CModalHeader>
-        <CModalBody className="text-xs text-slate-300 py-3">
+        <CModalBody className={`text-xs py-3 ${isDark ? 'bg-slate-950 text-slate-300' : 'bg-white text-slate-700'}`}>
           {isAr
             ? 'هل أنت متأكد من تسجيل الخروج من لوحة تحكم المنظومة المركزية؟ سيتم إنهاء جلسة الإدارة وتأمين البيئة.'
             : 'Are you sure you want to sign out of the Platform Administration? Your administrative session will be terminated.'}
         </CModalBody>
-        <CModalFooter>
+        <CModalFooter className={isDark ? "bg-slate-900 border-t border-slate-800" : "bg-slate-50 border-t border-slate-200"}>
           <CButton
             color="secondary"
             variant="ghost"
@@ -4816,21 +5029,21 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         }}
         size="lg"
         alignment="center"
-        className="cui-card-dark"
+        className={isDark ? "cui-card-dark" : ""}
       >
-        <CModalHeader className="bg-slate-900 border-b border-slate-800 text-slate-100">
-          <CModalTitle className="text-sm font-bold flex items-center gap-2 text-indigo-400">
+        <CModalHeader className={isDark ? "bg-slate-900 border-b border-slate-800 text-slate-100" : "bg-slate-50 border-b border-slate-200 text-slate-900"}>
+          <CModalTitle className="text-sm font-bold flex items-center gap-2 text-indigo-500">
             <Eye className="w-4 h-4" />
             <span>{isAr ? 'معاينة إيصال السداد المحمي' : 'Encrypted Payment Receipt Preview'}</span>
           </CModalTitle>
         </CModalHeader>
-        <CModalBody className="p-4 text-center bg-slate-950">
+        <CModalBody className={`p-4 text-center ${isDark ? 'bg-slate-950' : 'bg-slate-50'}`}>
           {selectedReceiptUrl ? (
             <div className="space-y-3">
               <img
                 src={selectedReceiptUrl}
                 alt="Receipt"
-                className="max-h-[500px] mx-auto rounded-xl shadow-lg border border-slate-800 object-contain"
+                className={`max-h-[500px] mx-auto rounded-xl shadow-lg border object-contain ${isDark ? 'border-slate-800' : 'border-slate-200'}`}
               />
               <div className="text-[11px] text-slate-400">
                 {isAr ? 'تم جلب هذا الملف عبر جلسة مشرف المنصة المصادقة.' : 'Secure authenticated stream from storage.'}
@@ -4842,7 +5055,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </div>
           )}
         </CModalBody>
-        <CModalFooter className="bg-slate-900 border-t border-slate-800">
+        <CModalFooter className={isDark ? "bg-slate-900 border-t border-slate-800" : "bg-slate-50 border-t border-slate-200"}>
           <CButton
             color="secondary"
             variant="ghost"
@@ -4862,30 +5075,30 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         visible={isApproveModalOpen}
         onClose={() => setIsApproveModalOpen(false)}
         alignment="center"
-        className="cui-card-dark"
+        className={isDark ? "cui-card-dark" : ""}
       >
-        <CModalHeader className="bg-slate-900 border-b border-slate-800 text-slate-100">
-          <CModalTitle className="text-sm font-bold flex items-center gap-2 text-emerald-400">
+        <CModalHeader className={isDark ? "bg-slate-900 border-b border-slate-800 text-slate-100" : "bg-slate-50 border-b border-slate-200 text-slate-900"}>
+          <CModalTitle className="text-sm font-bold flex items-center gap-2 text-emerald-500">
             <CheckCircle2 className="w-4 h-4" />
             <span>{isAr ? 'تأكيد اعتماد السداد والتفعيل الذري' : 'Confirm Payment Approval'}</span>
           </CModalTitle>
         </CModalHeader>
-        <CModalBody className="text-xs text-slate-300 py-4 space-y-3">
+        <CModalBody className={`${isDark ? 'bg-slate-950 text-slate-300' : 'bg-white text-slate-700'} text-xs p-6 space-y-4`}>
           {selectedRequestForApprove && (
-            <div className="p-3 rounded-xl bg-slate-800/80 border border-slate-700 space-y-1.5 font-mono text-[11px]">
-              <div><span className="text-slate-400">{isAr ? 'المستأجر:' : 'Tenant:'}</span> <strong className="text-white">{selectedRequestForApprove.tenant?.name}</strong></div>
-              <div><span className="text-slate-400">{isAr ? 'الباقة:' : 'Plan:'}</span> <strong className="text-amber-400">{selectedRequestForApprove.plan_name}</strong></div>
-              <div><span className="text-slate-400">{isAr ? 'المبلغ المحول:' : 'Amount:'}</span> <strong className="text-emerald-400">{selectedRequestForApprove.submitted_amount} {selectedRequestForApprove.currency}</strong></div>
-              <div><span className="text-slate-400">{isAr ? 'مرجع التحويل:' : 'Reference:'}</span> <strong className="text-indigo-400">{selectedRequestForApprove.transfer_reference}</strong></div>
+            <div className={`p-3.5 rounded-xl border space-y-1.5 font-mono text-[11px] ${isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+              <div><span className="text-slate-400">{isAr ? 'المستأجر:' : 'Tenant:'}</span> <strong className={isDark ? "text-white" : "text-slate-900"}>{selectedRequestForApprove.tenant?.name}</strong></div>
+              <div><span className="text-slate-400">{isAr ? 'الباقة:' : 'Plan:'}</span> <strong className="text-amber-500">{selectedRequestForApprove.plan_name}</strong></div>
+              <div><span className="text-slate-400">{isAr ? 'المبلغ المحول:' : 'Amount:'}</span> <strong className="text-emerald-500 font-bold">{selectedRequestForApprove.submitted_amount} {selectedRequestForApprove.currency}</strong></div>
+              <div><span className="text-slate-400">{isAr ? 'مرجع التحويل:' : 'Reference:'}</span> <strong className="text-indigo-500 font-bold">{selectedRequestForApprove.transfer_reference}</strong></div>
             </div>
           )}
           <p className="leading-relaxed">
             {isAr
-              ? 'هل أنت متأكد من مطابقة إيصال التحويل مع حساب المنصة؟ سيؤدي الاعتماد إلى تفعيل الحصة أو باقة الـ ERP فورياً مع توثيق سجل تدقيق مالي غير قابل للحذف.'
+              ? 'هل أنت متأكد من مطابقة إيصال التحويل مع حساب المنصة؟ سيؤدي الاعتماد إلى تفعيل الحصة أو باقة الـ ERP فورياً مع توثيق سجل تدقيق مالي وإصدار فاتورة رسمية.'
               : 'Confirm receipt verification? Approval will atomically activate quota/plan and log an immutable audit event.'}
           </p>
         </CModalBody>
-        <CModalFooter className="bg-slate-900 border-t border-slate-800">
+        <CModalFooter className={isDark ? "bg-slate-900 border-t border-slate-800" : "bg-slate-50 border-t border-slate-200"}>
           <CButton
             color="secondary"
             variant="ghost"
@@ -4899,6 +5112,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             size="sm"
             disabled={isSubmittingApprove}
             onClick={handleApproveSubmit}
+            className="text-white font-bold"
           >
             {isSubmittingApprove ? (isAr ? 'جارِ الاعتماد...' : 'Approving...') : (isAr ? 'تأكيد الاعتماد والتفعيل' : 'Confirm & Activate')}
           </CButton>
@@ -4910,25 +5124,25 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         visible={isRejectModalOpen}
         onClose={() => setIsRejectModalOpen(false)}
         alignment="center"
-        className="cui-card-dark"
+        className={isDark ? "cui-card-dark" : ""}
       >
         <form onSubmit={handleRejectSubmit}>
-          <CModalHeader className="bg-slate-900 border-b border-slate-800 text-slate-100">
-            <CModalTitle className="text-sm font-bold flex items-center gap-2 text-rose-400">
+          <CModalHeader className={isDark ? "bg-slate-900 border-b border-slate-800 text-slate-100" : "bg-slate-50 border-b border-slate-200 text-slate-900"}>
+            <CModalTitle className="text-sm font-bold flex items-center gap-2 text-rose-500">
               <XCircle className="w-4 h-4" />
               <span>{isAr ? 'رفض طلب السداد مع تدوين السبب' : 'Reject Payment Request'}</span>
             </CModalTitle>
           </CModalHeader>
-          <CModalBody className="text-xs text-slate-300 py-4 space-y-3">
+          <CModalBody className={`${isDark ? 'bg-slate-950 text-slate-300' : 'bg-white text-slate-700'} text-xs p-6 space-y-4`}>
             {selectedRequestForReject && (
-              <div className="p-3 rounded-xl bg-slate-800/80 border border-slate-700 space-y-1 font-mono text-[11px]">
-                <div><span className="text-slate-400">{isAr ? 'المستأجر:' : 'Tenant:'}</span> <strong className="text-white">{selectedRequestForReject.tenant?.name}</strong></div>
-                <div><span className="text-slate-400">{isAr ? 'المرجع:' : 'Reference:'}</span> <strong className="text-rose-400">{selectedRequestForReject.transfer_reference}</strong></div>
+              <div className={`p-3.5 rounded-xl border space-y-1 font-mono text-[11px] ${isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                <div><span className="text-slate-400">{isAr ? 'المستأجر:' : 'Tenant:'}</span> <strong className={isDark ? "text-white" : "text-slate-900"}>{selectedRequestForReject.tenant?.name}</strong></div>
+                <div><span className="text-slate-400">{isAr ? 'المرجع:' : 'Reference:'}</span> <strong className="text-rose-500">{selectedRequestForReject.transfer_reference}</strong></div>
               </div>
             )}
 
             <div>
-              <label className="block font-bold mb-1 text-slate-200">
+              <label className={`block font-bold mb-1 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
                 {isAr ? 'سبب الرفض الإلزامي (سيظهر للمستأجر في الإشعار) *' : 'Rejection Reason *'}
               </label>
               <CFormTextarea
@@ -4937,11 +5151,11 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                 value={rejectionReasonInput}
                 onChange={(e) => setRejectionReasonInput(e.target.value)}
                 placeholder={isAr ? 'مثال: رقم الحوالة غير مطابق لكشوفات البنك / صورة الإيصال غير واضحة...' : 'e.g. Reference mismatch with bank ledger...'}
-                className="bg-slate-950 border-slate-700 text-slate-200 text-xs"
+                className={`text-xs rounded-xl ${isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
               />
             </div>
           </CModalBody>
-          <CModalFooter className="bg-slate-900 border-t border-slate-800">
+          <CModalFooter className={isDark ? "bg-slate-900 border-t border-slate-800" : "bg-slate-50 border-t border-slate-200"}>
             <CButton
               color="secondary"
               variant="ghost"
@@ -4955,6 +5169,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               color="danger"
               size="sm"
               disabled={isSubmittingReject || !rejectionReasonInput.trim()}
+              className="text-white font-bold"
             >
               {isSubmittingReject ? (isAr ? 'جارِ الرفض...' : 'Rejecting...') : (isAr ? 'تأكيد الرفض' : 'Confirm Rejection')}
             </CButton>
@@ -4968,68 +5183,68 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         onClose={() => setIsCreatePkgModalOpen(false)}
         size="lg"
         alignment="center"
-        className="cui-card-dark"
+        className={isDark ? "cui-card-dark" : ""}
       >
         <form onSubmit={handleCreatePackageSubmit}>
-          <CModalHeader className="bg-slate-900 border-b border-slate-800 text-slate-100">
+          <CModalHeader className={isDark ? "bg-slate-900 border-b border-slate-800 text-slate-100" : "bg-slate-50 border-b border-slate-200 text-slate-900"}>
             <CModalTitle className="text-sm font-bold flex items-center gap-2">
               <Package className="w-4 h-4 text-amber-500" />
               <span>{isAr ? 'إنشاء باقة اشتراك جديدة (SaaS Package)' : 'Create New SaaS Package'}</span>
             </CModalTitle>
           </CModalHeader>
-          <CModalBody className="bg-slate-950 p-6 text-xs text-slate-300 space-y-4 max-h-[75vh] overflow-y-auto">
+          <CModalBody className={`${isDark ? 'bg-slate-950 text-slate-300' : 'bg-white text-slate-700'} p-6 text-xs space-y-4 max-h-[75vh] overflow-y-auto`}>
             {/* Product Category Selector */}
             <div>
-              <label className="block text-slate-300 font-bold mb-1.5">{isAr ? 'فئة المنتج التجاري *' : 'Product Category *'}</label>
+              <label className={`block font-bold mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>{isAr ? 'فئة المنتج التجاري *' : 'Product Category *'}</label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   type="button"
                   onClick={() => setPkgProductCategory('erp')}
-                  className={`p-3 rounded-xl border text-start transition-all ${
+                  className={`p-3 rounded-xl border text-start transition-all cursor-pointer ${
                     pkgProductCategory === 'erp'
-                      ? 'bg-indigo-600/20 border-indigo-500 text-white shadow-sm'
-                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                      ? 'bg-indigo-600/15 border-indigo-500 text-indigo-700 dark:text-white shadow-sm'
+                      : isDark ? 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <div className="font-bold text-xs flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-indigo-400" />
+                    <span className="w-2 h-2 rounded-full bg-indigo-500" />
                     <span>{isAr ? 'مصانع وورش GarmentOS ERP' : 'GarmentOS ERP Factory'}</span>
                   </div>
-                  <div className="text-[10px] text-slate-400 mt-1">{isAr ? 'نظام تشغيل المصانع: إنتاج، مخازن، مقصدار، حسابات' : 'Full factory manufacturing, cut plan, inventory, POS'}</div>
+                  <div className="text-[10px] text-slate-500 mt-1">{isAr ? 'نظام تشغيل المصانع: إنتاج، مخازن، مقصدار، حسابات' : 'Full factory manufacturing, cut plan, inventory, POS'}</div>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPkgProductCategory('waslat_worsh')}
-                  className={`p-3 rounded-xl border text-start transition-all ${
+                  className={`p-3 rounded-xl border text-start transition-all cursor-pointer ${
                     pkgProductCategory === 'waslat_worsh'
-                      ? 'bg-amber-600/20 border-amber-500 text-white shadow-sm'
-                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                      ? 'bg-amber-600/15 border-amber-500 text-amber-700 dark:text-white shadow-sm'
+                      : isDark ? 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <div className="font-bold text-xs flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-amber-400" />
+                    <span className="w-2 h-2 rounded-full bg-amber-500" />
                     <span>{isAr ? 'سوق وصلة ورش (طالب تشغيل مستقل)' : 'Waslat Worsh Requester'}</span>
                   </div>
-                  <div className="text-[10px] text-slate-400 mt-1">{isAr ? 'باقات طلبات قص فقط للمكاتب والبراندات بدون ERP' : 'Cutting RFQ quota only without ERP factory shell'}</div>
+                  <div className="text-[10px] text-slate-500 mt-1">{isAr ? 'باقات طلبات قص فقط للمكاتب والبراندات بدون ERP' : 'Cutting RFQ quota only without ERP factory shell'}</div>
                 </button>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-slate-300 font-bold mb-1">{isAr ? 'كود الباقة الفريد *' : 'Package Code *'}</label>
+                <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>{isAr ? 'كود الباقة الفريد *' : 'Package Code *'}</label>
                 <CFormInput
                   size="sm"
                   placeholder={pkgProductCategory === 'erp' ? 'e.g. erp_growth_plan' : 'e.g. ww_scale_50'}
                   value={pkgCode}
                   onChange={(e) => setPkgCode(e.target.value)}
                   required
-                  className="bg-slate-900 border-slate-700 text-slate-100 font-mono text-xs"
+                  className={`text-xs font-mono rounded-xl ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
                 />
               </div>
 
               <div>
-                <label className="block text-slate-300 font-bold mb-1">{isAr ? 'السعر الشهري (ج.م) *' : 'Monthly Price (EGP) *'}</label>
+                <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>{isAr ? 'السعر الشهري (ج.م) *' : 'Monthly Price (EGP) *'}</label>
                 <CFormInput
                   size="sm"
                   type="number"
@@ -5038,12 +5253,12 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   value={pkgPrice}
                   onChange={(e) => setPkgPrice(Number(e.target.value))}
                   required
-                  className="bg-slate-900 border-slate-700 text-slate-100 font-mono text-xs"
+                  className={`text-xs font-mono rounded-xl ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
                 />
               </div>
 
               <div>
-                <label className="block text-slate-300 font-bold mb-1">{isAr ? 'السعر السنوي (ج.م)' : 'Annual Price (EGP)'}</label>
+                <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>{isAr ? 'السعر السنوي (ج.م)' : 'Annual Price (EGP)'}</label>
                 <CFormInput
                   size="sm"
                   type="number"
@@ -5052,12 +5267,12 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   value={pkgAnnualPrice}
                   onChange={(e) => setPkgAnnualPrice(Number(e.target.value))}
                   placeholder="3000"
-                  className="bg-slate-900 border-slate-700 text-slate-100 font-mono text-xs"
+                  className={`text-xs font-mono rounded-xl ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
                 />
               </div>
 
               <div>
-                <label className="block text-slate-300 font-bold mb-1">{isAr ? 'فترة الصلاحية (بالأيام) *' : 'Validity (Days) *'}</label>
+                <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>{isAr ? 'فترة الصلاحية (بالأيام) *' : 'Validity (Days) *'}</label>
                 <CFormInput
                   size="sm"
                   type="number"
@@ -5065,37 +5280,37 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   value={pkgValidityDays}
                   onChange={(e) => setPkgValidityDays(Number(e.target.value))}
                   required
-                  className="bg-slate-900 border-slate-700 text-slate-100 font-mono text-xs"
+                  className={`text-xs font-mono rounded-xl ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
                 />
               </div>
 
               <div>
-                <label className="block text-slate-300 font-bold mb-1">{isAr ? 'اسم الباقة بالعربية *' : 'Name (Arabic) *'}</label>
+                <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>{isAr ? 'اسم الباقة بالعربية *' : 'Name (Arabic) *'}</label>
                 <CFormInput
                   size="sm"
                   placeholder="باقة النمو المتقدمة..."
                   value={pkgNameAr}
                   onChange={(e) => setPkgNameAr(e.target.value)}
                   required
-                  className="bg-slate-900 border-slate-700 text-slate-100 text-xs"
+                  className={`text-xs rounded-xl ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
                 />
               </div>
 
               <div>
-                <label className="block text-slate-300 font-bold mb-1">{isAr ? 'اسم الباقة بالإنجليزية *' : 'Name (English) *'}</label>
+                <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>{isAr ? 'اسم الباقة بالإنجليزية *' : 'Name (English) *'}</label>
                 <CFormInput
                   size="sm"
                   placeholder="Growth Advanced Plan..."
                   value={pkgNameEn}
                   onChange={(e) => setPkgNameEn(e.target.value)}
                   required
-                  className="bg-slate-900 border-slate-700 text-slate-100 text-xs"
+                  className={`text-xs rounded-xl ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
                 />
               </div>
 
               {pkgProductCategory === 'waslat_worsh' && (
                 <div>
-                  <label className="block text-slate-300 font-bold mb-1">{isAr ? 'حصة طلبات القص المسموحة *' : 'Allowed RFQs Quota *'}</label>
+                  <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>{isAr ? 'حصة طلبات القص المسموحة *' : 'Allowed RFQs Quota *'}</label>
                   <CFormInput
                     size="sm"
                     type="number"
@@ -5103,79 +5318,79 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     value={pkgQuota}
                     onChange={(e) => setPkgQuota(Number(e.target.value))}
                     required
-                    className="bg-slate-900 border-slate-700 text-slate-100 font-mono text-xs"
+                    className={`text-xs font-mono rounded-xl ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
                   />
                 </div>
               )}
 
               <div>
-                <label className="block text-slate-300 font-bold mb-1">{isAr ? 'ترتيب الظهور' : 'Sort Order'}</label>
+                <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>{isAr ? 'ترتيب الظهور' : 'Sort Order'}</label>
                 <CFormInput
                   size="sm"
                   type="number"
                   value={pkgSortOrder}
                   onChange={(e) => setPkgSortOrder(Number(e.target.value))}
-                  className="bg-slate-900 border-slate-700 text-slate-100 font-mono text-xs"
+                  className={`text-xs font-mono rounded-xl ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
                 />
               </div>
             </div>
 
             {/* Public & Popular Toggles */}
-            <div className="flex items-center gap-6 p-3 bg-slate-900/60 rounded-xl border border-slate-800">
-              <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
+            <div className={`flex items-center gap-6 p-3 rounded-xl border ${isDark ? 'bg-slate-900/60 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'}`}>
+              <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold">
                 <input
                   type="checkbox"
                   checked={pkgIsPublic}
                   onChange={(e) => setPkgIsPublic(e.target.checked)}
-                  className="rounded border-slate-700 text-rose-600 focus:ring-rose-500 bg-slate-900"
+                  className="rounded border-slate-300 text-rose-600 focus:ring-rose-500"
                 />
                 <span>{isAr ? 'عرض الباقة على الموقع العام' : 'Show on Public Website'}</span>
               </label>
 
-              <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
+              <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold">
                 <input
                   type="checkbox"
                   checked={pkgIsPopular}
                   onChange={(e) => setPkgIsPopular(e.target.checked)}
-                  className="rounded border-slate-700 text-amber-500 focus:ring-amber-500 bg-slate-900"
+                  className="rounded border-slate-300 text-amber-500 focus:ring-amber-500"
                 />
                 <span>{isAr ? 'تمييز كباقة مفضلة (Most Popular)' : 'Mark as Popular'}</span>
               </label>
             </div>
 
             <div>
-              <label className="block text-slate-300 font-bold mb-1">{isAr ? 'الوصف بالعربية' : 'Description (Arabic)'}</label>
+              <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>{isAr ? 'الوصف بالعربية' : 'Description (Arabic)'}</label>
               <CFormTextarea
                 rows={2}
                 value={pkgDescAr}
                 onChange={(e) => setPkgDescAr(e.target.value)}
                 placeholder="وصف مميزات الباقة والشرائح المستهدفة..."
-                className="bg-slate-900 border-slate-700 text-slate-100 text-xs"
+                className={`text-xs rounded-xl ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
               />
             </div>
 
             <div>
-              <label className="block text-slate-300 font-bold mb-1">{isAr ? 'الوصف بالإنجليزية' : 'Description (English)'}</label>
+              <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>{isAr ? 'الوصف بالإنجليزية' : 'Description (English)'}</label>
               <CFormTextarea
                 rows={2}
                 value={pkgDescEn}
                 onChange={(e) => setPkgDescEn(e.target.value)}
                 placeholder="Package features and target users..."
-                className="bg-slate-900 border-slate-700 text-slate-100 text-xs"
+                className={`text-xs rounded-xl ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
               />
             </div>
 
             {/* Assigned Features Checklist */}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="text-slate-300 font-bold">
+                <label className={`font-bold ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>
                   {isAr ? 'الميزات والوحدات المضمنة في الباقة' : 'Assigned Package Features'}
                 </label>
                 <span className="text-[11px] text-slate-400">
                   {pkgFeatures.length} {isAr ? 'ميزة مختارة' : 'selected'}
                 </span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-slate-900 rounded-xl border border-slate-800">
+              <div className={`grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 rounded-xl border ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
                 {saasFeatures
                   .filter((f) => f.product_category === pkgProductCategory || f.product_category === 'all' || !f.product_category)
                   .map((feat) => {
@@ -5184,7 +5399,9 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                       <label
                         key={feat.id || feat.feature_key}
                         className={`flex items-center gap-2 p-2 rounded-lg cursor-pointer text-xs transition-colors ${
-                          isChecked ? 'bg-slate-800 text-slate-100' : 'text-slate-400 hover:bg-slate-800/40'
+                          isChecked
+                            ? (isDark ? 'bg-slate-800 text-slate-100' : 'bg-white text-slate-900 shadow-sm border border-slate-200')
+                            : (isDark ? 'text-slate-400 hover:bg-slate-800/40' : 'text-slate-600 hover:bg-slate-100')
                         }`}
                       >
                         <input
@@ -5197,22 +5414,22 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                               setPkgFeatures(pkgFeatures.filter((k) => k !== feat.feature_key));
                             }
                           }}
-                          className="rounded border-slate-700 text-indigo-600 focus:ring-indigo-500 bg-slate-900"
+                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                         />
                         <span className="truncate">{isAr ? feat.name_ar : feat.name_en}</span>
-                        <span className="text-[10px] text-slate-500 font-mono">({feat.feature_key})</span>
+                        <span className="text-[10px] text-slate-400 font-mono">({feat.feature_key})</span>
                       </label>
                     );
                   })}
                 {saasFeatures.length === 0 && (
-                  <div className="col-span-2 py-4 text-center text-slate-500">
+                  <div className="col-span-2 py-4 text-center text-slate-400">
                     {isAr ? 'لا توجد ميزات معرفة في الدليل حالياً.' : 'No features loaded in catalog.'}
                   </div>
                 )}
               </div>
             </div>
           </CModalBody>
-          <CModalFooter className="bg-slate-900 border-t border-slate-800">
+          <CModalFooter className={isDark ? "bg-slate-900 border-t border-slate-800" : "bg-slate-50 border-t border-slate-200"}>
             <CButton
               color="secondary"
               variant="outline"
@@ -5226,7 +5443,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               color="primary"
               size="sm"
               disabled={isSubmittingPkg || !pkgCode || !pkgNameAr}
-              style={{ backgroundColor: 'var(--brand-primary)' }}
+              style={{ backgroundColor: 'var(--brand-primary)', borderColor: 'var(--brand-primary)' }}
             >
               {isSubmittingPkg ? (isAr ? 'جارِ الحفظ...' : 'Saving...') : (isAr ? 'حفظ وإنشاء الباقة' : 'Create Package')}
             </CButton>
@@ -5240,36 +5457,36 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         onClose={() => setIsEditPkgModalOpen(false)}
         size="lg"
         alignment="center"
-        className="cui-card-dark"
+        className={isDark ? 'cui-card-dark' : 'bg-white text-slate-900 border-slate-200'}
       >
         <form onSubmit={handleUpdatePackageSubmit}>
-          <CModalHeader className="bg-slate-900 border-b border-slate-800 text-slate-100">
+          <CModalHeader className={`${isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'} border-b`}>
             <CModalTitle className="text-sm font-bold flex items-center gap-2">
               <Edit className="w-4 h-4 text-primary" />
               <span>{isAr ? `تعديل باقة: ${selectedPkgForEdit?.code || ''}` : `Edit Package: ${selectedPkgForEdit?.code || ''}`}</span>
             </CModalTitle>
           </CModalHeader>
-          <CModalBody className="bg-slate-950 p-6 text-xs text-slate-300 space-y-4 max-h-[75vh] overflow-y-auto">
+          <CModalBody className={`${isDark ? 'bg-slate-950 text-slate-300' : 'bg-white text-slate-700'} p-6 text-xs space-y-4 max-h-[75vh] overflow-y-auto`}>
             {/* Category Indicator */}
-            <div className="flex items-center justify-between p-3 bg-slate-900/60 rounded-xl border border-slate-800">
+            <div className={`flex items-center justify-between p-3 rounded-xl border ${isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
               <div className="flex items-center gap-2">
-                <span className="text-slate-400 font-semibold">{isAr ? 'فئة المنتج:' : 'Category:'}</span>
+                <span className={`${isDark ? 'text-slate-400' : 'text-slate-600'} font-semibold`}>{isAr ? 'فئة المنتج:' : 'Category:'}</span>
                 <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                   pkgProductCategory === 'erp'
-                    ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-                    : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                    ? (isDark ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'bg-indigo-100 text-indigo-800 border border-indigo-200')
+                    : (isDark ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-amber-100 text-amber-800 border border-amber-200')
                 }`}>
                   {pkgProductCategory === 'erp' ? 'GarmentOS ERP Factory' : 'Waslat Worsh Requester'}
                 </span>
               </div>
-              <div className="font-mono text-slate-400 text-xs">
+              <div className={`font-mono text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                 Code: {pkgCode}
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-slate-300 font-bold mb-1">{isAr ? 'السعر الشهري (ج.م) *' : 'Monthly Price (EGP) *'}</label>
+                <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{isAr ? 'السعر الشهري (ج.م) *' : 'Monthly Price (EGP) *'}</label>
                 <CFormInput
                   size="sm"
                   type="number"
@@ -5278,12 +5495,12 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   value={pkgPrice}
                   onChange={(e) => setPkgPrice(Number(e.target.value))}
                   required
-                  className="bg-slate-900 border-slate-700 text-slate-100 font-mono text-xs"
+                  className={`font-mono text-xs ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-300 text-slate-900'}`}
                 />
               </div>
 
               <div>
-                <label className="block text-slate-300 font-bold mb-1">{isAr ? 'السعر السنوي (ج.م)' : 'Annual Price (EGP)'}</label>
+                <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{isAr ? 'السعر السنوي (ج.م)' : 'Annual Price (EGP)'}</label>
                 <CFormInput
                   size="sm"
                   type="number"
@@ -5291,35 +5508,35 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   step="0.01"
                   value={pkgAnnualPrice}
                   onChange={(e) => setPkgAnnualPrice(Number(e.target.value))}
-                  className="bg-slate-900 border-slate-700 text-slate-100 font-mono text-xs"
+                  className={`font-mono text-xs ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-300 text-slate-900'}`}
                 />
               </div>
 
               <div>
-                <label className="block text-slate-300 font-bold mb-1">{isAr ? 'اسم الباقة بالعربية *' : 'Name (Arabic) *'}</label>
+                <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{isAr ? 'اسم الباقة بالعربية *' : 'Name (Arabic) *'}</label>
                 <CFormInput
                   size="sm"
                   value={pkgNameAr}
                   onChange={(e) => setPkgNameAr(e.target.value)}
                   required
-                  className="bg-slate-900 border-slate-700 text-slate-100 text-xs"
+                  className={`text-xs ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-300 text-slate-900'}`}
                 />
               </div>
 
               <div>
-                <label className="block text-slate-300 font-bold mb-1">{isAr ? 'اسم الباقة بالإنجليزية *' : 'Name (English) *'}</label>
+                <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{isAr ? 'اسم الباقة بالإنجليزية *' : 'Name (English) *'}</label>
                 <CFormInput
                   size="sm"
                   value={pkgNameEn}
                   onChange={(e) => setPkgNameEn(e.target.value)}
                   required
-                  className="bg-slate-900 border-slate-700 text-slate-100 text-xs"
+                  className={`text-xs ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-300 text-slate-900'}`}
                 />
               </div>
 
               {pkgProductCategory === 'waslat_worsh' && (
                 <div>
-                  <label className="block text-slate-300 font-bold mb-1">{isAr ? 'حصة طلبات القص المسموحة *' : 'Allowed RFQs Quota *'}</label>
+                  <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{isAr ? 'حصة طلبات القص المسموحة *' : 'Allowed RFQs Quota *'}</label>
                   <CFormInput
                     size="sm"
                     type="number"
@@ -5327,13 +5544,13 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     value={pkgQuota}
                     onChange={(e) => setPkgQuota(Number(e.target.value))}
                     required
-                    className="bg-slate-900 border-slate-700 text-slate-100 font-mono text-xs"
+                    className={`font-mono text-xs ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-300 text-slate-900'}`}
                   />
                 </div>
               )}
 
               <div>
-                <label className="block text-slate-300 font-bold mb-1">{isAr ? 'فترة الصلاحية (بالأيام) *' : 'Validity (Days) *'}</label>
+                <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{isAr ? 'فترة الصلاحية (بالأيام) *' : 'Validity (Days) *'}</label>
                 <CFormInput
                   size="sm"
                   type="number"
@@ -5341,25 +5558,25 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   value={pkgValidityDays}
                   onChange={(e) => setPkgValidityDays(Number(e.target.value))}
                   required
-                  className="bg-slate-900 border-slate-700 text-slate-100 font-mono text-xs"
+                  className={`font-mono text-xs ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-300 text-slate-900'}`}
                 />
               </div>
 
               <div>
-                <label className="block text-slate-300 font-bold mb-1">{isAr ? 'ترتيب الظهور' : 'Sort Order'}</label>
+                <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{isAr ? 'ترتيب الظهور' : 'Sort Order'}</label>
                 <CFormInput
                   size="sm"
                   type="number"
                   value={pkgSortOrder}
                   onChange={(e) => setPkgSortOrder(Number(e.target.value))}
-                  className="bg-slate-900 border-slate-700 text-slate-100 font-mono text-xs"
+                  className={`font-mono text-xs ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-300 text-slate-900'}`}
                 />
               </div>
             </div>
 
             {/* Public & Popular Toggles */}
-            <div className="flex items-center gap-6 p-3 bg-slate-900/60 rounded-xl border border-slate-800">
-              <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
+            <div className={`flex items-center gap-6 p-3 rounded-xl border ${isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+              <label className={`flex items-center gap-2 cursor-pointer text-xs ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                 <input
                   type="checkbox"
                   checked={pkgIsPublic}
@@ -5369,7 +5586,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                 <span>{isAr ? 'عرض الباقة على الموقع العام' : 'Show on Public Website'}</span>
               </label>
 
-              <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
+              <label className={`flex items-center gap-2 cursor-pointer text-xs ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                 <input
                   type="checkbox"
                   checked={pkgIsPopular}
@@ -5381,36 +5598,36 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </div>
 
             <div>
-              <label className="block text-slate-300 font-bold mb-1">{isAr ? 'الوصف بالعربية' : 'Description (Arabic)'}</label>
+              <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{isAr ? 'الوصف بالعربية' : 'Description (Arabic)'}</label>
               <CFormTextarea
                 rows={2}
                 value={pkgDescAr}
                 onChange={(e) => setPkgDescAr(e.target.value)}
-                className="bg-slate-900 border-slate-700 text-slate-100 text-xs"
+                className={`text-xs ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-300 text-slate-900'}`}
               />
             </div>
 
             <div>
-              <label className="block text-slate-300 font-bold mb-1">{isAr ? 'الوصف بالإنجليزية' : 'Description (English)'}</label>
+              <label className={`block font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{isAr ? 'الوصف بالإنجليزية' : 'Description (English)'}</label>
               <CFormTextarea
                 rows={2}
                 value={pkgDescEn}
                 onChange={(e) => setPkgDescEn(e.target.value)}
-                className="bg-slate-900 border-slate-700 text-slate-100 text-xs"
+                className={`text-xs ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-300 text-slate-900'}`}
               />
             </div>
 
             {/* Assigned Features Checklist */}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="text-slate-300 font-bold">
+                <label className={`font-bold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                   {isAr ? 'الميزات والوحدات المضمنة في الباقة' : 'Assigned Package Features'}
                 </label>
-                <span className="text-[11px] text-slate-400">
+                <span className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                   {pkgFeatures.length} {isAr ? 'ميزة مختارة' : 'selected'}
                 </span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-slate-900 rounded-xl border border-slate-800">
+              <div className={`grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 rounded-xl border ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
                 {saasFeatures
                   .filter((f) => f.product_category === pkgProductCategory || f.product_category === 'all' || !f.product_category)
                   .map((feat) => {
@@ -5419,7 +5636,9 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                       <label
                         key={feat.id || feat.feature_key}
                         className={`flex items-center gap-2 p-2 rounded-lg cursor-pointer text-xs transition-colors ${
-                          isChecked ? 'bg-slate-800 text-slate-100' : 'text-slate-400 hover:bg-slate-800/40'
+                          isChecked
+                            ? (isDark ? 'bg-slate-800 text-slate-100' : 'bg-white text-slate-900 shadow-sm border border-slate-200')
+                            : (isDark ? 'text-slate-400 hover:bg-slate-800/40' : 'text-slate-600 hover:bg-slate-100')
                         }`}
                       >
                         <input
@@ -5435,14 +5654,14 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                           className="rounded border-slate-700 text-indigo-600 focus:ring-indigo-500 bg-slate-900"
                         />
                         <span className="truncate">{isAr ? feat.name_ar : feat.name_en}</span>
-                        <span className="text-[10px] text-slate-500 font-mono">({feat.feature_key})</span>
+                        <span className={`text-[10px] font-mono ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>({feat.feature_key})</span>
                       </label>
                     );
                   })}
               </div>
             </div>
           </CModalBody>
-          <CModalFooter className="bg-slate-900 border-t border-slate-800">
+          <CModalFooter className={`${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'} border-t`}>
             <CButton
               color="secondary"
               variant="outline"
@@ -5470,9 +5689,9 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         onClose={() => setSubscribersModalOpen(false)}
         size="xl"
         alignment="center"
-        className="cui-card-dark"
+        className={isDark ? 'cui-card-dark' : 'bg-white text-slate-900 border-slate-200'}
       >
-        <CModalHeader className="bg-slate-900 border-b border-slate-800 text-slate-100">
+        <CModalHeader className={`${isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'} border-b`}>
           <CModalTitle className="text-sm font-bold flex items-center gap-2">
             <Users className="w-4 h-4 text-indigo-400" />
             <span>
@@ -5480,26 +5699,26 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                 ? `المشتركون في الباقة: ${selectedPkgForSubscribers?.name_ar || selectedPkgForSubscribers?.code || ''}`
                 : `Subscribers for: ${selectedPkgForSubscribers?.name_en || selectedPkgForSubscribers?.code || ''}`}
             </span>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-normal">
+            <span className={`text-xs px-2 py-0.5 rounded-full font-normal ${isDark ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'}`}>
               {subscribersList.length} {isAr ? 'مشترك' : 'subscribers'}
             </span>
           </CModalTitle>
         </CModalHeader>
-        <CModalBody className="bg-slate-950 p-6 text-xs text-slate-300">
+        <CModalBody className={`${isDark ? 'bg-slate-950 text-slate-300' : 'bg-white text-slate-700'} p-6 text-xs`}>
           {isSubscribersLoading ? (
             <div className="py-12 text-center">
               <CSpinner color="primary" />
-              <div className="text-xs text-slate-400 mt-2">{isAr ? 'جارِ جلب المشتركين...' : 'Loading subscribers...'}</div>
+              <div className={`text-xs mt-2 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{isAr ? 'جارِ جلب المشتركين...' : 'Loading subscribers...'}</div>
             </div>
           ) : subscribersList.length === 0 ? (
-            <div className="py-12 text-center text-slate-400">
-              <Users className="w-10 h-10 mx-auto text-slate-600 mb-2 opacity-50" />
+            <div className={`py-12 text-center ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+              <Users className="w-10 h-10 mx-auto text-slate-400 mb-2 opacity-50" />
               <p className="font-semibold">{isAr ? 'لا يوجد مشتركون في هذه الباقة حتى الآن.' : 'No active subscribers found for this package.'}</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <CTable responsive align="middle" className="mb-0 text-xs text-slate-300">
-                <CTableHead className="bg-slate-900 border-b border-slate-800 text-slate-400 font-semibold">
+              <CTable responsive align="middle" className={`mb-0 text-xs ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                <CTableHead className={`${isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-600'} border-b font-semibold`}>
                   <CTableRow>
                     <CTableHeaderCell>{isAr ? 'المستأجر / الشركة' : 'Tenant / Company'}</CTableHeaderCell>
                     <CTableHeaderCell>{isAr ? 'نوع الحساب' : 'Type'}</CTableHeaderCell>
@@ -5511,16 +5730,16 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                 </CTableHead>
                 <CTableBody>
                   {subscribersList.map((sub: any, idx: number) => (
-                    <CTableRow key={sub.id || idx} className="border-b border-slate-800/40 hover:bg-slate-900/50">
-                      <CTableDataCell className="font-bold text-slate-200">
+                    <CTableRow key={sub.id || idx} className={`border-b ${isDark ? 'border-slate-800/60 hover:bg-slate-900/50' : 'border-slate-100 hover:bg-slate-50'}`}>
+                      <CTableDataCell className={`font-bold ${isDark ? 'text-slate-200' : 'text-slate-900'}`}>
                         <div>{sub.tenant?.name || sub.tenant_name || sub.tenant_id}</div>
-                        <div className="text-[10px] text-slate-500 font-mono">{sub.tenant?.subdomain || sub.tenant_code || ''}</div>
+                        <div className="text-[10px] text-slate-400 font-mono">{sub.tenant?.subdomain || sub.tenant_code || ''}</div>
                       </CTableDataCell>
                       <CTableDataCell>
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                           sub.tenant?.tenant_type === 'marketplace_requester'
-                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                            : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                            ? (isDark ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-amber-100 text-amber-800 border border-amber-200')
+                            : (isDark ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'bg-indigo-100 text-indigo-800 border border-indigo-200')
                         }`}>
                           {sub.tenant?.tenant_type === 'marketplace_requester' ? (isAr ? 'طالب تشغيل مستقل' : 'WW Requester') : (isAr ? 'مصنع ERP' : 'ERP Factory')}
                         </span>
@@ -5528,8 +5747,8 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                       <CTableDataCell>
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                           sub.status === 'active'
-                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                            : 'bg-slate-700 text-slate-300'
+                            ? (isDark ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-emerald-100 text-emerald-800 border border-emerald-200')
+                            : (isDark ? 'bg-slate-700 text-slate-300' : 'bg-slate-200 text-slate-700')
                         }`}>
                           {sub.status}
                         </span>
@@ -5537,10 +5756,10 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                       <CTableDataCell className="font-mono">
                         {sub.quota_used !== undefined ? `${sub.quota_used} / ${sub.quota_total || '∞'}` : '-'}
                       </CTableDataCell>
-                      <CTableDataCell className="text-slate-400 font-mono">
+                      <CTableDataCell className={`font-mono ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                         {sub.starts_at ? new Date(sub.starts_at).toLocaleDateString() : (sub.created_at ? new Date(sub.created_at).toLocaleDateString() : '-')}
                       </CTableDataCell>
-                      <CTableDataCell className="text-slate-400 font-mono">
+                      <CTableDataCell className={`font-mono ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                         {sub.expires_at ? new Date(sub.expires_at).toLocaleDateString() : (isAr ? 'غير محدد' : 'Unlimited')}
                       </CTableDataCell>
                     </CTableRow>
@@ -5550,7 +5769,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </div>
           )}
         </CModalBody>
-        <CModalFooter className="bg-slate-900 border-t border-slate-800">
+        <CModalFooter className={`${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'} border-t`}>
           <CButton
             color="secondary"
             size="sm"
@@ -5571,15 +5790,15 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         }}
         size="lg"
         alignment="center"
-        className="cui-card-dark"
+        className={isDark ? 'cui-card-dark' : 'bg-white text-slate-900 border-slate-200'}
       >
-        <CModalHeader className="bg-slate-900 border-b border-slate-800 text-slate-100">
+        <CModalHeader className={`${isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'} border-b`}>
           <CModalTitle className="text-sm font-bold flex items-center gap-2">
-            <Receipt className="w-4 h-4 text-emerald-400" />
+            <Receipt className="w-4 h-4 text-emerald-500" />
             <span>{isAr ? 'فاتورة اشتراك معتمدة - GarmentOS Cloud' : 'Official Subscription Invoice'}</span>
           </CModalTitle>
         </CModalHeader>
-        <CModalBody className="bg-slate-950 p-6 text-xs text-slate-300">
+        <CModalBody className={`${isDark ? 'bg-slate-950 text-slate-300' : 'bg-slate-100 text-slate-700'} p-6 text-xs`}>
           {selectedInvoiceForModal && (
             <div id="printable-invoice" className="bg-white text-slate-900 p-8 rounded-xl shadow-lg space-y-6">
               {/* Invoice Header */}
@@ -5701,7 +5920,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </div>
           )}
         </CModalBody>
-        <CModalFooter className="bg-slate-900 border-t border-slate-800 flex items-center justify-between">
+        <CModalFooter className={`${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'} border-t flex items-center justify-between`}>
           <CButton
             color="primary"
             size="sm"

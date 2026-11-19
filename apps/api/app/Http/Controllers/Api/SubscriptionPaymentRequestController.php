@@ -846,6 +846,7 @@ class SubscriptionPaymentRequestController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('transfer_reference', 'like', "%{$search}%")
                   ->orWhere('plan_name', 'like', "%{$search}%")
+                  ->orWhere('id', 'like', "%{$search}%")
                   ->orWhereHas('tenant', function ($tq) use ($search) {
                       $tq->where('name', 'like', "%{$search}%")
                          ->orWhere('code', 'like', "%{$search}%");
@@ -858,7 +859,8 @@ class SubscriptionPaymentRequestController extends Controller
         $invoices->getCollection()->transform(function ($item) {
             $tenant = $item->tenant;
             $subscription = FactorySubscription::withoutGlobalScopes()->where('tenant_id', $item->tenant_id)->first();
-            $expiresAt = $tenant?->settings['subscription']['expires_at'] ?? $subscription?->current_period_end;
+            $wwSubscription = MarketplaceRequesterSubscription::withoutGlobalScopes()->where('tenant_id', $item->tenant_id)->first();
+            $expiresAt = $tenant?->settings['subscription']['expires_at'] ?? $subscription?->current_period_end ?? $wwSubscription?->expires_at;
             $expiresAtCarbon = $expiresAt ? \Carbon\Carbon::parse($expiresAt) : null;
             $daysUntilRenewal = $expiresAtCarbon ? (int) now()->diffInDays($expiresAtCarbon, false) : null;
             $invoiceNumber = 'INV-' . ($item->reviewed_at ? $item->reviewed_at->format('Ymd') : ($item->created_at ? $item->created_at->format('Ymd') : date('Ymd'))) . '-' . substr(strtoupper(md5($item->id)), 0, 6);

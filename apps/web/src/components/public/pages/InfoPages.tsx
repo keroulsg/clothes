@@ -300,11 +300,7 @@ export const PricingPage: React.FC<InfoPageProps> = ({ lang, onOpenRegister }) =
               <div className="mt-8 pt-4 border-t border-slate-100 dark:border-slate-800/60">
                 <button
                   onClick={() => {
-                    if (productCategory === 'waslat_worsh') {
-                      window.location.hash = '#/waslat-worsh';
-                    } else {
-                      onOpenRegister?.(planCode as any);
-                    }
+                    onOpenRegister?.((p.code || planCode) as any);
                   }}
                   className={`w-full py-3 rounded-2xl font-black text-xs transition-all cursor-pointer shadow-sm ${
                     isPopular
@@ -313,7 +309,7 @@ export const PricingPage: React.FC<InfoPageProps> = ({ lang, onOpenRegister }) =
                   }`}
                 >
                   {productCategory === 'waslat_worsh'
-                    ? (isAr ? 'اختيار باقة وصلة ورش وطرح الطلب' : 'Choose Waslat Worsh Pack')
+                    ? (isAr ? 'اختيار باقة وصلة ورش والاشتراك' : 'Choose Waslat Worsh Pack')
                     : (isAr ? 'طلب الاشتراك وتفعيل المصنع' : 'Subscribe & Activate Factory')}
                 </button>
                 <div className="text-center mt-2">

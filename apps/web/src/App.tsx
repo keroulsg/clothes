@@ -1502,46 +1502,26 @@ export function App() {
     );
   }
 
-  // 3. Independent Waslat Worsh Requester Portal (Stage C.3 & C.5 / Unified SaaS)
+  // 3. Unified Commercial Payment Gating (Applies uniformly to ALL products: ERP & Waslat Worsh)
   const storedTenant = api.auth.getStoredTenant();
   const isMarketplaceRequester =
     (storedTenant as any)?.tenant_type === 'marketplace_requester' ||
     (currentUser as any)?.tenant_type === 'marketplace_requester' ||
     String((storedTenant as any)?.plan_tier || '').startsWith('ww_');
 
-  if (isMarketplaceRequester) {
-    return (
-      <div dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-        <Suspense fallback={<TabLoadingFallback isAr={lang === 'ar'} />}>
-          <WaslatWorshRequesterPortal
-            currentUser={currentUser}
-            currentTenant={storedTenant}
-            lang={lang}
-            onToggleLang={toggleLang}
-            isDark={isDark}
-            onToggleTheme={toggleTheme}
-            onLogout={handleLogout}
-            onConvertedToFactory={loadBackendData}
-          />
-        </Suspense>
-      </div>
-    );
-  }
-
-  // 3.5 Factory Commercial Payment Gating
-  const isFactoryPendingPayment =
+  const isPendingPayment =
     currentUser?.role !== 'platform_admin' &&
     storedTenant &&
-    !isMarketplaceRequester &&
     (
       (storedTenant as any)?.status === 'pending_payment' ||
       (storedTenant as any)?.status === 'pending_review' ||
       (storedTenant as any)?.status === 'pending_approval' ||
       ((storedTenant as any)?.status === 'trial' && !(storedTenant as any)?.is_paid) ||
-      ((storedTenant as any)?.payment_required && !(storedTenant as any)?.is_paid)
+      ((storedTenant as any)?.payment_required && !(storedTenant as any)?.is_paid) ||
+      (storedTenant as any)?.has_active_access === false
     );
 
-  if (isFactoryPendingPayment) {
+  if (isPendingPayment) {
     return (
       <div dir={lang === 'ar' ? 'rtl' : 'ltr'}>
         <Suspense fallback={<TabLoadingFallback isAr={lang === 'ar'} />}>
@@ -1558,10 +1538,42 @@ export function App() {
                   setTenantName(profileRes.tenant.name);
                   setTenantCode(profileRes.tenant.code);
                 }
-              } catch {}
-              navigateToRoute('erp', 'dashboard');
-              await loadBackendData();
+                const statusRes: any = await api.subscription.getMySubscriptionStatus();
+                if (statusRes?.tenant) {
+                  localStorage.setItem('garmentos_tenant_profile', JSON.stringify({
+                    ...(profileRes?.tenant || {}),
+                    ...statusRes.tenant,
+                    is_paid: true,
+                    status: 'active',
+                    has_active_access: true,
+                    payment_required: false,
+                  }));
+                }
+              } catch (e) {
+                console.error('Error refreshing activated profile:', e);
+              }
+              window.location.reload();
             }}
+          />
+        </Suspense>
+      </div>
+    );
+  }
+
+  // 3.5 Waslat Worsh Requester Portal (Once Active & Approved)
+  if (isMarketplaceRequester) {
+    return (
+      <div dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+        <Suspense fallback={<TabLoadingFallback isAr={lang === 'ar'} />}>
+          <WaslatWorshRequesterPortal
+            currentUser={currentUser}
+            currentTenant={storedTenant}
+            lang={lang}
+            onToggleLang={toggleLang}
+            isDark={isDark}
+            onToggleTheme={toggleTheme}
+            onLogout={handleLogout}
+            onConvertedToFactory={loadBackendData}
           />
         </Suspense>
       </div>

@@ -34,7 +34,7 @@ interface WaslatWorshPublicPageProps {
   lang: Language;
   onNavigate: (page: string) => void;
   onOpenLogin: () => void;
-  onOpenRegister: (tier?: 'starter' | 'professional' | 'enterprise') => void;
+  onOpenRegister: (tier?: string) => void;
 }
 
 export const WaslatWorshPublicPage: React.FC<WaslatWorshPublicPageProps> = ({
@@ -168,10 +168,11 @@ export const WaslatWorshPublicPage: React.FC<WaslatWorshPublicPageProps> = ({
         city: regCity.trim(),
         password: regPassword,
         password_confirmation: regPasswordConf,
-      });
+        plan_code: selectedPlanCode,
+        plan_tier: selectedPlanCode,
+      } as any);
       setIsRequesterRegModalOpen(false);
-      await loadUserSubscription();
-      setIsPaymentModalOpen(true);
+      window.location.reload();
     } catch (err: any) {
       setRegError(err?.message || (isAr ? 'فشل إنشاء الحساب، يرجى مراجعة البيانات.' : 'Registration failed.'));
     } finally {
@@ -403,7 +404,7 @@ export const WaslatWorshPublicPage: React.FC<WaslatWorshPublicPageProps> = ({
           <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
             {!currentUser ? (
               <button
-                onClick={() => setIsRequesterRegModalOpen(true)}
+                onClick={() => (onOpenRegister ? onOpenRegister('ww_starter_5') : setIsRequesterRegModalOpen(true))}
                 className="px-6 py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs sm:text-sm transition-all flex items-center gap-2 shadow-lg shadow-rose-950/40 cursor-pointer"
               >
                 <Scissors className="w-4 h-4" />
@@ -935,8 +936,12 @@ export const WaslatWorshPublicPage: React.FC<WaslatWorshPublicPageProps> = ({
                 <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800">
                   <button
                     onClick={() => {
-                      setSelectedPlanCode(pkg.code);
-                      setIsRequesterRegModalOpen(true);
+                      if (onOpenRegister) {
+                        onOpenRegister(pkg.code);
+                      } else {
+                        setSelectedPlanCode(pkg.code);
+                        setIsRequesterRegModalOpen(true);
+                      }
                     }}
                     className={`w-full py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
                       isPopular

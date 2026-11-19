@@ -28,23 +28,29 @@ class TenantController extends Controller
             'email' => 'required|email|max:255|unique:users,email',
             'password' => 'required|string|min:8',
             'phone' => 'nullable|string|max:30',
-            'plan_tier' => 'nullable|string|in:starter,pro,professional,enterprise',
+            'plan_tier' => 'nullable|string|max:64',
         ]);
 
         return DB::transaction(function () use ($validated, $request) {
-            $tenantCode = 'MFG-' . strtoupper(Str::random(6));
             $rawPlanTier = $validated['plan_tier'] ?? 'pro';
             $planTier = $rawPlanTier === 'professional' ? 'pro' : $rawPlanTier;
+            $plan = \App\Models\SubscriptionPlan::where('code', $planTier)->first();
+            $isWaslatWorsh = ($plan && in_array($plan->product_category, ['waslat_worsh', 'waslat_worsh_requester'])) || str_starts_with($planTier, 'ww_');
+
+            $tenantCode = ($isWaslatWorsh ? 'REQ-' : 'MFG-') . strtoupper(Str::random(6));
+            $tenantType = $isWaslatWorsh ? 'marketplace_requester' : 'factory';
 
             $tenant = Tenant::create([
                 'code' => $tenantCode,
                 'name' => $validated['company_name'],
                 'subdomain' => $validated['subdomain'] ?? strtolower(Str::slug($validated['company_name'])) . '-' . rand(100, 999),
+                'tenant_type' => $tenantType,
                 'status' => 'pending_payment', // حساب جديد بانتظار سداد وتأكيد الاشتراك عبر إنستاباي
                 'plan_tier' => $planTier,
                 'currency' => 'EGP',
                 'timezone' => 'Africa/Cairo',
                 'settings' => [
+                    'account_type' => $tenantType,
                     'fiscal_year_start' => '01-01',
                     'default_cutting_waste_tolerance_pct' => 3.5,
                     'piece_rate_approval_required' => true,
@@ -57,18 +63,30 @@ class TenantController extends Controller
                 ],
             ]);
 
-            // إنشاء الفرع والمصنع الرئيسي
+            // إنشاء الفرع الرئيسي
             $branch = Branch::withoutGlobalScopes()->create([
                 'tenant_id' => $tenant->id,
-                'name' => 'المصنع الرئيسي',
+                'name' => $isWaslatWorsh ? 'المركز الرئيسي' : 'المصنع الرئيسي',
                 'code' => 'HQ-01',
-                'type' => 'factory',
+                'type' => $isWaslatWorsh ? 'workshop' : 'factory',
                 'is_main' => true,
                 'phone' => $validated['phone'] ?? null,
             ]);
 
-            // إذا تم تفعيل خيار بيانات العرض التجريبية صراحة، يتم تهيئة بيانات نموذجية
-            if ($request->boolean('with_sample_data')) {
+            // إذا كان حساب وصلة ورش، ننشئ سجل اشتراك مبدئي معلق بانتظار سداد الباقة
+            if ($isWaslatWorsh) {
+                \App\Models\MarketplaceRequesterSubscription::create([
+                    'tenant_id' => $tenant->id,
+                    'plan_id' => $plan?->id,
+                    'plan_code' => $planTier,
+                    'status' => 'pending_approval',
+                    'allowed_rfq_count' => 0,
+                    'consumed_rfq_count' => 0,
+                ]);
+            }
+
+            // إذا تم تفعيل خيار بيانات العرض التجريبية صراحة لمصنع ERP، يتم تهيئة بيانات نموذجية
+            if (!$isWaslatWorsh && $request->boolean('with_sample_data')) {
                 \App\Models\Warehouse::withoutGlobalScopes()->firstOrCreate(
                     ['tenant_id' => $tenant->id, 'code' => 'WH-FAB-01'],
                     [
@@ -140,11 +158,16 @@ class TenantController extends Controller
             $planPrice = $plan ? (float) $plan->monthly_price : match($planTier) {
                 'starter' => 1850,
                 'enterprise' => 8900,
+                'ww_starter_5' => 300,
+                'ww_pro_15' => 750,
+                'ww_enterprise_50' => 2000,
                 default => 3800,
             };
 
             return response()->json([
-                'message' => 'تم إنشاء حساب المصنع بنجاح وهو بانتظار سداد وتأكيد الاشتراك عبر إنستاباي.',
+                'message' => $isWaslatWorsh
+                    ? 'تم إنشاء حساب وصلة ورش بنجاح وهو بانتظار سداد وتأكيد الباقة عبر إنستاباي أو التحويل البنكي.'
+                    : 'تم إنشاء حساب المصنع بنجاح وهو بانتظار سداد وتأكيد الاشتراك عبر إنستاباي.',
                 'token' => $token,
                 'access_token' => $token,
                 'token_type' => 'Bearer',
@@ -153,6 +176,7 @@ class TenantController extends Controller
                     'code' => $tenant->code,
                     'name' => $tenant->name,
                     'subdomain' => $tenant->subdomain,
+                    'tenant_type' => $tenant->tenant_type,
                     'status' => $tenant->status,
                     'plan_tier' => $tenant->plan_tier,
                     'is_paid' => false,
@@ -180,7 +204,7 @@ class TenantController extends Controller
                     'instapay_mobile' => '01220821706',
                     'currency' => 'EGP',
                     'plan_code' => $planTier,
-                    'plan_name' => $plan?->name_ar ?? 'باقة المصنع',
+                    'plan_name' => $plan?->name_ar ?? ($isWaslatWorsh ? 'باقة وصلة ورش' : 'باقة المصنع'),
                     'plan_price' => $planPrice,
                     'notes_ar' => 'يرجى تحويل قيمة الباقة المختارة عبر تطبيق إنستاباي أو فودافون كاش أو التحويل البنكي ثم رفع صورة الإيصال لاعتماد وتفعيل الحساب.',
                 ],
@@ -190,7 +214,7 @@ class TenantController extends Controller
 
     /**
      * تسجيل طالب خدمة مستقل جديد في منصة وصلة ورش (Stage C.2: Independent Requester Registration)
-     * يُنشئ هوية مستخدم موحدة وحاوية مستأجر دائمة بنوع marketplace_requester دون دخول لوحدات الـ ERP
+     * يُنشئ هوية مستخدم موحدة وحاوية مستأجر دائمة بنوع marketplace_requester بانتظار سداد وتأكيد الباقة
      */
     public function registerRequester(Request $request): JsonResponse
     {
@@ -204,9 +228,19 @@ class TenantController extends Controller
             'password' => 'required|string|min:8',
             'phone' => 'nullable|string|max:30',
             'brand_name' => 'nullable|string|max:255',
+            'plan_tier' => 'nullable|string|max:64',
+            'plan_code' => 'nullable|string|max:64',
         ]);
 
         return DB::transaction(function () use ($validated) {
+            $planCode = $validated['plan_code'] ?? $validated['plan_tier'] ?? 'ww_starter_5';
+            $plan = \App\Models\SubscriptionPlan::where('code', $planCode)->first();
+            $planPrice = $plan ? (float) $plan->monthly_price : match($planCode) {
+                'ww_pro_15' => 750,
+                'ww_enterprise_50' => 2000,
+                default => 300,
+            };
+
             $reqCode = 'REQ-' . strtoupper(Str::random(6));
             $accountName = !empty($validated['brand_name']) ? $validated['brand_name'] : $validated['name'];
 
@@ -215,14 +249,29 @@ class TenantController extends Controller
                 'name' => $accountName,
                 'subdomain' => 'req-' . strtolower(Str::slug($accountName)) . '-' . rand(100, 999),
                 'tenant_type' => 'marketplace_requester',
-                'status' => 'active',
-                'plan_tier' => 'none',
+                'status' => 'pending_payment',
+                'plan_tier' => $planCode,
                 'currency' => 'EGP',
                 'timezone' => 'Africa/Cairo',
                 'settings' => [
                     'account_type' => 'marketplace_requester',
                     'registered_at' => now()->toIso8601String(),
+                    'subscription' => [
+                        'status' => 'pending_payment',
+                        'is_paid' => false,
+                        'registered_at' => now()->toIso8601String(),
+                        'plan_tier' => $planCode,
+                    ],
                 ],
+            ]);
+
+            $branch = Branch::withoutGlobalScopes()->create([
+                'tenant_id' => $tenant->id,
+                'name' => 'المركز الرئيسي',
+                'code' => 'HQ-01',
+                'type' => 'workshop',
+                'is_main' => true,
+                'phone' => $validated['phone'] ?? null,
             ]);
 
             $user = User::create([
@@ -238,7 +287,8 @@ class TenantController extends Controller
             // إنشاء سجل اشتراك أولي بانتظار سداد الباقة
             \App\Models\MarketplaceRequesterSubscription::create([
                 'tenant_id' => $tenant->id,
-                'plan_code' => 'ww_starter_5',
+                'plan_id' => $plan?->id,
+                'plan_code' => $planCode,
                 'status' => 'pending_approval',
                 'allowed_rfq_count' => 0,
                 'consumed_rfq_count' => 0,
@@ -247,7 +297,7 @@ class TenantController extends Controller
             $token = $user->createToken('auth-token')->plainTextToken;
 
             return response()->json([
-                'message' => 'تم إنشاء حساب طالب الخدمة في وصلة ورش بنجاح. يرجى اختيار وتفعيل باقة طلبات القص.',
+                'message' => 'تم إنشاء حساب طالب الخدمة في وصلة ورش بنجاح وهو بانتظار سداد وتأكيد الباقة عبر إنستاباي أو التحويل البنكي.',
                 'token' => $token,
                 'access_token' => $token,
                 'token_type' => 'Bearer',
@@ -255,9 +305,13 @@ class TenantController extends Controller
                     'id' => $tenant->id,
                     'code' => $tenant->code,
                     'name' => $tenant->name,
+                    'subdomain' => $tenant->subdomain,
                     'tenant_type' => $tenant->tenant_type,
                     'status' => $tenant->status,
-                    'plan_tier' => 'none',
+                    'plan_tier' => $tenant->plan_tier,
+                    'is_paid' => false,
+                    'payment_required' => true,
+                    'has_active_access' => false,
                 ],
                 'user' => [
                     'id' => $user->id,
@@ -265,6 +319,25 @@ class TenantController extends Controller
                     'email' => $user->email,
                     'role' => $user->role,
                     'tenant_id' => $user->tenant_id,
+                ],
+                'main_branch' => [
+                    'id' => $branch->id,
+                    'name' => $branch->name,
+                    'code' => $branch->code,
+                ],
+                'payment_instructions' => [
+                    'instapay_address' => 'garmentos@instapay',
+                    'bank_name' => 'البنك الأهلي المصري (NBE)',
+                    'account_number' => '12345678901234',
+                    'account_name' => 'شركة GarmentOS للحلول الرقمية',
+                    'phone_support' => '01220821706',
+                    'vodafone_cash' => '01220821706',
+                    'instapay_mobile' => '01220821706',
+                    'currency' => 'EGP',
+                    'plan_code' => $planCode,
+                    'plan_name' => $plan?->name_ar ?? 'باقة وصلة ورش الأساسية',
+                    'plan_price' => $planPrice,
+                    'notes_ar' => 'يرجى تحويل قيمة الباقة المختارة عبر تطبيق إنستاباي أو فودافون كاش أو التحويل البنكي ثم رفع صورة الإيصال لاعتماد وتفعيل الحساب.',
                 ],
             ], 201);
         });
@@ -341,8 +414,9 @@ class TenantController extends Controller
                 'tenant_type' => $tenant->tenant_type ?? 'factory',
                 'status' => $tenant->status,
                 'plan_tier' => $tenant->plan_tier,
-                'is_paid' => $tenant->settings['subscription']['is_paid'] ?? false,
+                'is_paid' => $tenant->isPaid(),
                 'has_active_access' => $tenant->hasActiveAccess(),
+                'payment_required' => !$tenant->hasActiveAccess(),
             ] : null,
         ]);
     }

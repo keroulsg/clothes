@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   CModal,
   CModalHeader,
@@ -43,6 +43,14 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
+  useEffect(() => {
+    if (initialPlanTier) {
+      setPlanTier(initialPlanTier);
+    }
+  }, [initialPlanTier]);
+
+  const isWaslatPlan = planTier.startsWith('ww_');
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
@@ -83,16 +91,24 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({
       <CModalHeader closeButton>
         <CModalTitle className="d-flex align-items-center gap-2">
           <Building2 className="w-5 h-5 text-primary" />
-          <span>{isAr ? 'تسجيل مصنع جديد — GarmentOS Cloud' : 'Register New Factory — GarmentOS Cloud'}</span>
+          <span>
+            {isWaslatPlan
+              ? (isAr ? 'تسجيل حساب جديد — سوق وصلة ورش' : 'Register New Account — Waslat Worsh')
+              : (isAr ? 'تسجيل مصنع جديد — GarmentOS Cloud' : 'Register New Factory — GarmentOS Cloud')}
+          </span>
         </CModalTitle>
       </CModalHeader>
       <CModalBody className="p-4">
         <div className="mb-4 p-3 rounded-3 bg-primary/10 border border-primary/20 d-flex align-items-start gap-2">
           <Sparkles className="w-5 h-5 text-primary shrink-0 mt-1" />
           <div className="small text-slate-800 dark:text-slate-200 font-medium">
-            {isAr
-              ? 'أنشئ حساب مصنعك خلال دقيقة واحدة وسدد اشتراكك بسهولة عبر InstaPay أو التحويل البنكي لتفعيل منظومتك فوراً.'
-              : 'Create your factory account in 1 minute and activate your workspace directly via InstaPay or bank transfer.'}
+            {isWaslatPlan
+              ? (isAr
+                ? 'أنشئ حسابك خلال دقيقة واحدة لطرح ومتابعة طلبات القص والتشغيل وسدد باقتك بسهولة عبر InstaPay أو التحويل البنكي.'
+                : 'Create your account in 1 minute to tender cutting orders and activate your quota via InstaPay or bank transfer.')
+              : (isAr
+                ? 'أنشئ حساب مصنعك خلال دقيقة واحدة وسدد اشتراكك بسهولة عبر InstaPay أو التحويل البنكي لتفعيل منظومتك فوراً.'
+                : 'Create your factory account in 1 minute and activate your workspace directly via InstaPay or bank transfer.')}
           </div>
         </div>
 
@@ -106,7 +122,9 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({
           <div className="row g-3">
             <div className="col-md-6">
               <label className="form-label small fw-bold text-slate-900 dark:text-slate-200">
-                {isAr ? 'اسم المصنع / الشركة *' : 'Factory / Company Name *'}
+                {isWaslatPlan
+                  ? (isAr ? 'اسم المنشأة / البراند *' : 'Business / Brand Name *')
+                  : (isAr ? 'اسم المصنع / الشركة *' : 'Factory / Company Name *')}
               </label>
               <div className="input-group">
                 <span className="input-group-text bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700">
@@ -226,9 +244,16 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({
                 onChange={(e) => setPlanTier(e.target.value)}
                 disabled={loading}
               >
-                <option value="starter">{isAr ? 'باقة الورش والمشاغل (Starter)' : 'Small Workshop (Starter)'}</option>
-                <option value="professional">{isAr ? 'باقة المصانع المتوسطة (Professional)' : 'Mid-size Factory (Professional)'}</option>
-                <option value="enterprise">{isAr ? 'باقة خطوط الإنتاج الكبرى (Enterprise)' : 'Large Enterprise (Enterprise)'}</option>
+                <optgroup label={isAr ? 'باقات مصانع الملابس (GarmentOS ERP)' : 'GarmentOS Factory ERP Plans'}>
+                  <option value="starter">{isAr ? 'باقة الورش والمشاغل (Starter) — 1,850 ج.م/شهر' : 'Small Workshop (Starter) — 1,850 EGP/mo'}</option>
+                  <option value="professional">{isAr ? 'باقة المصانع المتطورة (Professional) — 3,800 ج.م/شهر' : 'Mid-size Factory (Professional) — 3,800 EGP/mo'}</option>
+                  <option value="enterprise">{isAr ? 'باقة خطوط الإنتاج الكبرى (Enterprise) — 8,900 ج.م/شهر' : 'Large Enterprise (Enterprise) — 8,900 EGP/mo'}</option>
+                </optgroup>
+                <optgroup label={isAr ? 'باقات بورصة وسوق وصلة ورش لطالبي القص (Waslat Worsh)' : 'Waslat Worsh Requester Plans'}>
+                  <option value="ww_starter_5">{isAr ? 'وصلة ورش — تجربة البداية (5 طلبات قص) — 300 ج.م' : 'Waslat Worsh Starter (5 RFQs) — 300 EGP'}</option>
+                  <option value="ww_pro_15">{isAr ? 'وصلة ورش — التشغيل الاحترافي (15 طلب قص) — 750 ج.م' : 'Waslat Worsh Pro (15 RFQs) — 750 EGP'}</option>
+                  <option value="ww_enterprise_50">{isAr ? 'وصلة ورش — الشركات والعلامات الكبرى (50 طلب قص) — 2,000 ج.م' : 'Waslat Worsh Enterprise (50 RFQs) — 2,000 EGP'}</option>
+                </optgroup>
               </CFormSelect>
             </div>
 

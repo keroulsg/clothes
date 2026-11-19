@@ -73,15 +73,20 @@ export const TenantPaymentGatingView: React.FC<TenantPaymentGatingViewProps> = (
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const planCode = tenant?.plan_tier || 'starter';
-  const defaultPrice = planCode === 'enterprise' ? 8900 : (planCode === 'professional' || planCode === 'pro') ? 3800 : 1850;
-
-  const planTitles: Record<string, { ar: string; en: string }> = {
-    starter: { ar: 'باقة الورش والمصانع الناشئة (Starter)', en: 'Starter Factory Plan' },
-    pro: { ar: 'باقة المصانع المتطورة (Pro)', en: 'Pro Factory Plan' },
-    professional: { ar: 'باقة المصانع المتطورة (Pro)', en: 'Pro Factory Plan' },
-    enterprise: { ar: 'باقة المجموعات الصناعية الكبرى (Enterprise)', en: 'Enterprise Apparel Group' },
+  const planTitles: Record<string, { ar: string; en: string; price: number; quota?: number; category: 'erp' | 'waslat_worsh' }> = {
+    starter: { ar: 'باقة الورش والمصانع الناشئة (Starter)', en: 'Starter Factory Plan', price: 1850, category: 'erp' },
+    pro: { ar: 'باقة المصانع المتطورة (Pro)', en: 'Pro Factory Plan', price: 3800, category: 'erp' },
+    professional: { ar: 'باقة المصانع المتطورة (Pro)', en: 'Pro Factory Plan', price: 3800, category: 'erp' },
+    enterprise: { ar: 'باقة المجموعات الصناعية الكبرى (Enterprise)', en: 'Enterprise Apparel Group', price: 8900, category: 'erp' },
+    ww_starter_5: { ar: 'وصلة ورش — باقة تجربة البداية (5 طلبات قص)', en: 'Waslat Worsh Basic Pack (5 RFQs)', price: 300, quota: 5, category: 'waslat_worsh' },
+    ww_pro_15: { ar: 'وصلة ورش — باقة التشغيل المتقدمة (15 طلب قص)', en: 'Waslat Worsh Pro Pack (15 RFQs)', price: 750, quota: 15, category: 'waslat_worsh' },
+    ww_enterprise_50: { ar: 'وصلة ورش — باقة الشركات والعلامات الكبرى (50 طلب قص)', en: 'Waslat Worsh Bulk Pack (50 RFQs)', price: 2000, quota: 50, category: 'waslat_worsh' },
   };
+
+  const planCode = tenant?.plan_tier || 'starter';
+  const knownPlan = planTitles[planCode];
+  const isWaslat = planCode.startsWith('ww_') || knownPlan?.category === 'waslat_worsh' || (tenant as any)?.tenant_type === 'marketplace_requester';
+  const defaultPrice = knownPlan ? knownPlan.price : (planCode === 'enterprise' ? 8900 : (planCode === 'professional' || planCode === 'pro') ? 3800 : (isWaslat ? 300 : 1850));
 
   const loadData = async () => {
     setLoading(true);
@@ -95,7 +100,11 @@ export const TenantPaymentGatingView: React.FC<TenantPaymentGatingViewProps> = (
 
       if (statusRes.status === 'fulfilled') {
         setStatusData(statusRes.value);
-        if (statusRes.value?.tenant?.status === 'active' || statusRes.value?.erp_subscription?.status === 'active') {
+        const tStatus = statusRes.value?.tenant?.status;
+        const isPaid = statusRes.value?.tenant?.is_paid;
+        const erpActive = statusRes.value?.erp_subscription?.status === 'active';
+        const reqActive = statusRes.value?.requester_subscription?.status === 'active';
+        if (tStatus === 'active' || isPaid || erpActive || reqActive) {
           onActivated();
         }
       }
@@ -164,7 +173,9 @@ export const TenantPaymentGatingView: React.FC<TenantPaymentGatingViewProps> = (
 
     try {
       const formData = new FormData();
-      formData.append('plan_code', planCode === 'professional' ? 'pro' : planCode);
+      const cleanPlanCode = planCode === 'professional' ? 'pro' : planCode;
+      formData.append('plan_code', cleanPlanCode);
+      formData.append('product_type', isWaslat ? 'waslat_worsh' : 'erp');
       formData.append('payment_method', paymentMethod);
       formData.append('transfer_reference', transferRef.trim());
       formData.append('submitted_amount', String(submittedAmount || defaultPrice));
@@ -410,16 +421,26 @@ export const TenantPaymentGatingView: React.FC<TenantPaymentGatingViewProps> = (
                 <div className="space-y-3 max-w-2xl">
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-xs font-bold">
                     <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>{isAr ? 'خطوة واحدة تفصلك عن تشغيل مصنعك بالكامل' : 'One Final Step to Unlock Your Factory'}</span>
+                    <span>
+                      {isWaslat
+                        ? (isAr ? 'خطوة واحدة تفصلك عن تفعيل باقة طلبات القص' : 'One Final Step to Unlock Your Cutting Quota')
+                        : (isAr ? 'خطوة واحدة تفصلك عن تشغيل مصنعك بالكامل' : 'One Final Step to Unlock Your Factory')}
+                    </span>
                   </div>
                   <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight leading-snug">
-                    {isAr ? 'حساب المصنع بانتظار سداد وتأكيد الاشتراك' : 'Factory Workspace Awaiting Payment Approval'}
+                    {isWaslat
+                      ? (isAr ? 'حساب وصلة ورش بانتظار سداد وتفعيل باقة طلبات القص' : 'Waslat Worsh Workspace Awaiting Payment Approval')
+                      : (isAr ? 'حساب المصنع بانتظار سداد وتأكيد الاشتراك' : 'Factory Workspace Awaiting Payment Approval')}
                   </h1>
                   <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
                     {paymentSettings?.instructions_notes_ar ||
                       (isAr
-                        ? 'أهلاً بك في منظومة GarmentOS Cloud. بيئة العمل ومستودعات الأقمشة وصالة القص وتتبع الحزم بانتظار سداد الباقة واعتماد الإيصال.'
-                        : 'Welcome to GarmentOS Cloud. Your manufacturing workspace is protected until payment verification is approved.')}
+                        ? (isWaslat
+                          ? 'أهلاً بك في سوق وصلة ورش. حسابك وباقة طلبات القص والتشغيل بانتظار سداد وتأكيد الاشتراك عبر InstaPay أو التحويل البنكي لتفعيل رصيدك فوراً.'
+                          : 'أهلاً بك في منظومة GarmentOS Cloud. بيئة العمل ومستودعات الأقمشة وصالة القص وتتبع الحزم بانتظار سداد الباقة واعتماد الإيصال.')
+                        : (isWaslat
+                          ? 'Welcome to Waslat Worsh. Your cutting quota pack is protected until payment verification is approved.'
+                          : 'Welcome to GarmentOS Cloud. Your manufacturing workspace is protected until payment verification is approved.'))}
                   </p>
                 </div>
 
@@ -569,7 +590,7 @@ export const TenantPaymentGatingView: React.FC<TenantPaymentGatingViewProps> = (
                   <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                     <span className="text-xs font-bold text-slate-400">{isAr ? 'تفاصيل الباقة والمستحقات' : 'Subscription Due'}</span>
                     <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/20 font-black">
-                      {isAr ? 'اشتراك شهري' : 'Monthly'}
+                      {isWaslat ? (isAr ? 'باقة رصيد طلبات' : 'RFQ Pack') : (isAr ? 'اشتراك شهري' : 'Monthly')}
                     </span>
                   </div>
 
@@ -578,9 +599,9 @@ export const TenantPaymentGatingView: React.FC<TenantPaymentGatingViewProps> = (
                       {planTitles[planCode]?.[isAr ? 'ar' : 'en'] || planCode}
                     </h3>
                     <p className="text-xs text-slate-400">
-                      {isAr
-                        ? 'تتضمن إدارة صالة القص، المخازن، أوامر التشغيل، وحسابات التكاليف'
-                        : 'Includes Cutting floor, Warehouses, Production orders, and BOM costing'}
+                      {isWaslat
+                        ? (isAr ? `تتضمن حصة ${knownPlan?.quota || 5} طلبات قص وتشغيل للغير في سوق وصلة ورش` : `Includes ${knownPlan?.quota || 5} RFQs on Waslat Worsh`)
+                        : (isAr ? 'تتضمن إدارة صالة القص، المخازن، أوامر التشغيل، وحسابات التكاليف' : 'Includes Cutting floor, Warehouses, Production orders, and BOM costing')}
                     </p>
                   </div>
 

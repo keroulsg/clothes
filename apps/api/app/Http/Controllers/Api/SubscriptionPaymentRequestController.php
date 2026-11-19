@@ -191,6 +191,8 @@ class SubscriptionPaymentRequestController extends Controller
                 'tenant_type' => $tenant?->tenant_type ?? 'factory',
                 'plan_tier' => $tenant?->plan_tier,
                 'status' => $tenant?->status,
+                'is_paid' => $tenant?->isPaid() ?? false,
+                'has_active_access' => $tenant?->hasActiveAccess() ?? false,
             ],
             'requester_subscription' => $requesterSub ? [
                 'id' => $requesterSub->id,
@@ -359,6 +361,25 @@ class SubscriptionPaymentRequestController extends Controller
                     $sub->approved_at = now();
                     $sub->save();
                 }
+
+                // تفعيل المستأجر كحساب نشط ومعتمد مدفوع
+                $tenant->status = 'active';
+                if ($tenant->tenant_type === 'marketplace_requester' || empty($tenant->plan_tier) || str_starts_with((string) $tenant->plan_tier, 'ww_')) {
+                    $tenant->plan_tier = $paymentRequest->plan_code;
+                }
+                $settings = $tenant->settings ?? [];
+                $settings['subscription'] = array_merge($settings['subscription'] ?? [], [
+                    'status' => 'active',
+                    'is_paid' => true,
+                    'activated_at' => now()->toIso8601String(),
+                    'approved_by_admin' => $admin->id,
+                ]);
+                if ($tenant->tenant_type === 'marketplace_requester') {
+                    $settings['subscription']['plan_tier'] = $paymentRequest->plan_code;
+                    $settings['subscription']['expires_at'] = now()->addDays($validityDays)->toIso8601String();
+                }
+                $tenant->settings = $settings;
+                $tenant->save();
             } else {
                 // تفعيل اشتراك ERP للمصنع مع ترقية المستأجر في مكانه بأمان (In-Place Conversion)
                 $plan = SubscriptionPlan::where('code', $paymentRequest->plan_code)->first();

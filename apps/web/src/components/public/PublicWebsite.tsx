@@ -55,7 +55,7 @@ export interface PublicWebsiteProps {
   currentPage?: string;
   onNavigatePage?: (page: string) => void;
   onOpenLogin: () => void;
-  onOpenRegister: (planTier?: 'starter' | 'professional' | 'enterprise') => void;
+  onOpenRegister: (planTier?: string) => void;
   isAuthenticated?: boolean;
   onGoToDashboard?: () => void;
 }

@@ -2657,7 +2657,7 @@ class ApiClient {
       if (params.per_page) q.append('per_page', String(params.per_page));
       return this.request(`/platform-admin/subscription-requests?${q.toString()}`);
     },
-    approve: async (id: string): Promise<{ message: string; payment_request: any }> => {
+    approve: async (id: string): Promise<{ message: string; payment_request: any; invoice_number?: string }> => {
       return this.request(`/platform-admin/subscription-requests/${id}/approve`, {
         method: 'POST',
       });

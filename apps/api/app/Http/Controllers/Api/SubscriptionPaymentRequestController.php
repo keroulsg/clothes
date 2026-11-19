@@ -407,6 +407,8 @@ class SubscriptionPaymentRequestController extends Controller
             $paymentRequest->reviewed_at = now();
             $paymentRequest->save();
 
+            $invoiceNumber = 'INV-' . now()->format('Ymd') . '-' . substr(strtoupper(md5($paymentRequest->id)), 0, 6);
+
             // 5. توثيق سجل التدقيق والرقابة
             AuditLog::withoutGlobalScopes()->create([
                 'tenant_id' => $tenant->id,
@@ -418,6 +420,7 @@ class SubscriptionPaymentRequestController extends Controller
                 'new_values' => [
                     'status' => 'approved',
                     'reviewed_by' => $admin->id,
+                    'invoice_number' => $invoiceNumber,
                     'plan_code' => $paymentRequest->plan_code,
                     'product_type' => $paymentRequest->product_type,
                     'amount' => $paymentRequest->submitted_amount,
@@ -428,6 +431,7 @@ class SubscriptionPaymentRequestController extends Controller
             return response()->json([
                 'message' => 'تم اعتماد السداد وتفعيل الباقة بنجاح.',
                 'payment_request' => $paymentRequest,
+                'invoice_number' => $invoiceNumber,
             ]);
         });
     }
@@ -836,21 +840,32 @@ class SubscriptionPaymentRequestController extends Controller
             $expiresAt = $tenant?->settings['subscription']['expires_at'] ?? $subscription?->current_period_end;
             $expiresAtCarbon = $expiresAt ? \Carbon\Carbon::parse($expiresAt) : null;
             $daysUntilRenewal = $expiresAtCarbon ? (int) now()->diffInDays($expiresAtCarbon, false) : null;
+            $invoiceNumber = 'INV-' . ($item->reviewed_at ? $item->reviewed_at->format('Ymd') : ($item->created_at ? $item->created_at->format('Ymd') : date('Ymd'))) . '-' . substr(strtoupper(md5($item->id)), 0, 6);
 
             return [
                 'id' => $item->id,
-                'invoice_number' => 'INV-' . ($item->reviewed_at ? $item->reviewed_at->format('Ymd') : date('Ymd')) . '-' . substr(strtoupper(md5($item->id)), 0, 6),
+                'invoice_number' => $invoiceNumber,
+                'tenant' => [
+                    'id' => $tenant?->id,
+                    'name' => $tenant?->name ?? 'مصنع غير محدد',
+                    'code' => $tenant?->code ?? '-',
+                    'subdomain' => $tenant?->subdomain ?? '',
+                    'plan_tier' => $tenant?->plan_tier ?? $item->plan_code,
+                ],
                 'tenant_name' => $tenant?->name ?? 'مصنع غير محدد',
                 'tenant_code' => $tenant?->code ?? '-',
                 'tenant_id' => $item->tenant_id,
                 'plan_name' => $item->plan_name,
                 'plan_code' => $item->plan_code,
+                'amount' => (float) $item->submitted_amount,
                 'amount_paid' => (float) $item->submitted_amount,
                 'currency' => $item->currency ?? 'EGP',
                 'payment_method' => $item->payment_method,
+                'transaction_reference' => $item->transfer_reference,
                 'transfer_reference' => $item->transfer_reference,
                 'receipt_file_path' => $item->receipt_file_path,
                 'paid_at' => $item->reviewed_at?->toIso8601String() ?? $item->created_at->toIso8601String(),
+                'created_at' => $item->created_at->toIso8601String(),
                 'renewal_date' => $expiresAtCarbon?->toIso8601String(),
                 'days_until_renewal' => $daysUntilRenewal,
                 'is_active_until_renewal' => $daysUntilRenewal !== null && $daysUntilRenewal > 0,

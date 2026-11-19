@@ -229,6 +229,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
   const [selectedRequestForApprove, setSelectedRequestForApprove] = useState<any | null>(null);
   const [isApproveModalOpen, setIsApproveModalOpen] = useState(false);
   const [isSubmittingApprove, setIsSubmittingApprove] = useState(false);
+  const [justApprovedInvoice, setJustApprovedInvoice] = useState<any | null>(null);
   const [selectedRequestForReject, setSelectedRequestForReject] = useState<any | null>(null);
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
   const [rejectionReasonInput, setRejectionReasonInput] = useState('');
@@ -404,10 +405,44 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
     setIsSubmittingApprove(true);
     try {
       const res = await api.adminSubscriptions.approve(selectedRequestForApprove.id);
-      setGlobalMessage({ type: 'success', text: res.message || (isAr ? 'تم اعتماد السداد وتفعيل الباقة بنجاح' : 'Payment approved and plan activated') });
+      const generatedInvoiceNumber = res.invoice_number || `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${selectedRequestForApprove.id.slice(0, 6).toUpperCase()}`;
+
+      const newInvoiceObj = {
+        id: selectedRequestForApprove.id,
+        invoice_number: generatedInvoiceNumber,
+        tenant: selectedRequestForApprove.tenant,
+        tenant_name: selectedRequestForApprove.tenant?.name || selectedRequestForApprove.tenant_name,
+        tenant_code: selectedRequestForApprove.tenant?.code || selectedRequestForApprove.tenant_code,
+        plan_code: selectedRequestForApprove.plan_code,
+        plan_name: selectedRequestForApprove.plan_name,
+        amount: Number(selectedRequestForApprove.submitted_amount || selectedRequestForApprove.amount || 0),
+        amount_paid: Number(selectedRequestForApprove.submitted_amount || selectedRequestForApprove.amount || 0),
+        currency: selectedRequestForApprove.currency || 'EGP',
+        payment_method: selectedRequestForApprove.payment_method,
+        transaction_reference: selectedRequestForApprove.transfer_reference,
+        transfer_reference: selectedRequestForApprove.transfer_reference,
+        paid_at: new Date().toISOString(),
+        renewal_date: new Date(Date.now() + 365 * 86400000).toISOString(),
+        days_until_renewal: 365,
+      };
+
+      setJustApprovedInvoice(newInvoiceObj);
+      setGlobalMessage({
+        type: 'success',
+        text: res.message || (isAr
+          ? `تم اعتماد السداد وتفعيل الباقة بنجاح! تم تسجيل وتوليد الفاتورة برقم: ${generatedInvoiceNumber}`
+          : `Payment approved! Invoice generated: ${generatedInvoiceNumber}`),
+      });
+
       setIsApproveModalOpen(false);
       setSelectedRequestForApprove(null);
-      await loadPaymentRequests(paymentRequestsPage);
+
+      // تفعيل وإعادة تحميل كافة السجلات المرتبطة فوراً
+      await Promise.allSettled([
+        loadPaymentRequests(paymentRequestsPage),
+        loadAdminInvoices(1),
+        loadOverview(),
+      ]);
     } catch (err: any) {
       setGlobalMessage({ type: 'error', text: err?.message || (isAr ? 'فشل اعتماد الطلب' : 'Failed to approve request') });
     } finally {
@@ -478,9 +513,10 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
       return;
     }
     try {
-      const [res, saasRes] = await Promise.allSettled([
+      const [res, saasRes, invRes] = await Promise.allSettled([
         api.platformAdmin.getOverview(),
         api.saas.getMetrics(),
+        api.adminSubscriptions.getInvoices({ page: 1 }),
       ]);
       if (res.status === 'fulfilled') {
         setMetrics(res.value.metrics);
@@ -488,6 +524,10 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
       }
       if (saasRes.status === 'fulfilled') {
         setSaasMetrics(saasRes.value);
+      }
+      if (invRes.status === 'fulfilled' && invRes.value) {
+        setAdminInvoicesList(invRes.value.data || []);
+        setAdminInvoicesTotal(invRes.value.total || 0);
       }
     } catch (_err: any) {
       setMetrics({
@@ -1815,6 +1855,112 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     </CCard>
                   </CCol>
                 </CRow>
+
+                {/* RECENT APPROVED INVOICES & RECEIPTS SECTION */}
+                <CCard className={`rounded-2xl shadow-sm border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
+                  <CCardHeader className={`border-b font-bold text-xs flex items-center justify-between p-4 ${isDark ? 'bg-slate-900/40 border-slate-800 text-slate-200' : 'bg-slate-100 border-slate-300 text-slate-900'}`}>
+                    <div className="flex items-center gap-2">
+                      <Receipt className="w-4 h-4 text-emerald-400" />
+                      <span>{isAr ? 'أحدث الفواتير والإيصالات المسددة المعتمدة' : 'Recent Confirmed Subscription Invoices'}</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono">
+                        {adminInvoicesTotal} {isAr ? 'فاتورة معتمدة' : 'invoices'}
+                      </span>
+                    </div>
+                    <CButton
+                      color="link"
+                      size="sm"
+                      className="text-xs p-0 font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                      onClick={() => setActiveTab('invoices')}
+                    >
+                      {isAr ? 'سجل الفواتير والتجديد الكامل ←' : 'View Full Invoices Archive →'}
+                    </CButton>
+                  </CCardHeader>
+                  <CCardBody className="p-0">
+                    {adminInvoicesList.length === 0 ? (
+                      <div className="py-8 text-center text-slate-500 text-xs">
+                        <Receipt className="w-8 h-8 mx-auto text-slate-600 mb-2 opacity-40" />
+                        <p>{isAr ? 'لا توجد فواتير معتمدة حتى الآن. بمجرد اعتماد إيصال سداد أي مصنع ستظهر الفاتورة هنا فوراً.' : 'No confirmed invoices yet. Approved payment receipts will appear here immediately.'}</p>
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <CTable responsive align="middle" className="text-xs mb-0 text-slate-300">
+                          <CTableHead className={`${isDark ? 'bg-slate-950/60 text-slate-400 border-b border-slate-800' : 'bg-slate-100 text-slate-600 border-b border-slate-200'}`}>
+                            <CTableRow>
+                              <CTableHeaderCell>{isAr ? 'رقم الفاتورة' : 'Invoice #'}</CTableHeaderCell>
+                              <CTableHeaderCell>{isAr ? 'المصنع' : 'Tenant'}</CTableHeaderCell>
+                              <CTableHeaderCell>{isAr ? 'الباقة' : 'Plan'}</CTableHeaderCell>
+                              <CTableHeaderCell>{isAr ? 'المبلغ' : 'Amount'}</CTableHeaderCell>
+                              <CTableHeaderCell>{isAr ? 'طريقة السداد' : 'Method'}</CTableHeaderCell>
+                              <CTableHeaderCell>{isAr ? 'تاريخ السداد' : 'Paid Date'}</CTableHeaderCell>
+                              <CTableHeaderCell>{isAr ? 'التجديد القادم' : 'Renewal'}</CTableHeaderCell>
+                              <CTableHeaderCell className="text-center">{isAr ? 'الإجراء' : 'Action'}</CTableHeaderCell>
+                            </CTableRow>
+                          </CTableHead>
+                          <CTableBody>
+                            {adminInvoicesList.slice(0, 5).map((inv: any) => (
+                              <CTableRow key={inv.id} className={`border-b ${isDark ? 'border-slate-800/40 hover:bg-slate-800/20' : 'border-slate-200 hover:bg-slate-50'}`}>
+                                <CTableDataCell className="font-mono font-bold text-emerald-400">
+                                  {inv.invoice_number}
+                                </CTableDataCell>
+                                <CTableDataCell className="font-bold text-slate-200">
+                                  {inv.tenant?.name || inv.tenant_name}
+                                </CTableDataCell>
+                                <CTableDataCell>
+                                  <span className="capitalize px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                                    {inv.plan_code}
+                                  </span>
+                                </CTableDataCell>
+                                <CTableDataCell className="font-mono font-bold text-slate-100">
+                                  {Number(inv.amount || inv.amount_paid || 0).toLocaleString()} {inv.currency || 'EGP'}
+                                </CTableDataCell>
+                                <CTableDataCell className="capitalize text-slate-300">
+                                  {inv.payment_method?.replace('_', ' ')}
+                                </CTableDataCell>
+                                <CTableDataCell className="font-mono text-slate-400 text-[11px]">
+                                  {inv.paid_at ? new Date(inv.paid_at).toLocaleDateString() : '-'}
+                                </CTableDataCell>
+                                <CTableDataCell className="font-mono text-[11px]">
+                                  <span className={inv.days_until_renewal && inv.days_until_renewal > 7 ? 'text-emerald-400' : 'text-amber-400'}>
+                                    {inv.renewal_date ? new Date(inv.renewal_date).toLocaleDateString() : '-'}
+                                  </span>
+                                </CTableDataCell>
+                                <CTableDataCell className="text-center">
+                                  <div className="flex items-center justify-center gap-1.5">
+                                    <CButton
+                                      color="secondary"
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => {
+                                        setSelectedInvoiceForModal(inv);
+                                        setIsInvoiceModalOpen(true);
+                                      }}
+                                      className="text-[11px] py-1 px-2.5 rounded-lg border-slate-700 text-slate-200 hover:bg-slate-800"
+                                      title={isAr ? 'معاينة الفاتورة والطباعة' : 'View & Print Invoice'}
+                                    >
+                                      <Eye className="w-3.5 h-3.5 inline mr-1 rtl:ml-1 text-indigo-400" />
+                                      <span>{isAr ? 'الفاتورة' : 'Invoice'}</span>
+                                    </CButton>
+                                    <CButton
+                                      color="secondary"
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => handleOpenReceipt(inv.id)}
+                                      className="text-[11px] py-1 px-2.5 rounded-lg border-slate-700 text-slate-200 hover:bg-slate-800"
+                                      title={isAr ? 'معاينة إيصال التحويل' : 'View Receipt'}
+                                    >
+                                      <Receipt className="w-3.5 h-3.5 inline mr-1 rtl:ml-1 text-emerald-400" />
+                                      <span>{isAr ? 'الإيصال' : 'Receipt'}</span>
+                                    </CButton>
+                                  </div>
+                                </CTableDataCell>
+                              </CTableRow>
+                            ))}
+                          </CTableBody>
+                        </CTable>
+                      </div>
+                    )}
+                  </CCardBody>
+                </CCard>
               </>
             ) : null}
           </div>
@@ -2459,35 +2605,141 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             {/* 1. PAYMENT REQUESTS APPROVAL QUEUE */}
             {paymentRequestsSubTab === 'queue' && (
               <div className="space-y-4">
-                {/* Filters */}
-                <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-slate-900/60 border border-slate-800">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs text-slate-400 font-bold">{isAr ? 'الحالة:' : 'Status:'}</span>
-                    <select
-                      value={paymentRequestStatusFilter}
-                      onChange={(e) => setPaymentRequestStatusFilter(e.target.value)}
-                      className="px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-950 text-xs text-slate-200"
-                    >
-                      <option value="pending">{isAr ? 'قيد المراجعة (معلق)' : 'Pending Review'}</option>
-                      <option value="approved">{isAr ? 'معتمد' : 'Approved'}</option>
-                      <option value="rejected">{isAr ? 'مرفوض' : 'Rejected'}</option>
-                      <option value="all">{isAr ? 'الكل' : 'All'}</option>
-                    </select>
+                {/* JUST APPROVED INVOICE SUCCESS BANNER */}
+                {justApprovedInvoice && (
+                  <div className="p-4 rounded-2xl bg-emerald-950/40 border border-emerald-500/40 text-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
+                        <CheckCircle2 className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="font-bold text-sm text-emerald-100">
+                          {isAr ? 'تم اعتماد السداد بنجاح وتوليد الفاتورة الرسمية' : 'Payment Approved & Invoice Generated'}
+                        </div>
+                        <div className="text-xs text-emerald-300/80 font-mono mt-0.5">
+                          {isAr ? 'رقم الفاتورة المسجلة:' : 'Invoice #:'} <strong className="text-white">{justApprovedInvoice.invoice_number}</strong> • {justApprovedInvoice.tenant_name}
+                        </div>
+                      </div>
+                    </div>
 
-                    <span className="text-xs text-slate-400 font-bold ms-2">{isAr ? 'المنتج:' : 'Product:'}</span>
+                    <div className="flex items-center gap-2">
+                      <CButton
+                        color="primary"
+                        size="sm"
+                        onClick={() => {
+                          setSelectedInvoiceForModal(justApprovedInvoice);
+                          setIsInvoiceModalOpen(true);
+                        }}
+                        className="text-xs font-bold py-1.5 px-3 flex items-center gap-1.5 shadow-sm"
+                        style={{ backgroundColor: 'var(--brand-primary)', borderColor: 'var(--brand-primary)' }}
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>{isAr ? 'معاينة وطباعة الفاتورة الآن' : 'Print Invoice'}</span>
+                      </CButton>
+
+                      <CButton
+                        color="secondary"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setActiveTab('invoices');
+                          setJustApprovedInvoice(null);
+                        }}
+                        className="text-xs text-slate-200 border-slate-700 hover:bg-slate-800"
+                      >
+                        <Receipt className="w-3.5 h-3.5 inline mr-1 text-emerald-400" />
+                        <span>{isAr ? 'عرض سجل الفواتير' : 'Invoices'}</span>
+                      </CButton>
+
+                      <button
+                        type="button"
+                        onClick={() => setJustApprovedInvoice(null)}
+                        className="text-slate-400 hover:text-white p-1"
+                        title={isAr ? 'إغلاق' : 'Close'}
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Modern Status Filter Pills & Product Filter */}
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-900/80 border border-slate-800 shadow-sm">
+                  {/* Status Pills */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentRequestStatusFilter('pending')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                        paymentRequestStatusFilter === 'pending'
+                          ? 'bg-amber-500 text-slate-950 shadow-md font-black'
+                          : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80'
+                      }`}
+                    >
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>{isAr ? 'قيد المراجعة (معلق)' : 'Pending'}</span>
+                      {paymentRequestsTotal > 0 && paymentRequestStatusFilter === 'pending' && (
+                        <span className="px-1.5 py-0.2 rounded-full bg-slate-950 text-amber-300 text-[10px] font-black">
+                          {paymentRequestsTotal}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPaymentRequestStatusFilter('approved')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                        paymentRequestStatusFilter === 'approved'
+                          ? 'bg-emerald-600 text-white shadow-md font-black'
+                          : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>{isAr ? 'المعتمدة والفواتير' : 'Approved & Invoices'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPaymentRequestStatusFilter('rejected')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                        paymentRequestStatusFilter === 'rejected'
+                          ? 'bg-rose-600 text-white shadow-md font-black'
+                          : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80'
+                      }`}
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>{isAr ? 'المرفوضة' : 'Rejected'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPaymentRequestStatusFilter('all')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                        paymentRequestStatusFilter === 'all'
+                          ? 'bg-indigo-600 text-white shadow-md font-black'
+                          : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80'
+                      }`}
+                    >
+                      <span>{isAr ? 'كافة الطلبات (الكل)' : 'All Requests'}</span>
+                    </button>
+                  </div>
+
+                  {/* Product Filter & Total */}
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-xs text-slate-400 font-bold">{isAr ? 'المنتج:' : 'Product:'}</span>
                     <select
                       value={paymentRequestProductFilter}
                       onChange={(e) => setPaymentRequestProductFilter(e.target.value)}
-                      className="px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-950 text-xs text-slate-200"
+                      className="px-2.5 py-1.5 rounded-xl border border-slate-700 bg-slate-950 text-xs text-slate-200"
                     >
                       <option value="all">{isAr ? 'جميع المنتجات' : 'All Products'}</option>
                       <option value="waslat_worsh">{isAr ? 'باقات وصلة ورش (Waslat Worsh)' : 'Waslat Worsh'}</option>
                       <option value="erp">{isAr ? 'اشتراكات المصانع (ERP)' : 'Factory ERP'}</option>
                     </select>
-                  </div>
 
-                  <div className="text-xs text-slate-400">
-                    <span>{isAr ? `إجمالي الطلبات: ${paymentRequestsTotal}` : `Total Requests: ${paymentRequestsTotal}`}</span>
+                    <span className="text-xs text-slate-400 font-mono">
+                      ({paymentRequestsTotal} {isAr ? 'طلب' : 'items'})
+                    </span>
                   </div>
                 </div>
 
@@ -2577,8 +2829,43 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                                     className="text-[10px] py-1 px-2 text-slate-300 border-slate-700 hover:bg-slate-800"
                                     title={isAr ? 'معاينة الإيصال' : 'View Receipt'}
                                   >
-                                    <Eye className="w-3.5 h-3.5 inline-block" />
+                                    <Eye className="w-3.5 h-3.5 inline-block mr-1 rtl:ml-1 text-slate-400" />
+                                    <span>{isAr ? 'الإيصال' : 'Receipt'}</span>
                                   </CButton>
+
+                                  {req.status === 'approved' && (
+                                    <CButton
+                                      color="primary"
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => {
+                                        const invObj = {
+                                          id: req.id,
+                                          invoice_number: `INV-${new Date(req.reviewed_at || req.created_at).toISOString().slice(0, 10).replace(/-/g, '')}-${req.id.slice(0, 6).toUpperCase()}`,
+                                          tenant: req.tenant,
+                                          tenant_name: req.tenant?.name || req.tenant_name,
+                                          tenant_code: req.tenant?.code || req.tenant_code,
+                                          plan_code: req.plan_code,
+                                          plan_name: req.plan_name,
+                                          amount: Number(req.submitted_amount || 0),
+                                          amount_paid: Number(req.submitted_amount || 0),
+                                          currency: req.currency || 'EGP',
+                                          payment_method: req.payment_method,
+                                          transaction_reference: req.transfer_reference,
+                                          transfer_reference: req.transfer_reference,
+                                          paid_at: req.reviewed_at || req.created_at,
+                                          renewal_date: req.tenant?.settings?.subscription?.expires_at,
+                                        };
+                                        setSelectedInvoiceForModal(invObj);
+                                        setIsInvoiceModalOpen(true);
+                                      }}
+                                      className="text-[10px] py-1 px-2 text-emerald-400 border-emerald-500/40 hover:bg-emerald-950/30 flex items-center gap-1 font-bold"
+                                      title={isAr ? 'معاينة وطباعة الفاتورة' : 'View & Print Invoice'}
+                                    >
+                                      <Receipt className="w-3.5 h-3.5 inline-block" />
+                                      <span>{isAr ? 'الفاتورة' : 'Invoice'}</span>
+                                    </CButton>
+                                  )}
 
                                   {req.status === 'pending' && (
                                     <>
@@ -3260,11 +3547,11 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                                 </span>
                               </CTableDataCell>
                               <CTableDataCell className="font-mono font-bold text-slate-100">
-                                {Number(inv.amount).toLocaleString()} {inv.currency || 'EGP'}
+                                {Number(inv.amount || inv.amount_paid || 0).toLocaleString()} {inv.currency || 'EGP'}
                               </CTableDataCell>
                               <CTableDataCell>
                                 <div className="text-[11px] font-semibold text-slate-300 capitalize">{inv.payment_method?.replace('_', ' ')}</div>
-                                <div className="text-[10px] text-slate-400 font-mono">Ref: {inv.transaction_reference}</div>
+                                <div className="text-[10px] text-slate-400 font-mono">Ref: {inv.transaction_reference || inv.transfer_reference}</div>
                               </CTableDataCell>
                               <CTableDataCell className="font-mono text-[11px] text-slate-300">
                                 {inv.paid_at ? new Date(inv.paid_at).toLocaleDateString() : (inv.created_at ? new Date(inv.created_at).toLocaleDateString() : '-')}
@@ -5388,7 +5675,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   </div>
                   <div className="text-slate-500 text-[11px] font-mono">
                     {isAr ? 'الرقم المرجعي: ' : 'Ref: '}
-                    <span>{selectedInvoiceForModal.transaction_reference}</span>
+                    <span>{selectedInvoiceForModal.transaction_reference || selectedInvoiceForModal.transfer_reference || '-'}</span>
                   </div>
                 </div>
               </div>
@@ -5421,7 +5708,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                         {isAr ? 'دورة اشتراك شهرية' : '1 Month'}
                       </td>
                       <td className="p-3 text-left rtl:text-left font-mono font-bold text-slate-900 text-sm">
-                        {Number(selectedInvoiceForModal.amount).toLocaleString()} {selectedInvoiceForModal.currency || 'EGP'}
+                        {Number(selectedInvoiceForModal.amount || selectedInvoiceForModal.amount_paid || 0).toLocaleString()} {selectedInvoiceForModal.currency || 'EGP'}
                       </td>
                     </tr>
                   </tbody>
@@ -5431,7 +5718,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                         {isAr ? 'المبلغ المسدد بالكامل:' : 'Total Amount Paid:'}
                       </td>
                       <td className="p-3 text-left rtl:text-left font-mono text-base font-black text-emerald-700">
-                        {Number(selectedInvoiceForModal.amount).toLocaleString()} {selectedInvoiceForModal.currency || 'EGP'}
+                        {Number(selectedInvoiceForModal.amount || selectedInvoiceForModal.amount_paid || 0).toLocaleString()} {selectedInvoiceForModal.currency || 'EGP'}
                       </td>
                     </tr>
                   </tfoot>

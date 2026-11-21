@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Scissors,
   ArrowRight,
@@ -18,6 +18,9 @@ import {
   ChevronUp,
   Zap,
   TrendingUp,
+  Calculator,
+  MessageCircle,
+  Check,
 } from 'lucide-react';
 import type { Language } from '../../types';
 import { api } from '../../api/client';
@@ -77,6 +80,66 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
 
   const [activePage, setActivePage] = useState<string>(currentPage);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+
+  // Interactive Fabric Savings Calculator state
+  const [calcMonthlyPieces, setCalcMonthlyPieces] = useState<number>(25000);
+  const [calcFabricCostPerPiece, setCalcFabricCostPerPiece] = useState<number>(65);
+  const [calcCurrentWastePercent, setCalcCurrentWastePercent] = useState<number>(14);
+
+  const calcResults = useMemo(() => {
+    const totalFabricBudget = calcMonthlyPieces * calcFabricCostPerPiece;
+    const currentWasteCost = totalFabricBudget * (calcCurrentWastePercent / 100);
+    // GarmentOS reduces fabric waste by ~65% via smart markers and ply calculation
+    const monthlySavings = currentWasteCost * 0.65;
+    const yearlySavings = monthlySavings * 12;
+    const savedMeters = Math.round((monthlySavings / calcFabricCostPerPiece) * 1.25);
+    return {
+      totalFabricBudget,
+      currentWasteCost,
+      monthlySavings: Math.round(monthlySavings),
+      yearlySavings: Math.round(yearlySavings),
+      savedMeters,
+    };
+  }, [calcMonthlyPieces, calcFabricCostPerPiece, calcCurrentWastePercent]);
+
+  // Live Real-Time Market Activity Ticker
+  const liveTickerItems = useMemo(
+    () => [
+      {
+        id: 1,
+        text: isAr ? 'طلب قص 2,500 قطعة قطن سينجل جيرسي متاح الآن في بورصة وصلة ورش' : 'New cutting RFQ: 2,500 pcs Single Jersey open on Waslat Worsh',
+        tag: isAr ? 'وصلة ورش' : 'Marketplace',
+        badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+      },
+      {
+        id: 2,
+        text: isAr ? 'مصنع النخبة اعتمد أمر تشغيل 5,000 قطعة بتتبع باركود الحزم' : 'El-Nokhba Factory approved 5,000 pcs via barcode bundle routing',
+        tag: isAr ? 'صالة القص' : 'Cutting Floor',
+        badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+      },
+      {
+        id: 3,
+        text: isAr ? 'تحقيق كفاءة تعشيق 91.8% وتوفير 19% هالك أقمشة في صالة العاشر' : 'Marker yield 91.8% achieved, cutting fabric waste by 19% in 10th Ramadan',
+        tag: isAr ? 'هندسة الفرش' : 'Marker Yield',
+        badgeClass: 'bg-blue-500/20 text-blue-300 border-blue-500/40',
+      },
+      {
+        id: 4,
+        text: isAr ? 'مصنع ملابس انضم إلى باقة المجموعات الصناعية الكبرى (Enterprise VIP)' : 'Garment exporter upgraded to Enterprise VIP Apparel Group Tier',
+        tag: isAr ? 'VIP حصري' : 'Enterprise VIP',
+        badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+      },
+    ],
+    [isAr]
+  );
+  const [currentTickerIdx, setCurrentTickerIdx] = useState(0);
+
+  React.useEffect(() => {
+    const t = setInterval(() => {
+      setCurrentTickerIdx((prev) => (prev + 1) % liveTickerItems.length);
+    }, 4500);
+    return () => clearInterval(t);
+  }, [liveTickerItems.length]);
 
   // Quick Demo Request form state
   const [demoFactoryName, setDemoFactoryName] = useState('');
@@ -250,6 +313,20 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
             >
               <span>{isAr ? 'طلب عرض توضيحي (Demo)' : 'Request Live Demo'}</span>
             </button>
+
+            <a
+              href={`https://wa.me/201220821706?text=${encodeURIComponent(
+                isAr
+                  ? 'مرحباً، أود استشارة سريعة بخصوص تطبيق منظومة GarmentOS Cloud لمصنع ملابس، وحساب الوفر المتوقع في صالة القص.'
+                  : 'Hello, I would like a quick consultation regarding GarmentOS Cloud for my garment factory.'
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+              className="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm transition-all flex items-center gap-2 cursor-pointer shadow-md shadow-emerald-950/40"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>{isAr ? 'محادثة واتساب فورية' : 'Instant WhatsApp'}</span>
+            </a>
           </div>
 
           {/* Trust Badges */}
@@ -265,6 +342,25 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
             <div className="flex items-center gap-1.5">
               <Zap className="w-3.5 h-3.5 text-amber-300" />
               <span>{isAr ? 'بدون سيرفرات — يعمل من أي تابلت أو متصفح' : 'Zero Local Servers — 100% Cloud'}</span>
+            </div>
+          </div>
+
+          {/* Live Real-Time Market Activity Ticker */}
+          <div className="pt-4 max-w-2xl mx-auto">
+            <div className="flex items-center justify-center gap-2.5 px-4 py-2 rounded-2xl bg-black/40 backdrop-blur-md border border-white/15 text-xs text-slate-200 shadow-md">
+              <span className="flex items-center gap-1.5 font-black text-emerald-400 shrink-0">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                <span>{isAr ? 'النبض الحي' : 'Live Pulse'}</span>
+              </span>
+              <span className="text-white/30">•</span>
+              <div className="flex items-center gap-2 truncate">
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${liveTickerItems[currentTickerIdx].badgeClass}`}>
+                  {liveTickerItems[currentTickerIdx].tag}
+                </span>
+                <span className="truncate text-slate-100 font-medium text-[11px] sm:text-xs">
+                  {liveTickerItems[currentTickerIdx].text}
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -335,6 +431,164 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
               </p>
             </div>
           ))}
+        </div>
+      </section>
+
+      {/* 3.5 Interactive Fabric & Cutting Savings Calculator */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950/70 to-slate-950 border border-indigo-500/30 p-8 sm:p-12 text-white shadow-2xl space-y-8">
+          <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 pb-6 border-b border-white/10">
+            <div className="space-y-2 max-w-2xl">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-[11px] font-bold text-emerald-300">
+                <Calculator className="w-3.5 h-3.5 text-emerald-400" />
+                <span>{isAr ? 'حاسبة وفر تكلفة صالة القص والأقمشة التفاعلية' : 'Interactive Fabric & Cutting ROI Calculator'}</span>
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-black font-sans leading-tight">
+                {isAr ? (
+                  <>احسب بالأرقام كم سيوفر نظام <span className="text-emerald-400">GarmentOS</span> لمصنعك شهرياً وسنوياً</>
+                ) : (
+                  <>Calculate Your Real Savings with <span className="text-emerald-400">GarmentOS</span></>
+                )}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                {isAr
+                  ? 'حرّك المؤشرات أدناه وفقاً لطاقة مصنعك وتكلفة الخامات لترى فورياً حجم التوفير المالي المحقق من تقليل هالك الأقمشة وضبط التعشيق.'
+                  : 'Adjust sliders according to your factory scale to project monthly and yearly fabric waste savings.'}
+              </p>
+            </div>
+
+            <div className="shrink-0 flex items-center gap-3">
+              <a
+                href={`https://wa.me/201220821706?text=${encodeURIComponent(
+                  `مرحباً، قمت بتجربة حاسبة الوفر على الموقع بطاقة ${calcMonthlyPieces.toLocaleString()} قطعة شهرياً بنتيجة وفر متوقعة ${calcResults.monthlySavings.toLocaleString()} ج.م، وأرغب في مناقشة التفاصيل وتطبيق المنظومة.`
+                )}`}
+                target="_blank"
+                rel="noreferrer"
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-emerald-950/40 transition-all cursor-pointer"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>{isAr ? 'احجز استشارة لحساب الوفر بدقة' : 'Book ROI Consultation'}</span>
+              </a>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            {/* Controls Sliders (Left / 7 cols) */}
+            <div className="lg:col-span-7 space-y-6 bg-white/5 p-6 rounded-2xl border border-white/10">
+              {/* Slider 1: Monthly Pieces */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span className="text-slate-300">{isAr ? 'طاقة المصنع المستهدفة شهرياً:' : 'Target Monthly Production:'}</span>
+                  <span className="font-mono text-emerald-400 text-sm font-black">{calcMonthlyPieces.toLocaleString()} {isAr ? 'قطعة' : 'pcs'}</span>
+                </div>
+                <input
+                  type="range"
+                  min="5000"
+                  max="150000"
+                  step="5000"
+                  value={calcMonthlyPieces}
+                  onChange={(e) => setCalcMonthlyPieces(Number(e.target.value))}
+                  className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-500"
+                />
+                <div className="flex justify-between text-[10px] text-slate-400 font-mono">
+                  <span>5,000</span>
+                  <span>75,000</span>
+                  <span>150,000+</span>
+                </div>
+              </div>
+
+              {/* Slider 2: Fabric Cost per Piece */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span className="text-slate-300">{isAr ? 'متوسط تكلفة قماش القطعة الواحدة:' : 'Avg. Fabric Cost per Piece:'}</span>
+                  <span className="font-mono text-indigo-300 text-sm font-black">{calcFabricCostPerPiece} {isAr ? 'ج.م' : 'EGP'}</span>
+                </div>
+                <input
+                  type="range"
+                  min="20"
+                  max="250"
+                  step="5"
+                  value={calcFabricCostPerPiece}
+                  onChange={(e) => setCalcFabricCostPerPiece(Number(e.target.value))}
+                  className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+                />
+                <div className="flex justify-between text-[10px] text-slate-400 font-mono">
+                  <span>20 ج.م</span>
+                  <span>135 ج.م</span>
+                  <span>250 ج.م</span>
+                </div>
+              </div>
+
+              {/* Slider 3: Current Waste Percent */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span className="text-slate-300">{isAr ? 'نسبة الهدر الحالية في صالة القص (التقديرية):' : 'Current Cutting Waste Percentage:'}</span>
+                  <span className="font-mono text-rose-400 text-sm font-black">{calcCurrentWastePercent}%</span>
+                </div>
+                <input
+                  type="range"
+                  min="6"
+                  max="25"
+                  step="1"
+                  value={calcCurrentWastePercent}
+                  onChange={(e) => setCalcCurrentWastePercent(Number(e.target.value))}
+                  className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-rose-500"
+                />
+                <div className="flex justify-between text-[10px] text-slate-400 font-mono">
+                  <span>6% (ممتاز)</span>
+                  <span>14% (متوسط)</span>
+                  <span>25% (مرتفع جداً)</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Live Projected Savings Output Card (Right / 5 cols) */}
+            <div className="lg:col-span-5 p-6 rounded-2xl bg-gradient-to-br from-emerald-950/80 via-slate-900 to-slate-900 border-2 border-emerald-500/40 space-y-5 text-center shadow-xl">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300 block mb-1">
+                  {isAr ? 'الوفر المالي الشهري المباشر' : 'Projected Monthly Net Savings'}
+                </span>
+                <div className="text-4xl sm:text-5xl font-black text-emerald-400 font-mono">
+                  {calcResults.monthlySavings.toLocaleString()}
+                  <span className="text-sm font-normal text-slate-300 ms-1.5">{isAr ? 'ج.م / شهرياً' : 'EGP/mo'}</span>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-white/5 border border-white/10 space-y-1">
+                <span className="text-[11px] text-slate-300 block">{isAr ? 'الوفر السنوي المتوقع لمصنعك:' : 'Estimated Annual Savings:'}</span>
+                <span className="text-2xl font-black text-amber-300 font-mono">
+                  {calcResults.yearlySavings.toLocaleString()} {isAr ? 'ج.م' : 'EGP'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-start text-[11px] text-slate-300 pt-2 border-t border-white/10">
+                <div className="flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>{isAr ? `توفير ~${calcResults.savedMeters.toLocaleString()} متر قماش` : `~${calcResults.savedMeters.toLocaleString()} meters saved`}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>{isAr ? 'تأمين أمانات العملاء (CMT)' : 'CMT Custody Protection'}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>{isAr ? 'ضبط أجور العمال بالباركود' : 'Piece-rate payroll audit'}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>{isAr ? 'تتبع فوري بدون تأخير' : 'Real-time floor visibility'}</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onOpenRegister('professional')}
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-950/50 cursor-pointer transition-all"
+              >
+                {isAr ? 'ابدأ تحصيل هذا الوفر وسجل حساب مصنعك الآن ←' : 'Start Saving & Register Factory Account →'}
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   CRow,
   CCol,
@@ -247,6 +247,8 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
   const [pendingNotificationCount, setPendingNotificationCount] = useState<number>(0);
   const [isNotificationMenuOpen, setIsNotificationMenuOpen] = useState(false);
   const [latestIncomingRequests, setLatestIncomingRequests] = useState<any[]>([]);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [commandQuery, setCommandQuery] = useState('');
   const knownPendingIdsRef = useRef<Set<string>>(new Set());
   const isInitialPollRef = useRef<boolean>(true);
 
@@ -390,6 +392,111 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
       setIsPaymentRequestsLoading(false);
     }
   };
+
+  // Keyboard shortcut listener for Command Palette (Ctrl + K / Cmd + K)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+      } else if (e.key === 'Escape' && isCommandPaletteOpen) {
+        setIsCommandPaletteOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isCommandPaletteOpen]);
+
+  const allCommandItems: Array<{
+    title: string;
+    subtitle: string;
+    icon: React.ReactNode;
+    badge?: string;
+    action: () => void;
+    keywords: string[];
+  }> = useMemo(
+    () => [
+      {
+        title: isAr ? 'طابور السداد والاعتماد (طلبات إنستاباي والتحويلات)' : 'Payment Approvals Queue',
+        subtitle: isAr ? 'مراجعة وتدقيق إيصالات السداد وتفعيل المصانع فورياً' : 'Audit transfer receipts and activate tenants',
+        icon: <CreditCard className="w-4 h-4" />,
+        badge: pendingNotificationCount > 0 ? `${pendingNotificationCount} ${isAr ? 'معلق' : 'pending'}` : undefined,
+        action: () => {
+          setActiveTab('subscriptions');
+          setPaymentRequestsSubTab('queue');
+        },
+        keywords: ['سداد', 'دفع', 'انستاباي', 'تحويل', 'إيصال', 'payment', 'approval', 'instapay', 'receipt'],
+      },
+      {
+        title: isAr ? 'لوحة المؤشرات العامة والعمليات السحابية' : 'Platform Operations & Metrics',
+        subtitle: isAr ? 'نظرة شاملة على الإيرادات والمصانع والنشاط الحي' : 'Executive metrics, revenue and health',
+        icon: <LayoutDashboard className="w-4 h-4" />,
+        action: () => setActiveTab('overview'),
+        keywords: ['رئيسية', 'مؤشرات', 'إحصائيات', 'إيرادات', 'overview', 'dashboard', 'metrics'],
+      },
+      {
+        title: isAr ? 'دليل المصانع والمنشآت المسجلة' : 'Tenants & Factories Directory',
+        subtitle: isAr ? 'إدارة حسابات المصانع وصلاحيات الباقات وتعديل البيانات' : 'Manage factory accounts and plan tiers',
+        icon: <Building2 className="w-4 h-4" />,
+        action: () => setActiveTab('tenants'),
+        keywords: ['مصانع', 'شركات', 'مستأجرين', 'عملاء', 'tenants', 'factories'],
+      },
+      {
+        title: isAr ? 'سجل الفواتير والإيصالات الرسمية' : 'Invoices & Receipts Archive',
+        subtitle: isAr ? 'أرشيف الفواتير الضريبية وسندات القبض المعتمدة' : 'Tax invoices and verified receipts',
+        icon: <Receipt className="w-4 h-4" />,
+        action: () => setActiveTab('invoices'),
+        keywords: ['فواتير', 'إيصالات', 'سندات', 'فاتورة', 'invoices', 'receipts'],
+      },
+      {
+        title: isAr ? 'إدارة باقات ERP وبورصة وصلة ورش' : 'Packages & Pricing Manager',
+        subtitle: isAr ? 'تعديل أسعار الباقات وصلاحياتها ونسب الخصم' : 'Edit pricing tiers and package features',
+        icon: <Package className="w-4 h-4" />,
+        action: () => setActiveTab('ww_packages'),
+        keywords: ['باقات', 'تسعير', 'أسعار', 'packages', 'pricing', 'tiers'],
+      },
+      {
+        title: isAr ? 'كتالوج الميزات والصلاحيات السحابية' : 'Features & Permissions Catalog',
+        subtitle: isAr ? 'ضبط الصلاحيات المخصصة لكل باقة ومحددات الاستهلاك' : 'Configure SaaS feature flags and meters',
+        icon: <Layers className="w-4 h-4" />,
+        action: () => setActiveTab('saas_features'),
+        keywords: ['ميزات', 'صلاحيات', 'كتالوج', 'features', 'permissions'],
+      },
+      {
+        title: isAr ? 'إدارة النطاقات والمتاجر الإلكترونية' : 'Custom Domains & Routing',
+        subtitle: isAr ? 'ربط وتفعيل الدومينات المخصصة لمتاجر المصانع' : 'Manage custom domain SSL and DNS',
+        icon: <Globe className="w-4 h-4" />,
+        action: () => setActiveTab('domains'),
+        keywords: ['نطاقات', 'دومين', 'متاجر', 'domains', 'dns', 'ssl'],
+      },
+      {
+        title: isAr ? 'سجل الرقابة والتدقيق والأمان' : 'Security & Audit Logs',
+        subtitle: isAr ? 'تتبع العمليات الحساسة وعزل البيانات ومحاولات الدخول' : 'Security audit trail and tenant isolation',
+        icon: <ShieldCheck className="w-4 h-4" />,
+        action: () => setActiveTab('audit'),
+        keywords: ['أمان', 'رقابة', 'تدقيق', 'سجل', 'audit', 'security', 'logs'],
+      },
+      {
+        title: isAr ? 'إعدادات الدفع وإنستاباي والتحويلات' : 'Payment Gateways & InstaPay Settings',
+        subtitle: isAr ? 'إدارة بيانات حساب إنستاباي والحسابات البنكية لاستقبال التحويلات' : 'Configure InstaPay address and bank accounts',
+        icon: <Sliders className="w-4 h-4" />,
+        action: () => setActiveTab('payment_settings'),
+        keywords: ['إعدادات', 'انستاباي', 'بوابات', 'حسابات', 'gateways', 'instapay', 'bank'],
+      },
+    ],
+    [isAr, pendingNotificationCount]
+  );
+
+  const filteredCommandItems = useMemo(() => {
+    const q = commandQuery.trim().toLowerCase();
+    if (!q) return allCommandItems;
+    return allCommandItems.filter(
+      (item) =>
+        item.title.toLowerCase().includes(q) ||
+        item.subtitle.toLowerCase().includes(q) ||
+        item.keywords.some((kw: string) => kw.includes(q))
+    );
+  }, [allCommandItems, commandQuery]);
 
   const handleOpenReceipt = async (requestId: string) => {
     try {
@@ -1179,6 +1286,20 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-2 sm:gap-2.5">
+            {/* Quick Command Palette Search Button */}
+            <button
+              type="button"
+              onClick={() => setIsCommandPaletteOpen(true)}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-indigo-400 dark:hover:border-indigo-500 transition-all text-xs cursor-pointer shadow-xs"
+              title={isAr ? 'بحث سريع في المنظومة (Ctrl + K)' : 'Quick Search (Ctrl + K)'}
+            >
+              <Search className="w-3.5 h-3.5 text-indigo-500" />
+              <span className="hidden md:inline text-[11px] font-semibold">{isAr ? 'بحث سريع...' : 'Quick Search...'}</span>
+              <kbd className="hidden lg:inline-block px-1.5 py-0.5 text-[9px] font-mono font-bold bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-700 text-slate-400">
+                Ctrl K
+              </kbd>
+            </button>
+
             {/* Real-time Audio Alert Toggle & Test Chime */}
             <div className="hidden sm:flex items-center gap-1 bg-slate-200/60 dark:bg-slate-800/60 p-1 rounded-xl border border-slate-300 dark:border-slate-700/60">
               <button
@@ -5992,6 +6113,90 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
           </CButton>
         </CModalFooter>
       </CModal>
+
+      {/* EXECUTIVE COMMAND PALETTE (CTRL + K) */}
+      {isCommandPaletteOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150"
+          onClick={() => setIsCommandPaletteOpen(false)}
+        >
+          <div
+            className={`w-full max-w-xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col ${
+              isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'
+            }`}
+            dir={isAr ? 'rtl' : 'ltr'}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Search Input */}
+            <div className={`flex items-center gap-3 p-4 border-b ${isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-100 bg-slate-50/50'}`}>
+              <Search className="w-5 h-5 text-indigo-500 shrink-0" />
+              <input
+                type="text"
+                autoFocus
+                value={commandQuery}
+                onChange={(e) => setCommandQuery(e.target.value)}
+                placeholder={isAr ? 'اكتب للبحث أو التنقل السريع في المنظومة (مثال: سداد، مصانع، فواتير)...' : 'Type to search or jump to section...'}
+                className="w-full bg-transparent text-sm font-semibold focus:outline-none placeholder-slate-400"
+              />
+              <kbd
+                onClick={() => setIsCommandPaletteOpen(false)}
+                className="px-2 py-0.5 text-[10px] font-mono font-bold bg-slate-200 dark:bg-slate-800 rounded border border-slate-300 dark:border-slate-700 text-slate-500 cursor-pointer"
+              >
+                ESC
+              </kbd>
+            </div>
+
+            {/* Command Palette List */}
+            <div className="max-h-80 overflow-y-auto p-2 space-y-1 text-xs">
+              {filteredCommandItems.length === 0 ? (
+                <div className="p-8 text-center text-slate-400">
+                  {isAr ? 'لا توجد نتائج مطابقة لبحثك' : 'No matching results'}
+                </div>
+              ) : (
+                filteredCommandItems.map((item: any, idx: number) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => {
+                      item.action();
+                      setIsCommandPaletteOpen(false);
+                      setCommandQuery('');
+                    }}
+                    className={`w-full flex items-center justify-between p-3 rounded-xl text-start cursor-pointer transition-colors group ${
+                      isDark ? 'hover:bg-indigo-950/40' : 'hover:bg-indigo-50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className={`p-2 rounded-lg transition-colors group-hover:bg-indigo-600 group-hover:text-white ${
+                        isDark ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'
+                      }`}>
+                        {item.icon}
+                      </div>
+                      <div>
+                        <div className="font-bold text-slate-900 dark:text-white text-xs">{item.title}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">{item.subtitle}</div>
+                      </div>
+                    </div>
+                    {item.badge && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                ))
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className={`p-2.5 border-t text-[11px] text-slate-500 flex items-center justify-between ${
+              isDark ? 'bg-slate-950/40 border-slate-800' : 'bg-slate-50 border-slate-100'
+            }`}>
+              <span>{isAr ? 'اضغط Enter أو انقر للتنقل الفوري • ESC للإغلاق' : 'Press Enter or click to jump • ESC to close'}</span>
+              <span className="font-mono text-[10px] text-indigo-500 font-bold">GarmentOS Spotlight</span>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

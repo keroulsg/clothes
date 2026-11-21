@@ -1868,84 +1868,115 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                   </div>
                 )}
 
-                {/* Metrics Cards Grid - Modern CoreUI Widget Cards */}
-                <CRow className="g-4">
-                  <CCol xs={12} sm={6} lg={3}>
-                    <CCard className={`rounded-2xl shadow-sm border border-t-4 border-t-indigo-600 transition-all ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
-                      <CCardBody className="p-5">
-                        <div className="flex items-center justify-between mb-3">
-                          <span className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'إجمالي المصانع' : 'Total Tenants'}</span>
-                          <div className="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-500 dark:text-indigo-400 flex items-center justify-center shadow-sm">
-                            <Building2 className="w-5 h-5" />
-                          </div>
-                        </div>
-                        <div className={`text-3xl font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>{metrics.total_tenants}</div>
-                        <div className={`text-[11px] mt-1.5 flex items-center gap-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                          <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
-                          <span>{isAr ? 'منشآت ومصانع مسجلة بالمنصة' : 'Registered tenants'}</span>
-                        </div>
-                      </CCardBody>
-                    </CCard>
-                  </CCol>
+                {/* Metrics Cards Grid - Next-Gen Mission Control Glass Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {/* Card 1: Total Tenants */}
+                  <div
+                    onClick={() => setActiveTab('tenants')}
+                    className="p-5 rounded-3xl bg-gradient-to-br from-indigo-950/30 via-slate-900/80 to-slate-900/80 dark:from-indigo-950/40 dark:via-slate-950 dark:to-slate-900 border border-indigo-500/30 hover:border-indigo-500/60 transition-all duration-200 shadow-xl hover:-translate-y-0.5 cursor-pointer group"
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-300/90">
+                        {isAr ? 'إجمالي المصانع' : 'Total Tenants'}
+                      </span>
+                      <div className="w-10 h-10 rounded-2xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center border border-indigo-500/30 group-hover:scale-110 transition-transform">
+                        <Building2 className="w-5 h-5" />
+                      </div>
+                    </div>
+                    <div className="text-3xl font-black text-white font-mono tracking-tight">
+                      {metrics.total_tenants}
+                    </div>
+                    <div className="text-[11px] mt-2 flex items-center justify-between text-indigo-200/70 pt-2 border-t border-indigo-500/10">
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-indigo-400"></span>
+                        <span>{isAr ? 'منشآت ومصانع مسجلة' : 'Registered factories'}</span>
+                      </div>
+                      <span className="font-mono text-[10px] bg-indigo-500/20 text-indigo-300 px-1.5 py-0.5 rounded-full font-bold">ERP v3.2</span>
+                    </div>
+                  </div>
 
-                  <CCol xs={12} sm={6} lg={3}>
-                    <CCard className={`rounded-2xl shadow-sm border border-t-4 border-t-emerald-500 transition-all ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
-                      <CCardBody className="p-5">
-                        <div className="flex items-center justify-between mb-3">
-                          <span className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'اشتراكات نشطة' : 'Active Subscriptions'}</span>
-                          <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-500 dark:text-emerald-400 flex items-center justify-center shadow-sm">
-                            <CheckCircle2 className="w-5 h-5" />
-                          </div>
-                        </div>
-                        <div className="text-3xl font-black text-emerald-500 dark:text-emerald-400">{metrics.active_subscribers ?? metrics.active_tenants}</div>
-                        <div className="text-[11px] text-emerald-600 dark:text-emerald-400/90 mt-1.5 flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                          <span>{isAr ? 'سداد مفعل ومعتمد رسمياً' : 'Paid & active status'}</span>
-                        </div>
-                      </CCardBody>
-                    </CCard>
-                  </CCol>
+                  {/* Card 2: Active Subscriptions */}
+                  <div
+                    onClick={() => setActiveTab('subscriptions')}
+                    className="p-5 rounded-3xl bg-gradient-to-br from-emerald-950/30 via-slate-900/80 to-slate-900/80 dark:from-emerald-950/40 dark:via-slate-950 dark:to-slate-900 border border-emerald-500/30 hover:border-emerald-500/60 transition-all duration-200 shadow-xl hover:-translate-y-0.5 cursor-pointer group"
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300/90">
+                        {isAr ? 'اشتراكات نشطة' : 'Active Subscriptions'}
+                      </span>
+                      <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-500/30 group-hover:scale-110 transition-transform">
+                        <CheckCircle2 className="w-5 h-5" />
+                      </div>
+                    </div>
+                    <div className="text-3xl font-black text-emerald-400 font-mono tracking-tight">
+                      {metrics.active_subscribers ?? metrics.active_tenants}
+                    </div>
+                    <div className="text-[11px] mt-2 flex items-center justify-between text-emerald-200/70 pt-2 border-t border-emerald-500/10">
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span>{isAr ? 'سداد معتمد ومفعل' : 'Verified active'}</span>
+                      </div>
+                      <span className="font-mono text-[10px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded-full font-bold">100% Locked</span>
+                    </div>
+                  </div>
 
-                  <CCol xs={12} sm={6} lg={3}>
-                    <CCard className={`rounded-2xl shadow-sm border border-t-4 border-t-amber-500 transition-all ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
-                      <CCardBody className="p-5">
-                        <div className="flex items-center justify-between mb-3">
-                          <span className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'طلبات سداد بالانتظار' : 'Pending Approvals'}</span>
-                          <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-500 dark:text-amber-400 flex items-center justify-center shadow-sm">
-                            <CreditCard className="w-5 h-5" />
-                          </div>
-                        </div>
-                        <div className="text-3xl font-black text-amber-500">
-                          {metrics.pending_payment_reviews ?? 0}
-                        </div>
-                        <div className="text-[11px] text-amber-500/90 mt-1.5 flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
-                          <span>{isAr ? 'إيصالات تحتاج مراجعة واعتماد المشرف' : 'Receipts awaiting audit'}</span>
-                        </div>
-                      </CCardBody>
-                    </CCard>
-                  </CCol>
+                  {/* Card 3: Pending Approvals */}
+                  <div
+                    onClick={() => {
+                      setActiveTab('subscriptions');
+                      setPaymentRequestsSubTab('queue');
+                    }}
+                    className={`p-5 rounded-3xl bg-gradient-to-br from-amber-950/30 via-slate-900/80 to-slate-900/80 dark:from-amber-950/40 dark:via-slate-950 dark:to-slate-900 border transition-all duration-200 shadow-xl hover:-translate-y-0.5 cursor-pointer group ${
+                      (metrics.pending_payment_reviews ?? 0) > 0 ? 'border-amber-500/50 ring-1 ring-amber-500/30' : 'border-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300/90">
+                        {isAr ? 'طابور مراجعة السداد' : 'Pending Audit'}
+                      </span>
+                      <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30 group-hover:scale-110 transition-transform">
+                        <CreditCard className="w-5 h-5" />
+                      </div>
+                    </div>
+                    <div className="text-3xl font-black text-amber-400 font-mono tracking-tight">
+                      {metrics.pending_payment_reviews ?? 0}
+                    </div>
+                    <div className="text-[11px] mt-2 flex items-center justify-between text-amber-200/70 pt-2 border-t border-amber-500/10">
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+                        <span>{isAr ? 'إيصالات تحتاج مراجعة' : 'Receipts pending'}</span>
+                      </div>
+                      <span className="font-mono text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded-full font-bold">
+                        {isAr ? 'فتح الطابور ←' : 'Review →'}
+                      </span>
+                    </div>
+                  </div>
 
-                  <CCol xs={12} sm={6} lg={3}>
-                    <CCard className={`rounded-2xl shadow-sm border border-t-4 border-t-teal-500 transition-all ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
-                      <CCardBody className="p-5">
-                        <div className="flex items-center justify-between mb-3">
-                          <span className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isAr ? 'إجمالي الإيراد المعتمد' : 'Verified Revenue'}</span>
-                          <div className="w-10 h-10 rounded-xl bg-teal-500/15 text-teal-500 dark:text-teal-400 flex items-center justify-center shadow-sm">
-                            <DollarSign className="w-5 h-5" />
-                          </div>
-                        </div>
-                        <div className="text-3xl font-black text-teal-500 font-mono">
-                          {Number(metrics.verified_revenue || 0).toLocaleString()} <span className="text-xs font-normal">ج.م</span>
-                        </div>
-                        <div className={`text-[11px] mt-1.5 flex items-center gap-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                          <span className="w-2 h-2 rounded-full bg-teal-500"></span>
-                          <span>{isAr ? 'محصل ومعتمد عبر إنستاباي/البنك' : 'Verified bank/InstaPay'}</span>
-                        </div>
-                      </CCardBody>
-                    </CCard>
-                  </CCol>
-                </CRow>
+                  {/* Card 4: Verified Revenue */}
+                  <div
+                    onClick={() => setActiveTab('invoices')}
+                    className="p-5 rounded-3xl bg-gradient-to-br from-teal-950/30 via-slate-900/80 to-slate-900/80 dark:from-teal-950/40 dark:via-slate-950 dark:to-slate-900 border border-teal-500/30 hover:border-teal-500/60 transition-all duration-200 shadow-xl hover:-translate-y-0.5 cursor-pointer group"
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-teal-300/90">
+                        {isAr ? 'إجمالي الإيراد المعتمد' : 'Verified Revenue'}
+                      </span>
+                      <div className="w-10 h-10 rounded-2xl bg-teal-500/20 text-teal-400 flex items-center justify-center border border-teal-500/30 group-hover:scale-110 transition-transform">
+                        <DollarSign className="w-5 h-5" />
+                      </div>
+                    </div>
+                    <div className="text-3xl font-black text-teal-400 font-mono tracking-tight">
+                      {Number(metrics.verified_revenue || 0).toLocaleString()} <span className="text-xs font-normal text-slate-300">ج.م</span>
+                    </div>
+                    <div className="text-[11px] mt-2 flex items-center justify-between text-teal-200/70 pt-2 border-t border-teal-500/10">
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-teal-400"></span>
+                        <span>{isAr ? 'محصل ومعتمد رسمياً' : 'Audited bank receipts'}</span>
+                      </div>
+                      <span className="font-mono text-[10px] bg-teal-500/20 text-teal-300 px-1.5 py-0.5 rounded-full font-bold">InstaPay / Wire</span>
+                    </div>
+                  </div>
+                </div>
 
                 {/* Quick Shortcuts Bar - Modern CoreUI Style */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -2096,32 +2127,32 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                         {isAr ? 'إدارة الباقات والتسعير ←' : 'Manage Packages & Pricing →'}
                       </button>
                     </div>
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                      <CCard className={`rounded-2xl p-4 border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
-                        <span className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{isAr ? 'مصانع ERP النشطة' : 'Active ERP Factories'}</span>
-                        <span className="text-2xl font-black text-indigo-400 mt-1 block">{saasMetrics.total_erp_subscribers ?? 0}</span>
-                        <span className={`text-[11px] mt-1 block ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>{isAr ? 'نظام تشغيل وتصنيع متكامل' : 'Full manufacturing ERP'}</span>
-                      </CCard>
-                      <CCard className={`rounded-2xl p-4 border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
-                        <span className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{isAr ? 'مشتركو سوق وصلة ورش' : 'Waslat Worsh Requesters'}</span>
-                        <span className="text-2xl font-black text-amber-400 mt-1 block">{saasMetrics.total_waslat_subscribers ?? 0}</span>
-                        <span className={`text-[11px] mt-1 block ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>{isAr ? 'طالبو تشغيل مستقلون' : 'Independent requesters'}</span>
-                      </CCard>
-                      <CCard className={`rounded-2xl p-4 border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
-                        <span className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{isAr ? 'إيرادات آخر 30 يوماً' : '30-Day Revenue'}</span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                      <div className="p-4 rounded-2xl bg-slate-900/60 border border-indigo-500/20 hover:border-indigo-500/40 transition-all shadow-md">
+                        <span className="text-[11px] font-bold text-slate-400 block">{isAr ? 'مصانع ERP النشطة' : 'Active ERP Factories'}</span>
+                        <span className="text-2xl font-black text-indigo-400 mt-1 block font-mono">{saasMetrics.total_erp_subscribers ?? 0}</span>
+                        <span className="text-[10px] text-indigo-300/80 mt-1 block font-mono">{isAr ? 'نظام تشغيل وتصنيع متكامل' : 'Full manufacturing ERP'}</span>
+                      </div>
+                      <div className="p-4 rounded-2xl bg-slate-900/60 border border-amber-500/20 hover:border-amber-500/40 transition-all shadow-md">
+                        <span className="text-[11px] font-bold text-slate-400 block">{isAr ? 'مشتركو سوق وصلة ورش' : 'Waslat Worsh Requesters'}</span>
+                        <span className="text-2xl font-black text-amber-400 mt-1 block font-mono">{saasMetrics.total_waslat_subscribers ?? 0}</span>
+                        <span className="text-[10px] text-amber-300/80 mt-1 block font-mono">{isAr ? 'طالبو تشغيل مستقلون' : 'Independent requesters'}</span>
+                      </div>
+                      <div className="p-4 rounded-2xl bg-slate-900/60 border border-emerald-500/20 hover:border-emerald-500/40 transition-all shadow-md">
+                        <span className="text-[11px] font-bold text-slate-400 block">{isAr ? 'إيرادات آخر 30 يوماً' : '30-Day Revenue'}</span>
                         <span className="text-2xl font-black text-emerald-400 mt-1 block font-mono">
                           {Number(saasMetrics.monthly_approved_revenue || 0).toLocaleString()} <span className="text-xs font-normal">ج.م</span>
                         </span>
-                        <span className={`text-[11px] mt-1 block ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>{isAr ? 'سدادات معتمدة حديثاً' : 'Approved payments'}</span>
-                      </CCard>
-                      <CCard className={`rounded-2xl p-4 border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-300'}`}>
-                        <span className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{isAr ? 'طلبات سداد بالانتظار' : 'Pending Payment Approvals'}</span>
+                        <span className="text-[10px] text-emerald-300/80 mt-1 block font-mono">{isAr ? 'سدادات معتمدة حديثاً' : 'Approved payments'}</span>
+                      </div>
+                      <div className="p-4 rounded-2xl bg-slate-900/60 border border-rose-500/20 hover:border-rose-500/40 transition-all shadow-md">
+                        <span className="text-[11px] font-bold text-slate-400 block">{isAr ? 'طلبات سداد بالانتظار' : 'Pending Payment Approvals'}</span>
                         <div className="flex items-center justify-between mt-1">
-                          <span className="text-2xl font-black text-rose-400">{saasMetrics.pending_payments_count ?? 0}</span>
+                          <span className="text-2xl font-black text-rose-400 font-mono">{saasMetrics.pending_payments_count ?? 0}</span>
                           <span className="text-xs font-mono text-slate-400">({Number(saasMetrics.pending_payments_amount || 0).toLocaleString()} ج.م)</span>
                         </div>
-                        <span className={`text-[11px] mt-1 block ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>{isAr ? 'تتطلب مراجعة إيصال التحويل' : 'Receipt audit queue'}</span>
-                      </CCard>
+                        <span className="text-[10px] text-rose-300/80 mt-1 block font-mono">{isAr ? 'تتطلب مراجعة إيصال التحويل' : 'Receipt audit queue'}</span>
+                      </div>
                     </div>
                   </div>
                 )}

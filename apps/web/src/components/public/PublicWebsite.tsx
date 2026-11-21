@@ -16,7 +16,6 @@ import {
   HelpCircle,
   ChevronDown,
   ChevronUp,
-  Zap,
   TrendingUp,
   Calculator,
   MessageCircle,
@@ -271,32 +270,60 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   // Home Page View
   const renderHomeContent = () => (
     <div className="space-y-16 lg:space-y-24">
-      {/* 1. Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[var(--brand-primary)] via-[#5c0f1b] to-black px-4 sm:px-6 lg:px-8 pt-20 pb-28 text-center text-white">
-        <div className="absolute inset-0 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:24px_24px] opacity-10 pointer-events-none" />
+      {/* 1. Next-Gen Ultra-Modern Hero Section */}
+      <section className="relative overflow-hidden bg-[#070A0F] px-4 sm:px-6 lg:px-8 pt-20 pb-32 text-center text-white border-b border-slate-800/80">
+        {/* Futuristic Ambient Glow Orbs */}
+        <div className="absolute -top-40 left-1/2 -translate-x-1/2 w-[1000px] h-[500px] bg-gradient-to-r from-rose-950/40 via-indigo-950/40 to-rose-950/40 blur-[140px] rounded-full pointer-events-none" />
+        <div className="absolute top-1/3 -left-32 w-80 h-80 bg-rose-600/10 blur-[100px] rounded-full pointer-events-none" />
+        <div className="absolute top-1/3 -right-32 w-80 h-80 bg-indigo-600/10 blur-[100px] rounded-full pointer-events-none" />
+        
+        {/* Cyber Grid Matrix Overlay */}
+        <div className="absolute inset-0 bg-[linear-gradient(to_right,#ffffff08_1px,transparent_1px),linear-gradient(to_bottom,#ffffff08_1px,transparent_1px)] bg-[size:36px_36px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] pointer-events-none" />
 
-        <div className="max-w-4xl mx-auto space-y-6 relative z-10">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-white/20 bg-white/10 backdrop-blur-md text-xs font-semibold text-rose-100 shadow-sm">
-            <Sparkles className="w-4 h-4 text-amber-300" />
-            <span>{isAr ? 'المنظومة السحابية الأولى لصناعة الملابس في مصر والشرق الأوسط' : 'The First Cloud ERP Built for Apparel Manufacturers'}</span>
+        <div className="max-w-5xl mx-auto space-y-7 relative z-10">
+          {/* Tech Badge */}
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 backdrop-blur-xl text-xs font-semibold text-rose-200 shadow-lg shadow-rose-950/20">
+            <Sparkles className="w-4 h-4 text-amber-400 animate-pulse" />
+            <span className="font-mono text-[11px] tracking-wider uppercase text-rose-300">
+              {isAr ? 'المنظومة السحابية الذكية v3.2 • الجيل الجديد لمصانع وورش الملابس' : 'Next-Gen Apparel Cloud ERP • Architecture v3.2'}
+            </span>
           </div>
 
-          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-tight font-sans">
-            {isAr ? <span>تحكم كامل في <span className="text-rose-300">صالة القص</span>، مخازن الأقمشة، وعقود الـ CMT</span> : <span>Engineered Command for <span className="text-rose-300">Cutting Floors</span>, Fabric Stock & CMT</span>}
+          {/* Main Headline */}
+          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.2] font-sans">
+            {isAr ? (
+              <>
+                تحكم صناعي كامل في{' '}
+                <span className="bg-gradient-to-r from-rose-300 via-rose-400 to-amber-200 bg-clip-text text-transparent underline decoration-rose-500/40 underline-offset-8">
+                  صالة القص ومخازن الأقمشة
+                </span>{' '}
+                وعقود التشغيل CMT
+              </>
+            ) : (
+              <>
+                Engineered Command for{' '}
+                <span className="bg-gradient-to-r from-rose-300 via-rose-400 to-amber-200 bg-clip-text text-transparent">
+                  Cutting Floors, Fabric Stock
+                </span>{' '}
+                & CMT Contracts
+              </>
+            )}
           </h1>
 
-          <p className="text-sm sm:text-base text-rose-100/90 max-w-2xl mx-auto leading-relaxed">
+          {/* Subtitle */}
+          <p className="text-sm sm:text-base lg:text-lg text-slate-300 max-w-3xl mx-auto leading-relaxed">
             {isAr
-              ? 'منظومة صناعية سحابية متكاملة لضبط استهلاك الراقات وهندسة التعشيق، تتبع حزم الإنتاج بالباركود الذكي، عزل أمانات العملاء، وربط خط الإنتاج مباشرة بمتجرك الإلكتروني وبورصة صالات القص.'
-              : 'Eliminate fabric waste, optimize multi-ply markers, trace barcode bundles across lines, isolate customer custody materials, and power direct-to-consumer storefronts.'}
+              ? 'قلّل هادر الأقمشة بنسبة تصل إلى 22% عبر هندسة التعشيق المتقدمة، تتبّع آلاف حزم الإنتاج بباركود تسلسلي فوري، واعزل أمانات وخامات العملاء في عقود التشغيل للغير بدون اختلاط مخزني.'
+              : 'Eliminate fabric waste by up to 22%, trace serialized QR barcode bundles across lines, isolate customer custody inventory, and power direct-to-consumer storefronts from any browser.'}
           </p>
 
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
+          {/* High-Impact Actions */}
+          <div className="flex flex-wrap items-center justify-center gap-3.5 pt-2">
             <button
               onClick={() => onOpenRegister('professional')}
-              className="px-6 py-3 rounded-xl bg-white text-[var(--brand-primary)] font-black text-xs sm:text-sm hover:bg-rose-50 transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-black/30"
+              className="px-7 py-3.5 rounded-2xl bg-gradient-to-r from-rose-700 via-rose-600 to-rose-700 hover:from-rose-600 hover:to-rose-800 text-white font-black text-xs sm:text-sm transition-all duration-200 flex items-center gap-2 cursor-pointer shadow-xl shadow-rose-950/50 hover:scale-[1.02] border border-rose-500/40"
             >
-              <span>{isAr ? 'تسجيل حساب المصنع' : 'Register Factory Account'}</span>
+              <span>{isAr ? 'تسجيل حساب المصنع (تجربة 14 يوماً)' : 'Register Factory Account (14-Day Free)'}</span>
               <ArrowIcon className="w-4 h-4" />
             </button>
 
@@ -309,48 +336,102 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                   handleNavigate('contact');
                 }
               }}
-              className="px-6 py-3 rounded-xl border border-white/30 bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm transition-all flex items-center gap-2 cursor-pointer backdrop-blur-md"
+              className="px-6 py-3.5 rounded-2xl border border-slate-700/80 bg-slate-900/60 hover:bg-slate-800/80 text-slate-200 font-bold text-xs sm:text-sm transition-all flex items-center gap-2 cursor-pointer backdrop-blur-xl shadow-lg hover:border-slate-600"
             >
-              <span>{isAr ? 'طلب عرض توضيحي (Demo)' : 'Request Live Demo'}</span>
+              <span>{isAr ? 'طلب عرض توضيحي حي (Live Demo)' : 'Request Live Demo'}</span>
             </button>
 
             <a
               href={`https://wa.me/201220821706?text=${encodeURIComponent(
                 isAr
-                  ? 'مرحباً، أود استشارة سريعة بخصوص تطبيق منظومة GarmentOS Cloud لمصنع ملابس، وحساب الوفر المتوقع في صالة القص.'
+                  ? 'مرحباً، أود استشارة مباشرة بخصوص تطبيق منظومة GarmentOS Cloud لمصنعي، وحساب الوفر المتوقع في صالة القص وهدر الأقمشة.'
                   : 'Hello, I would like a quick consultation regarding GarmentOS Cloud for my garment factory.'
               )}`}
               target="_blank"
               rel="noreferrer"
-              className="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm transition-all flex items-center gap-2 cursor-pointer shadow-md shadow-emerald-950/40"
+              className="px-5 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-emerald-950/40 border border-emerald-400/30"
             >
               <MessageCircle className="w-4 h-4" />
               <span>{isAr ? 'محادثة واتساب فورية' : 'Instant WhatsApp'}</span>
             </a>
           </div>
 
-          {/* Trust Badges */}
-          <div className="flex flex-wrap items-center justify-center gap-6 pt-6 text-[11px] sm:text-xs text-rose-200/80 font-medium border-t border-white/10 mt-6">
-            <div className="flex items-center gap-1.5">
-              <span>🇪🇬</span>
-              <span>{isAr ? 'مصمم خصيصاً لبيئة التصنيع والعمالة المصرية' : 'Tailored for Egyptian & Regional Factories'}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-              <span>{isAr ? 'عزل مشفر لبيانات كل مصنع (Tenant Isolation)' : 'Isolated Encrypted Multi-Tenant DB'}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Zap className="w-3.5 h-3.5 text-amber-300" />
-              <span>{isAr ? 'بدون سيرفرات — يعمل من أي تابلت أو متصفح' : 'Zero Local Servers — 100% Cloud'}</span>
+          {/* Interactive Industrial Telemetry & Cutting Floor HUD Showcase */}
+          <div className="pt-8 max-w-4xl mx-auto">
+            <div className="rounded-3xl bg-slate-900/70 border border-slate-700/80 p-5 sm:p-6 backdrop-blur-xl shadow-2xl text-start space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+                  <span className="font-mono text-xs font-bold text-emerald-400">
+                    {isAr ? '● صالة القص متصلة سحابياً • Live Factory Telemetry' : '● Live Floor Telemetry Stream'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-[11px] text-slate-400 font-mono">
+                  <span className="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300">
+                    {isAr ? 'العاشر من رمضان - خط القص المركزي' : '10th Ramadan Central Lay Floor'}
+                  </span>
+                  <span>v3.2 Active</span>
+                </div>
+              </div>
+
+              {/* 3 Live Telemetry Modules */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                {/* Module 1: Marker Yield */}
+                <div className="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-400 font-medium">{isAr ? 'كفاءة التعشيق (Marker Yield)' : 'Marker Efficiency'}</span>
+                    <span className="font-mono text-emerald-400 font-black text-sm">94.6%</span>
+                  </div>
+                  <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+                    <div className="bg-gradient-to-r from-emerald-500 to-teal-400 h-2 rounded-full w-[94.6%]"></div>
+                  </div>
+                  <div className="text-[10px] text-emerald-300 font-mono flex items-center gap-1">
+                    <TrendingUp className="w-3 h-3" />
+                    <span>{isAr ? 'وفر 21.4% في استهلاك الأقمشة' : '21.4% fabric scrap eliminated'}</span>
+                  </div>
+                </div>
+
+                {/* Module 2: Barcode Bundle Routing */}
+                <div className="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-400 font-medium">{isAr ? 'حزم الإنتاج بالباركود' : 'Barcode Bundles'}</span>
+                    <span className="font-mono text-indigo-400 font-black text-sm">14,250 {isAr ? 'حزمة' : 'pcs'}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 gap-1 pt-0.5">
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">قص ✓</span>
+                    <span>→</span>
+                    <span className="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30">طباعة ✓</span>
+                    <span>→</span>
+                    <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">حياكة ⚡</span>
+                    <span>→</span>
+                    <span className="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">QC ✓</span>
+                  </div>
+                  <div className="text-[10px] text-slate-400">{isAr ? 'صرف أجور القطعة آلياً لكل عامل' : 'Real-time piece wage payroll'}</div>
+                </div>
+
+                {/* Module 3: CMT Custody Isolation */}
+                <div className="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-400 font-medium">{isAr ? 'عزل أمانات العملاء (CMT)' : 'CMT Custody Isolation'}</span>
+                    <span className="font-mono text-amber-400 font-black text-sm">100% {isAr ? 'مشفر' : 'Locked'}</span>
+                  </div>
+                  <div className="text-[11px] font-semibold text-slate-200">
+                    {isAr ? 'سجل منفصل للأقمشة برقم العقد' : 'Isolated ledger per client contract'}
+                  </div>
+                  <div className="text-[10px] text-emerald-400 font-mono">
+                    {isAr ? '0 خلط مع مخزون أصول المصنع' : 'Zero asset contamination'}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
           {/* Live Real-Time Market Activity Ticker */}
-          <div className="pt-4 max-w-2xl mx-auto">
-            <div className="flex items-center justify-center gap-2.5 px-4 py-2 rounded-2xl bg-black/40 backdrop-blur-md border border-white/15 text-xs text-slate-200 shadow-md">
+          <div className="pt-2 max-w-2xl mx-auto">
+            <div className="flex items-center justify-center gap-2.5 px-4 py-2 rounded-2xl bg-slate-900/80 backdrop-blur-xl border border-slate-700/80 text-xs text-slate-200 shadow-lg">
               <span className="flex items-center gap-1.5 font-black text-emerald-400 shrink-0">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                <span>{isAr ? 'النبض الحي' : 'Live Pulse'}</span>
+                <span>{isAr ? 'نبض البورصة الحي' : 'Live Ticker'}</span>
               </span>
               <span className="text-white/30">•</span>
               <div className="flex items-center gap-2 truncate">
@@ -366,28 +447,28 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         </div>
       </section>
 
-      {/* 2. Key Industry Metrics Strip */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-16 relative z-20">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xl text-center">
-          <div className="space-y-1 p-2">
-            <div className="text-2xl sm:text-3xl font-black text-[var(--brand-primary)] dark:text-[#f87171] font-mono">15% - 22%</div>
-            <div className="text-xs font-bold text-slate-800 dark:text-slate-200">{isAr ? 'وفر في هدر الأقمشة' : 'Fabric Waste Reduction'}</div>
-            <div className="text-[11px] text-slate-500">{isAr ? 'عبر ضبط التعشيق وطول الفرشة' : 'Via marker & ply optimization'}</div>
+      {/* 2. Key Industry Metrics Strip - Holographic Modern Cards */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-10 relative z-20">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-5 sm:p-6 rounded-3xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800 shadow-2xl backdrop-blur-xl text-center">
+          <div className="space-y-1.5 p-3 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+            <div className="text-2xl sm:text-3xl font-black text-rose-600 dark:text-rose-400 font-mono">15% - 22%</div>
+            <div className="text-xs font-bold text-slate-800 dark:text-slate-100">{isAr ? 'وفر في هدر الأقمشة' : 'Fabric Waste Reduction'}</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">{isAr ? 'عبر ضبط التعشيق وطول الفرشة' : 'Via marker & ply optimization'}</div>
           </div>
-          <div className="space-y-1 p-2 border-s border-slate-100 dark:border-slate-800">
+          <div className="space-y-1.5 p-3 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors border-s border-slate-100 dark:border-slate-800">
             <div className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 font-mono">100%</div>
-            <div className="text-xs font-bold text-slate-800 dark:text-slate-200">{isAr ? 'تتبع دقيق لحزم الإنتاج' : 'Bundle Traceability'}</div>
-            <div className="text-[11px] text-slate-500">{isAr ? 'باركود ذكي لكل مقاس ولون' : 'Serialized QR tickets'}</div>
+            <div className="text-xs font-bold text-slate-800 dark:text-slate-100">{isAr ? 'تتبع دقيق لحزم الإنتاج' : 'Bundle Traceability'}</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">{isAr ? 'باركود ذكي لكل مقاس ولون' : 'Serialized QR tickets'}</div>
           </div>
-          <div className="space-y-1 p-2 border-s border-slate-100 dark:border-slate-800">
-            <div className="text-2xl sm:text-3xl font-black text-blue-600 dark:text-blue-400 font-mono">{isAr ? '0 خلط' : '0 Mix'}</div>
-            <div className="text-xs font-bold text-slate-800 dark:text-slate-200">{isAr ? 'أمانات أقمشة العملاء' : 'Zero Custody Mixups'}</div>
-            <div className="text-[11px] text-slate-500">{isAr ? 'عزل كامل لعقود الـ CMT' : 'Strict CMT custody isolation'}</div>
+          <div className="space-y-1.5 p-3 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors border-s border-slate-100 dark:border-slate-800">
+            <div className="text-2xl sm:text-3xl font-black text-indigo-600 dark:text-indigo-400 font-mono">{isAr ? '0 خلط' : '0 Mix'}</div>
+            <div className="text-xs font-bold text-slate-800 dark:text-slate-100">{isAr ? 'أمانات أقمشة العملاء' : 'Zero Custody Mixups'}</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">{isAr ? 'عزل كامل لعقود الـ CMT' : 'Strict CMT custody isolation'}</div>
           </div>
-          <div className="space-y-1 p-2 border-s border-slate-100 dark:border-slate-800">
-            <div className="text-2xl sm:text-3xl font-black text-purple-600 dark:text-purple-400 font-mono">{isAr ? '100% آلي' : '100% Auto'}</div>
-            <div className="text-xs font-bold text-slate-800 dark:text-slate-200">{isAr ? 'حساب أجور القطعة' : 'Automated Piece Wages'}</div>
-            <div className="text-[11px] text-slate-500">{isAr ? 'صرف مستحقات العمال بدون نزاع' : 'Direct bundle scan payroll'}</div>
+          <div className="space-y-1.5 p-3 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors border-s border-slate-100 dark:border-slate-800">
+            <div className="text-2xl sm:text-3xl font-black text-amber-500 dark:text-amber-400 font-mono">{isAr ? '100% آلي' : '100% Auto'}</div>
+            <div className="text-xs font-bold text-slate-800 dark:text-slate-100">{isAr ? 'حساب أجور القطعة' : 'Automated Piece Wages'}</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">{isAr ? 'صرف مستحقات العمال بدون نزاع' : 'Direct bundle scan payroll'}</div>
           </div>
         </div>
       </section>

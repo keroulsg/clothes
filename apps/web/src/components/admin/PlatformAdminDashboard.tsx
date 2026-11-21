@@ -408,12 +408,20 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
       const res = await api.adminSubscriptions.approve(selectedRequestForApprove.id);
       const generatedInvoiceNumber = res.invoice_number || `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${selectedRequestForApprove.id.slice(0, 6).toUpperCase()}`;
 
+      const clientPhone = selectedRequestForApprove.audit_metadata?.user_phone
+        || selectedRequestForApprove.user?.phone
+        || selectedRequestForApprove.tenant?.phone
+        || '';
+      const clientSubdomain = selectedRequestForApprove.tenant?.subdomain || '';
+
       const newInvoiceObj = {
         id: selectedRequestForApprove.id,
         invoice_number: generatedInvoiceNumber,
         tenant: selectedRequestForApprove.tenant,
         tenant_name: selectedRequestForApprove.tenant?.name || selectedRequestForApprove.tenant_name,
         tenant_code: selectedRequestForApprove.tenant?.code || selectedRequestForApprove.tenant_code,
+        tenant_phone: clientPhone,
+        tenant_subdomain: clientSubdomain,
         plan_code: selectedRequestForApprove.plan_code,
         plan_name: selectedRequestForApprove.plan_name,
         amount: Number(selectedRequestForApprove.submitted_amount || selectedRequestForApprove.amount || 0),
@@ -1593,6 +1601,33 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
+                  {justApprovedInvoice.tenant_phone && (
+                    <a
+                      href={`https://wa.me/${(() => {
+                        const clean = String(justApprovedInvoice.tenant_phone).replace(/[^0-9]/g, '');
+                        return clean.startsWith('0') ? '2' + clean : (clean.startsWith('20') ? clean : '20' + clean);
+                      })()}?text=${encodeURIComponent([
+                        'السلام عليكم ورحمة الله وبركاته،',
+                        `مرحباً إدارة (${justApprovedInvoice.tenant_name || 'المنشأة'})،`,
+                        '',
+                        'يسعدنا إبلاغكم بأنه تم اعتماد إيصال السداد وتفعيل اشتراككم بنجاح في منظومة GarmentOS Cloud! 🎉',
+                        '',
+                        `📄 رقم الفاتورة المعتمدة: ${justApprovedInvoice.invoice_number}`,
+                        `📦 الباقة المفعلة: ${justApprovedInvoice.plan_name || justApprovedInvoice.plan_code || 'الاشتراك السحابي'}`,
+                        `💰 المبلغ المعتمد: ${Number(justApprovedInvoice.amount_paid || justApprovedInvoice.amount || 0).toLocaleString()} ${justApprovedInvoice.currency || 'ج.م'}`,
+                        `🌐 رابط الدخول المباشر: https://${justApprovedInvoice.tenant_subdomain || 'app'}.garmentos.cloud`,
+                        '',
+                        'يمكنكم الآن تسجيل الدخول ومباشرة العمل والإنتاج فوراً. شكراً لثقتكم بنا!'
+                      ].join('\n'))}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs font-bold py-1.5 px-3 flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white border-0 shadow-sm rounded-xl cursor-pointer transition-all"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>{isAr ? 'إشعار العميل عبر واتساب' : 'Notify via WhatsApp'}</span>
+                    </a>
+                  )}
+
                   <CButton
                     color="primary"
                     size="sm"
@@ -5090,12 +5125,24 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               <div><span className="text-slate-400">{isAr ? 'الباقة:' : 'Plan:'}</span> <strong className="text-amber-500">{selectedRequestForApprove.plan_name}</strong></div>
               <div><span className="text-slate-400">{isAr ? 'المبلغ المحول:' : 'Amount:'}</span> <strong className="text-emerald-500 font-bold">{selectedRequestForApprove.submitted_amount} {selectedRequestForApprove.currency}</strong></div>
               <div><span className="text-slate-400">{isAr ? 'مرجع التحويل:' : 'Reference:'}</span> <strong className="text-indigo-500 font-bold">{selectedRequestForApprove.transfer_reference}</strong></div>
+              {(() => {
+                const cPhone = selectedRequestForApprove.audit_metadata?.user_phone
+                  || selectedRequestForApprove.user?.phone
+                  || selectedRequestForApprove.tenant?.phone;
+                if (!cPhone) return null;
+                return (
+                  <div className="pt-1 border-t border-slate-700/60 flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-sans font-bold">
+                    <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isAr ? `هاتف العميل للتواصل والإشعار: ${cPhone}` : `Client Phone: ${cPhone}`}</span>
+                  </div>
+                );
+              })()}
             </div>
           )}
           <p className="leading-relaxed">
             {isAr
-              ? 'هل أنت متأكد من مطابقة إيصال التحويل مع حساب المنصة؟ سيؤدي الاعتماد إلى تفعيل الحصة أو باقة الـ ERP فورياً مع توثيق سجل تدقيق مالي وإصدار فاتورة رسمية.'
-              : 'Confirm receipt verification? Approval will atomically activate quota/plan and log an immutable audit event.'}
+              ? 'هل أنت متأكد من مطابقة إيصال التحويل مع حساب المنصة؟ سيؤدي الاعتماد إلى تفعيل الحصة أو باقة الـ ERP فورياً مع توثيق سجل تدقيق مالي، وإصدار فاتورة رسمية، وإتاحة زر فوري لإرسال إشعار التفعيل للعميل عبر واتساب.'
+              : 'Confirm receipt verification? Approval will atomically activate quota/plan, log an immutable audit event, issue an official invoice, and provide an instant WhatsApp notification button.'}
           </p>
         </CModalBody>
         <CModalFooter className={isDark ? "bg-slate-900 border-t border-slate-800" : "bg-slate-50 border-t border-slate-200"}>

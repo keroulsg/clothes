@@ -71,6 +71,7 @@ export const TenantPaymentGatingView: React.FC<TenantPaymentGatingViewProps> = (
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [justActivatedModal, setJustActivatedModal] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const planTitles: Record<string, { ar: string; en: string; price: number; quota?: number; category: 'erp' | 'waslat_worsh' }> = {
@@ -195,10 +196,102 @@ export const TenantPaymentGatingView: React.FC<TenantPaymentGatingViewProps> = (
 
   const pendingRequest = statusData?.pending_payment_request || (statusData?.latest_payment_request?.status === 'pending' ? statusData?.latest_payment_request : null);
 
+  // Auto-detect real-time activation by platform admin and celebrate with audio chime & modal
+  useEffect(() => {
+    if (!pendingRequest) return;
+    const interval = setInterval(async () => {
+      try {
+        const res = await api.subscription.getMySubscriptionStatus();
+        const tStatus = res?.tenant?.status;
+        const isPaid = res?.tenant?.is_paid;
+        const erpActive = res?.erp_subscription?.status === 'active';
+        const reqActive = res?.requester_subscription?.status === 'active';
+        if (tStatus === 'active' || isPaid || erpActive || reqActive) {
+          clearInterval(interval);
+          setJustActivatedModal(true);
+          try {
+            const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+            osc.frequency.setValueAtTime(880, ctx.currentTime + 0.15);
+            gain.gain.setValueAtTime(0.3, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.5);
+          } catch {}
+          setTimeout(() => {
+            onActivated();
+          }, 3500);
+        }
+      } catch {
+        // silent
+      }
+    }, 6000);
+
+    return () => clearInterval(interval);
+  }, [pendingRequest, onActivated]);
+
   const ownerPhone = paymentSettings?.support_phone_number || '01220821706';
-  const whatsappNum = paymentSettings?.whatsapp_number || '201220821706';
-  const defaultMsg = paymentSettings?.whatsapp_message || `السلام عليكم، قمت بسداد اشتراك مصنع (${tenant?.name || 'مصنعي'}) كود [${tenant?.code || ''}] في منظومة GarmentOS Cloud. يرجى تأكيد استلام الحوالة واعتماد الحساب.`;
-  const whatsappUrl = `https://wa.me/${whatsappNum}?text=${encodeURIComponent(defaultMsg)}`;
+
+  // Build fully detailed WhatsApp message with all tenant and subscription details
+  const buildClientDetailedWhatsAppUrl = () => {
+    const rawNumber = (paymentSettings?.whatsapp_number || '201220821706').replace(/[^0-9]/g, '');
+    const cleanNumber = rawNumber.startsWith('0') ? '2' + rawNumber : (rawNumber.startsWith('20') ? rawNumber : '20' + rawNumber);
+    const planNameVal = pendingRequest?.plan_name || knownPlan?.[isAr ? 'ar' : 'en'] || planCode;
+    const amountVal = pendingRequest?.submitted_amount || submittedAmount || defaultPrice || 0;
+    const methodMap: Record<string, string> = {
+      instapay: isAr ? 'إنستاباي (InstaPay)' : 'InstaPay',
+      vodafone_cash: isAr ? 'فودافون كاش (Vodafone Cash)' : 'Vodafone Cash',
+      bank_transfer: isAr ? 'تحويل بنكي (Bank Transfer)' : 'Bank Transfer',
+    };
+    const methodLabel = methodMap[pendingRequest?.payment_method || paymentMethod] || (pendingRequest?.payment_method || paymentMethod);
+    const refVal = pendingRequest?.transfer_reference || transferRef || (isAr ? 'مرفق بصورة الإيصال' : 'Attached in receipt');
+    const userPhone = user?.phone || (tenant as any)?.phone || (isAr ? 'غير مسجل' : 'N/A');
+    const userEmail = user?.email || (isAr ? 'غير مسجل' : 'N/A');
+    const domainText = tenant?.subdomain ? `${tenant.subdomain}.garmentos.cloud` : 'app.garmentos.cloud';
+
+    const lines = isAr ? [
+      'السلام عليكم ورحمة الله وبركاته،',
+      'إدارة منصة GarmentOS Cloud المحترمين،',
+      '',
+      'أود إبلاغكم بسداد وتأكيد اشتراك حساب جديد في المنظومة، وتفاصيل الطلب كالتالي:',
+      `🏢 المنشأة / العميل: ${tenant?.name || 'مصنع جديد'}`,
+      `🏷️ كود الحساب: ${tenant?.code || 'N/A'}`,
+      `🌐 نطاق المنشأة: ${domainText}`,
+      `📦 باقة الاشتراك: ${planNameVal}`,
+      `💰 المبلغ المحول: ${Number(amountVal).toLocaleString()} ج.م`,
+      `💳 طريقة التحويل: ${methodLabel}`,
+      `🔢 الرقم المرجعي للتحويل: ${refVal}`,
+      `👤 اسم المسؤول: ${user?.name || tenant?.name || ''}`,
+      `📞 هاتف التواصل: ${userPhone}`,
+      `✉️ البريد الإلكتروني: ${userEmail}`,
+      '',
+      '📄 تم رفع صورة إيصال التحويل بالمنصة، برجاء مراجعة الإيصال واعتماد التفعيل. شكراً لكم.'
+    ] : [
+      'Hello GarmentOS Cloud Administration,',
+      '',
+      'I have submitted a new subscription payment request with the following details:',
+      `🏢 Tenant / Client: ${tenant?.name || 'New Client'}`,
+      `🏷️ Code: ${tenant?.code || 'N/A'}`,
+      `🌐 Subdomain: ${domainText}`,
+      `📦 Plan: ${planNameVal}`,
+      `💰 Amount: ${Number(amountVal).toLocaleString()} EGP`,
+      `💳 Method: ${methodLabel}`,
+      `🔢 Reference: ${refVal}`,
+      `👤 Contact Name: ${user?.name || ''}`,
+      `📞 Phone: ${userPhone}`,
+      `✉️ Email: ${userEmail}`,
+      '',
+      'Receipt proof is uploaded. Please verify and activate our workspace. Thank you.'
+    ];
+
+    return `https://wa.me/${cleanNumber}?text=${encodeURIComponent(lines.join('\n'))}`;
+  };
+
+  const whatsappUrl = buildClientDetailedWhatsAppUrl();
 
   return (
     <div className="min-h-screen bg-[#070b14] bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(120,119,198,0.15),rgba(255,255,255,0))] text-slate-100 flex flex-col justify-between" dir={isAr ? 'rtl' : 'ltr'}>
@@ -510,9 +603,25 @@ export const TenantPaymentGatingView: React.FC<TenantPaymentGatingViewProps> = (
             )}
 
             {successMessage && (
-              <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-3 text-emerald-400 text-xs sm:text-sm font-semibold animate-in fade-in duration-200">
-                <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-400" />
-                <span>{successMessage}</span>
+              <div className="p-5 rounded-2xl bg-emerald-500/15 border-2 border-emerald-500/40 text-emerald-300 text-xs sm:text-sm font-semibold space-y-3 animate-in fade-in duration-200 shadow-xl shadow-emerald-950/40">
+                <div className="flex items-center gap-3">
+                  <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-400" />
+                  <span>{successMessage}</span>
+                </div>
+                {paymentSettings?.whatsapp_enabled && (
+                  <div className="pt-1">
+                    <a
+                      href={whatsappUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg shadow-emerald-950/50 transition-all cursor-pointer"
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                      <span>{isAr ? 'إرسال بيانات السداد فوراً لإدارة المنصة عبر واتساب 💬' : 'Send Payment Details to Admin on WhatsApp 💬'}</span>
+                      <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+                    </a>
+                  </div>
+                )}
               </div>
             )}
 
@@ -921,6 +1030,33 @@ export const TenantPaymentGatingView: React.FC<TenantPaymentGatingViewProps> = (
           </div>
         )}
       </footer>
+      {/* 4. Real-time Celebration Modal on Admin Approval */}
+      {justActivatedModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-300">
+          <div className="bg-slate-900 border-2 border-emerald-500/60 p-8 rounded-3xl max-w-md w-full text-center space-y-4 shadow-2xl shadow-emerald-950/60 ring-1 ring-emerald-500/30">
+            <div className="w-16 h-16 rounded-3xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center mx-auto shadow-inner">
+              <CheckCircle2 className="w-9 h-9 animate-bounce text-emerald-400" />
+            </div>
+            <h3 className="text-xl font-black text-white">
+              {isAr ? '🎉 ألف مبروك! تم تفعيل اشتراكك بنجاح' : '🎉 Subscription Activated!'}
+            </h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {isAr
+                ? 'تم اعتماد إيصال السداد رسمياً وتفعيل مساحة عملك بكامل الصلاحيات. جاري توجيهك الآن إلى لوحة التحكم...'
+                : 'Payment verified and your workspace has been activated. Redirecting to dashboard...'}
+            </p>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => onActivated()}
+                className="w-full py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition-all shadow-lg shadow-emerald-900/40 cursor-pointer"
+              >
+                {isAr ? 'الدخول إلى مساحة العمل الآن ←' : 'Enter Workspace Now →'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

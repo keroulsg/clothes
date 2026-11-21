@@ -34,8 +34,8 @@ class AuthController extends Controller
             ], 200);
         }
 
-        // Generate 64-char crypto-secure token
-        $token = Str::random(64);
+        // Generate 6-digit numeric verification code (OTP) for user-friendly & secure recovery
+        $token = (string) random_int(100000, 999999);
 
         // Store or update in password_reset_tokens
         DB::table('password_reset_tokens')->updateOrInsert(

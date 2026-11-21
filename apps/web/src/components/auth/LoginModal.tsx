@@ -316,28 +316,48 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         {mode === 'reset' && (
           <form onSubmit={handleResetSubmit} className="space-y-4">
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              {isAr
-                ? 'أدخل رمز الاستعادة المكون من الأحرف والأرقام متبوعاً بكلمة المرور الجديدة.'
-                : 'Enter the recovery token and your new password.'}
+              {token
+                ? (isAr ? 'أدخل كلمة المرور الجديدة لتحديث حسابك والبدء في استخدامه فوراً.' : 'Enter your new password to update your account and sign in immediately.')
+                : (isAr ? 'أدخل رمز التحقق المكون من 6 أرقام المرسل إلى بريدك متبوعاً بكلمة المرور الجديدة.' : 'Enter the 6-digit verification code sent to your email followed by your new password.')}
             </p>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-900 dark:text-slate-200 mb-1.5">
-                {isAr ? 'رمز الاستعادة (Token)' : 'Reset Token'}
-              </label>
-              <div className="relative">
-                <KeyRound className={`w-4 h-4 text-slate-500 dark:text-slate-400 absolute ${isAr ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 pointer-events-none`} />
-                <input
-                  type="text"
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                  placeholder="e.g. 64-character token"
-                  required
-                  disabled={loading}
-                  className={`w-full font-mono text-xs ${isAr ? 'pr-9 pl-3' : 'pl-9 pr-3'} py-2 bg-slate-50 dark:bg-[#111726] border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-[var(--brand-primary)] focus:ring-1 focus:ring-[var(--brand-primary)] disabled:opacity-50 transition-colors`}
-                />
+            {token ? (
+              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl flex items-center justify-between">
+                <div className="flex items-center gap-2.5 text-xs text-emerald-800 dark:text-emerald-300 font-medium">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <div>
+                    <span className="font-bold">{isAr ? 'تم التحقق من هوية الحساب بنجاح' : 'Account Identity Verified'}</span>
+                    <div className="text-[11px] text-emerald-700/80 dark:text-emerald-400/80 font-mono mt-0.5">{email}</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setToken('')}
+                  className="text-[11px] text-slate-500 hover:text-slate-700 dark:text-slate-400 underline cursor-pointer"
+                >
+                  {isAr ? 'إدخال رمز يدوي' : 'Enter manual code'}
+                </button>
               </div>
-            </div>
+            ) : (
+              <div>
+                <label className="block text-xs font-bold text-slate-900 dark:text-slate-200 mb-1.5">
+                  {isAr ? 'رمز التحقق (مكون من 6 أرقام)' : 'Verification Code (6 Digits)'}
+                </label>
+                <div className="relative">
+                  <KeyRound className={`w-4 h-4 text-slate-500 dark:text-slate-400 absolute ${isAr ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 pointer-events-none`} />
+                  <input
+                    type="text"
+                    value={token}
+                    onChange={(e) => setToken(e.target.value.trim())}
+                    placeholder="e.g. 123456"
+                    maxLength={64}
+                    required
+                    disabled={loading}
+                    className={`w-full font-mono text-center tracking-widest text-sm font-bold ${isAr ? 'pr-9 pl-3' : 'pl-9 pr-3'} py-2 bg-slate-50 dark:bg-[#111726] border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-[var(--brand-primary)] focus:ring-1 focus:ring-[var(--brand-primary)] disabled:opacity-50 transition-colors`}
+                  />
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-bold text-slate-900 dark:text-slate-200 mb-1.5">

@@ -493,6 +493,10 @@ class WaslatWorshService
     {
         $data = $rfq->toArray();
 
+        if (!empty($data['expected_delivery_date'])) {
+            $data['expected_delivery_date'] = substr((string) $data['expected_delivery_date'], 0, 10);
+        }
+
         // إخفاء مسار التخزين الداخلي من كافة المرفقات في كل الحالات
         if (!empty($data['attachments']) && is_array($data['attachments'])) {
             foreach ($data['attachments'] as &$att) {

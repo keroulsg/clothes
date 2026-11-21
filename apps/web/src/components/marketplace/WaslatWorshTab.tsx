@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Boxes,
   Building2,
   Users,
   Search,
@@ -24,6 +23,7 @@ import {
   Clock,
   XCircle,
   FolderKanban,
+  Check,
 } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -33,6 +33,7 @@ import { api } from '../../api/client';
 import type { WorkshopProfile, Rfq } from '../../types';
 import { CreateCuttingRequestModal } from './CreateCuttingRequestModal';
 import { CuttingRequestDetailsModal } from './CuttingRequestDetailsModal';
+import { formatArabicDate } from '../../utils/dateUtils';
 
 interface WaslatWorshTabProps {
   isAr?: boolean;
@@ -59,8 +60,6 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({ isAr = true, onN
 
   // Stage B: Premium Enterprise Entitlement States
   const [isCheckingEligibility, setIsCheckingEligibility] = useState<boolean>(true);
-  const [isEligible, setIsEligible] = useState<boolean | null>(null);
-  const [entitlementError, setEntitlementError] = useState<any>(null);
   const [isViewingHistoryOnly, setIsViewingHistoryOnly] = useState<boolean>(false);
   const [eligibilityData, setEligibilityData] = useState<any>(null);
 
@@ -121,29 +120,98 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({ isAr = true, onN
   const [wsContactPerson, setWsContactPerson] = useState('');
   const [isSubmittingWorkshop, setIsSubmittingWorkshop] = useState(false);
 
+  // Dismissed RFQs state (persistent in localStorage)
+  const [dismissedRfqIds, setDismissedRfqIds] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('garmentos_dismissed_rfqs') || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState<boolean>(false);
+  const [showDismissedRfqs, setShowDismissedRfqs] = useState<boolean>(false);
+
+  const isEnterprise = Boolean(
+    eligibilityData?.is_provider_eligible ||
+    eligibilityData?.entitlement?.plan_code === 'enterprise' ||
+    (() => {
+      try {
+        const p = JSON.parse(localStorage.getItem('garmentos_tenant_profile') || '{}');
+        return p?.plan_tier === 'enterprise';
+      } catch {
+        return false;
+      }
+    })()
+  );
+
+  const handleDismissRfq = (rfqId: string) => {
+    setDismissedRfqIds((prev) => {
+      const updated = Array.from(new Set([...prev, rfqId]));
+      try {
+        localStorage.setItem('garmentos_dismissed_rfqs', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+    setStatusMsg({
+      type: 'success',
+      text: isAr ? 'تم استبعاد وتجاهل الطلب من قائمة الفرص.' : 'RFQ dismissed from your opportunities list.',
+    });
+  };
+
+  const handleRestoreRfq = (rfqId: string) => {
+    setDismissedRfqIds((prev) => {
+      const updated = prev.filter((id) => id !== rfqId);
+      try {
+        localStorage.setItem('garmentos_dismissed_rfqs', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  };
+
   // Load Data
   const loadData = async () => {
     setIsLoading(true);
     try {
       const isDraftsView = rfqStatusFilter === 'drafts';
-      const [rfqRes, wsRes, myRfqsRes] = await Promise.all([
-        api.waslatWorsh.getRfqs({
-          service_type: selectedServiceFilter !== 'all' ? selectedServiceFilter : undefined,
-          status: isDraftsView ? 'draft' : (rfqStatusFilter === 'published' ? 'published' : undefined),
-          search: searchQuery.trim() || undefined,
-          my_history: isDraftsView ? 1 : undefined,
-        }),
-        api.waslatWorsh.getWorkshops({
-          specialty_type: selectedServiceFilter !== 'all' ? selectedServiceFilter : undefined,
-          search: searchQuery.trim() || undefined,
-        }),
-        api.waslatWorsh.getRfqs({ my_history: 1 }).catch(() => ({ data: [] })),
-      ]);
-      setRfqs(rfqRes.data || []);
-      setWorkshops(wsRes.data || []);
-      setMyRfqs(myRfqsRes.data || []);
-      if (wsRes.data && wsRes.data.length > 0 && !bidWorkshopId) {
-        setBidWorkshopId(wsRes.data[0].id);
+      let rfqData: any[] = [];
+      let wsData: any[] = [];
+      let myRfqsData: any[] = [];
+
+      try {
+        const [rfqRes, wsRes, myRfqsRes] = await Promise.all([
+          api.waslatWorsh.getRfqs({
+            service_type: selectedServiceFilter !== 'all' ? selectedServiceFilter : undefined,
+            status: isDraftsView ? 'draft' : (rfqStatusFilter === 'published' ? 'published' : undefined),
+            search: searchQuery.trim() || undefined,
+            my_history: isDraftsView ? 1 : undefined,
+          }),
+          api.waslatWorsh.getWorkshops({
+            specialty_type: selectedServiceFilter !== 'all' ? selectedServiceFilter : undefined,
+            search: searchQuery.trim() || undefined,
+          }).catch(() => ({ data: [] })),
+          api.waslatWorsh.getRfqs({ my_history: 1 }).catch(() => ({ data: [] })),
+        ]);
+        rfqData = rfqRes.data || [];
+        wsData = wsRes.data || [];
+        myRfqsData = myRfqsRes.data || [];
+      } catch (err: any) {
+        // Fallback for non-enterprise factories to safely browse public market opportunities
+        try {
+          const pubRes = await api.waslatWorsh.getPublicRfqs({
+            service_type: selectedServiceFilter !== 'all' ? selectedServiceFilter : undefined,
+            search: searchQuery.trim() || undefined,
+          });
+          rfqData = pubRes.data || [];
+        } catch (pubErr) {
+          console.error('Failed to load public rfqs fallback:', pubErr);
+        }
+      }
+
+      setRfqs(rfqData);
+      setWorkshops(wsData);
+      setMyRfqs(myRfqsData);
+      if (wsData && wsData.length > 0 && !bidWorkshopId) {
+        setBidWorkshopId(wsData[0].id);
       }
       // P4: Load factory bids and operations if provider eligible
       if (eligibilityData?.is_provider_eligible) {
@@ -151,12 +219,7 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({ isAr = true, onN
         loadMyOperations();
       }
     } catch (err: any) {
-      if (err?.error === 'WASLAT_WORSH_SUBSCRIPTION_REQUIRED' || err?.error_code === 'WASLAT_WORSH_SUBSCRIPTION_REQUIRED' || err?.status === 403) {
-        setIsEligible(false);
-        setEntitlementError(err);
-      } else {
-        console.error('Failed to load Waslat Worsh data:', err);
-      }
+      console.error('Failed to load Waslat Worsh data:', err);
     } finally {
       setIsLoading(false);
     }
@@ -218,25 +281,12 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({ isAr = true, onN
     try {
       const res = await api.waslatWorsh.getEligibility();
       setEligibilityData(res);
-      setIsEligible(res.is_eligible);
       if (!res.is_provider_eligible && (res.is_requester_eligible || res.requester_subscription)) {
         setActiveSubTab('my_rfqs');
       }
-      if (!res.is_eligible) {
-        setEntitlementError(res.entitlement);
-        setIsLoading(false);
-      } else {
-        await loadData();
-      }
-    } catch (err: any) {
-      if (err?.error === 'WASLAT_WORSH_SUBSCRIPTION_REQUIRED' || err?.error_code === 'WASLAT_WORSH_SUBSCRIPTION_REQUIRED' || err?.status === 403) {
-        setIsEligible(false);
-        setEntitlementError(err);
-      } else {
-        setIsEligible(true);
-        await loadData();
-      }
-      setIsLoading(false);
+      await loadData();
+    } catch {
+      await loadData();
     } finally {
       setIsCheckingEligibility(false);
     }
@@ -442,176 +492,51 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({ isAr = true, onN
     );
   }
 
-  if (isEligible === false && !isViewingHistoryOnly) {
-    return (
-      <div className="max-w-4xl mx-auto py-8 px-4 space-y-8 animate-fade-in">
-        {/* Premium Header Banner */}
-        <div className="relative overflow-hidden rounded-3xl bg-linear-to-br from-slate-900 via-indigo-950 to-slate-900 text-white p-8 sm:p-12 shadow-2xl border border-indigo-500/30">
-          <div className="absolute top-0 end-0 -mt-8 -me-8 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
-          <div className="absolute bottom-0 start-0 -mb-8 -ms-8 w-64 h-64 bg-primary/10 rounded-full blur-3xl pointer-events-none"></div>
-
-          <div className="relative z-10 space-y-6">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                <Crown className="w-3.5 h-3.5" />
-                <span>{isAr ? 'حصرية باقة Enterprise للمصانع الكبرى' : 'Enterprise Plan Exclusive'}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-slate-300">
-                <Lock className="w-3 h-3" />
-                <span>{isAr ? 'سوق خدمات القص المغلق' : 'Gated Industrial Cutting Marketplace'}</span>
-              </span>
-            </div>
-
-            <div className="space-y-3">
-              <h1 className="text-2xl sm:text-4xl font-black tracking-tight leading-tight">
-                {isAr ? 'سوق وصلة ورش الصناعي متاح حصرياً لباقة Enterprise' : 'Waslat Worsh Marketplace is Exclusive to Enterprise Tier'}
-              </h1>
-              <p className="text-slate-300 text-sm sm:text-base leading-relaxed max-w-2xl">
-                {isAr
-                  ? 'تتيح منصة وصلة ورش لكبرى المجموعات الصناعية ومصانع الملابس الجاهزة طرح طلبات قص وتشغيل للغير واستقبال عروض تنافسية من صالات القص والمشاغل المعتمدة، مع حجب كامل لبيانات الاتصال حتى الترسية والتحقق المالي.'
-                  : 'Waslat Worsh enables enterprise garment factories to publish industrial cutting RFQs and receive competitive bids from certified cutting workshops, with complete contact anonymity until mutual confirmation and commission verification.'}
-              </p>
-            </div>
-
-            {/* Current Ineligible Status Alert */}
-            <div className="p-4 rounded-2xl bg-white/10 border border-white/10 backdrop-blur-md flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-              <div className="text-xs sm:text-sm space-y-1">
-                <div className="font-bold text-white">
-                  {isAr ? 'حالة اشتراك المصنع الحالي:' : 'Current Factory Subscription Status:'}{' '}
-                  <span className="text-amber-300 font-mono underline">
-                    {entitlementError?.current_plan === 'pro'
-                      ? (isAr ? 'باقة المصانع المتطورة (Pro)' : 'Pro Factory')
-                      : entitlementError?.current_plan === 'starter'
-                      ? (isAr ? 'باقة الورش والمشاغل (Starter)' : 'Starter Workshop')
-                      : (entitlementError?.reason || (isAr ? 'غير مؤهل' : 'Ineligible'))}
-                  </span>
-                </div>
-                <p className="text-slate-300">
-                  {entitlementError?.message ||
-                    (isAr
-                      ? 'هذه الميزة مقصورة حصرياً على كبرى المصانع والمصدرين المشتركين في باقة Enterprise السحابية.'
-                      : 'This feature is restricted exclusively to apparel groups on the Enterprise Cloud Plan.')}
-                </p>
-              </div>
-            </div>
-
-            {/* Action CTAs */}
-            <div className="flex flex-wrap items-center gap-4 pt-2">
-              <Button
-                variant="primary"
-                size="lg"
-                onClick={() => {
-                  if (onNavigateToSubscription) {
-                    onNavigateToSubscription();
-                  } else {
-                    window.location.hash = '#/subscription';
-                  }
-                }}
-                className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-black shadow-lg shadow-amber-500/25 px-6 py-3"
-              >
-                <Crown className="w-4 h-4 me-2" />
-                <span>{isAr ? 'ترقية الاشتراك إلى باقة Enterprise الآن' : 'Upgrade to Enterprise Plan Now'}</span>
-              </Button>
-
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={() => setIsBuyPackModalOpen(true)}
-                className="border-rose-400 bg-rose-600/30 text-white hover:bg-rose-600/50 font-bold px-6 py-3"
-              >
-                <Scissors className="w-4 h-4 me-2 text-rose-300" />
-                <span>{isAr ? 'شراء باقة طلبات قص منفصلة (ابتداءً من 300 ج.م)' : 'Buy Separate Cutting Quota Pack (from 300 EGP)'}</span>
-              </Button>
-
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={async () => {
-                  setIsViewingHistoryOnly(true);
-                  setIsLoading(true);
-                  try {
-                    const res = await api.waslatWorsh.getRfqs({ my_history: 1 });
-                    setRfqs(res.data || []);
-                  } catch (e) {
-                    console.error('History load error:', e);
-                  } finally {
-                    setIsLoading(false);
-                  }
-                }}
-                className="border-white/20 text-white hover:bg-white/10"
-              >
-                <History className="w-4 h-4 me-2" />
-                <span>{isAr ? 'استعراض سجلاتي التاريخية (قراءة فقط)' : 'View My Historical RFQs (Read-Only)'}</span>
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        {/* Feature Highlights Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Card className="p-6 space-y-3 border-slate-200 dark:border-slate-800">
-            <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold">
-              <Briefcase className="w-5 h-5" />
-            </div>
-            <h3 className="font-bold text-slate-900 dark:text-white text-base">
-              {isAr ? 'عروض أسعار تنافسية خلال 60 دقيقة' : 'Competitive 60-Minute Offer Window'}
-            </h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              {isAr
-                ? 'اطرح طلب القص لموديلاتك بدقة، واستقبل عروض الأسعار والطاقات المتاحة من أفضل الورش وصالات القص المؤهلة بنظام التنافس المغلق.'
-                : 'Post your cutting requirements and receive competitive bids with production capacity commitments under a controlled 60-minute server window.'}
-            </p>
-          </Card>
-
-          <Card className="p-6 space-y-3 border-slate-200 dark:border-slate-800">
-            <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center font-bold">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <h3 className="font-bold text-slate-900 dark:text-white text-base">
-              {isAr ? 'حماية الخصوصية وحجب بيانات التواصل' : 'Strict Contact Anonymity & Protection'}
-            </h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              {isAr
-                ? 'تظل بيانات المصنع ومقدم الخدمة وأرقام الهواتف محجوبة تماماً حتى اعتماد العرض المختار والتحقق من سداد عمولة الوساطة (3% من كل طرف).'
-                : 'Both parties remain anonymous and contacts are never exposed until mutual confirmation and verified manual 3% + 3% commission payments.'}
-            </p>
-          </Card>
-
-          <Card className="p-6 space-y-3 border-slate-200 dark:border-slate-800">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center font-bold">
-              <Boxes className="w-5 h-5" />
-            </div>
-            <h3 className="font-bold text-slate-900 dark:text-white text-base">
-              {isAr ? 'عزل أمانات الأقمشة والتشغيل للغير' : 'CMT Custody & Subcontracting Integration'}
-            </h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              {isAr
-                ? 'تتحول الصفقات المعتمدة تلقائياً إلى أوامر تشغيل صناعية JobOrder مع سندات استلام خامات أمانة معزولة عن مخزون المصنع الفعلي.'
-                : 'Awarded bids convert directly to official JobOrder records with segregated customer material receipts and accurate yield tracking.'}
-            </p>
-          </Card>
-
-          <Card className="p-6 space-y-3 border-slate-200 dark:border-slate-800">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center font-bold">
-              <Star className="w-5 h-5" />
-            </div>
-            <h3 className="font-bold text-slate-900 dark:text-white text-base">
-              {isAr ? 'تقييمات موثقة وجودة حياكة صناعية' : 'Verified Quality & Timeliness Ratings'}
-            </h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              {isAr
-                ? 'سجل تقييمات غير قابل للتزييف لجودة القص، دقة المقاسات، والالتزام بمواعيد التسليم بعد إنجاز كل طلب في المنصة.'
-                : 'Tamper-proof ratings on cut precision, fabric preservation, and punctual delivery after every completed industrial order.'}
-            </p>
-          </Card>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
+      {/* Enterprise Exclusivity Notice for Non-Enterprise Subscribers */}
+      {!isEnterprise && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-slate-900/40 border border-amber-500/30 text-amber-900 dark:text-amber-200 flex flex-col md:flex-row items-center justify-between gap-4 shadow-sm animate-fade-in">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
+              <Crown className="w-5 h-5" />
+            </div>
+            <div className="space-y-1 text-xs">
+              <div className="font-bold flex items-center gap-2">
+                <span>{isAr ? 'سوق وصلة ورش الصناعي لخدمات القص والتشغيل (وضع الاستعراض)' : 'Waslat Worsh Industrial Marketplace (Viewing Mode)'}</span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold">
+                  {isAr ? 'حصرية باقة المجموعات الصناعية الكبرى' : 'Enterprise Exclusive'}
+                </span>
+              </div>
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                {isAr
+                  ? 'يمكنك تصفح الفرص والمواصفات الفنية للطلبات المطروحة. قبول الطلبات وتقديم عروض الأسعار محصور حصرياً في باقة المجموعات الصناعية الكبرى (Enterprise - 8,900 ج.م/شهرياً).'
+                  : 'You can explore all RFQ opportunities. Bidding and contract acceptance is exclusively available to Enterprise tier subscribers (8,900 EGP/mo).'}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setIsUpgradeModalOpen(true)}
+              className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs"
+            >
+              <Crown className="w-3.5 h-3.5 me-1.5" />
+              {isAr ? 'ترقية المصنع لباقة 8,900 ج.م' : 'Upgrade to Enterprise'}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsBuyPackModalOpen(true)}
+              className="text-xs"
+            >
+              <Scissors className="w-3.5 h-3.5 me-1 text-rose-500" />
+              {isAr ? 'باقة طالبي القص' : 'Requester Pack'}
+            </Button>
+          </div>
+        </div>
+      )}
       {/* Historical View Alert Banner if applicable */}
       {isViewingHistoryOnly && (
         <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-800 dark:text-amber-300 text-xs">
@@ -1357,7 +1282,25 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({ isAr = true, onN
       {/* 5. RFQs TAB CONTENT */}
       {activeSubTab === 'rfqs' && (
         <div className="space-y-4">
-          {rfqs.length === 0 ? (
+          {/* Subtoolbar with dismissed toggle */}
+          {dismissedRfqIds.length > 0 && (
+            <div className="flex items-center justify-between px-2 text-xs text-slate-500">
+              <span>
+                {isAr ? `يوجد ${dismissedRfqIds.length} طلبات تم تجاهلها أو استبعادها` : `${dismissedRfqIds.length} dismissed RFQs`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowDismissedRfqs(!showDismissedRfqs)}
+                className="text-primary hover:underline font-medium cursor-pointer"
+              >
+                {showDismissedRfqs
+                  ? (isAr ? 'إخفاء الطلبات المستبعدة' : 'Hide dismissed RFQs')
+                  : (isAr ? 'إظهار الطلبات المستبعدة' : 'Show dismissed RFQs')}
+              </button>
+            </div>
+          )}
+
+          {rfqs.filter((r) => showDismissedRfqs || !dismissedRfqIds.includes(r.id)).length === 0 ? (
             <Card className="p-12 text-center text-slate-400 bg-white dark:bg-[#0f1523]/90 border border-slate-200 dark:border-slate-800">
               <Briefcase className="w-12 h-12 mx-auto mb-3 opacity-30 text-primary" />
               <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
@@ -1373,156 +1316,214 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({ isAr = true, onN
             </Card>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {rfqs.map((rfq) => (
-                <Card
-                  key={rfq.id}
-                  className="p-5 bg-white dark:bg-[#0f1523]/90 border border-slate-200 dark:border-slate-800 space-y-4 flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition-all"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-mono text-[11px] font-bold text-primary">
-                            {rfq.rfq_number}
-                          </span>
-                          {getServiceBadge(rfq.service_type)}
-                          <Badge
-                            variant={
-                              rfq.status === 'draft'
-                                ? 'neutral'
-                                : (rfq.status === 'open' || rfq.status === 'published')
-                                ? 'success'
-                                : rfq.status === 'cancelled'
-                                ? 'danger'
-                                : 'brand'
-                            }
-                            className="text-[10px]"
-                          >
-                            {rfq.status === 'draft'
-                              ? (isAr ? 'مسودة خاصة' : 'Draft')
-                              : (rfq.status === 'open' || rfq.status === 'published')
-                              ? (isAr ? 'مفتوح للعروض' : 'Open')
-                              : rfq.status === 'cancelled'
-                              ? (isAr ? 'ملغي' : 'Cancelled')
-                              : (isAr ? 'تمت الترسية' : 'Awarded')}
-                          </Badge>
-                          {rfq.is_owner && (
-                            <span className="text-[10px] bg-primary/10 text-primary font-bold px-1.5 py-0.5 rounded">
-                              {isAr ? 'طلبي' : 'Mine'}
-                            </span>
-                          )}
+              {rfqs
+                .filter((r) => showDismissedRfqs || !dismissedRfqIds.includes(r.id))
+                .map((rfq) => {
+                  const isDismissed = dismissedRfqIds.includes(rfq.id);
+                  return (
+                    <Card
+                      key={rfq.id}
+                      className={`p-5 bg-white dark:bg-[#0f1523]/90 border space-y-4 flex flex-col justify-between transition-all ${
+                        isDismissed
+                          ? 'opacity-60 border-dashed border-slate-300 dark:border-slate-700'
+                          : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono text-[11px] font-bold text-primary">
+                                {rfq.rfq_number}
+                              </span>
+                              {getServiceBadge(rfq.service_type)}
+                              <Badge
+                                variant={
+                                  rfq.status === 'draft'
+                                    ? 'neutral'
+                                    : (rfq.status === 'open' || rfq.status === 'published')
+                                    ? 'success'
+                                    : rfq.status === 'cancelled'
+                                    ? 'danger'
+                                    : 'brand'
+                                }
+                                className="text-[10px]"
+                              >
+                                {rfq.status === 'draft'
+                                  ? (isAr ? 'مسودة خاصة' : 'Draft')
+                                  : (rfq.status === 'open' || rfq.status === 'published')
+                                  ? (isAr ? 'مفتوح للعروض' : 'Open')
+                                  : rfq.status === 'cancelled'
+                                  ? (isAr ? 'ملغي' : 'Cancelled')
+                                  : (isAr ? 'تمت الترسية' : 'Awarded')}
+                              </Badge>
+                              {rfq.is_owner && (
+                                <span className="text-[10px] bg-primary/10 text-primary font-bold px-1.5 py-0.5 rounded">
+                                  {isAr ? 'طلبي' : 'Mine'}
+                                </span>
+                              )}
+                              {isDismissed && (
+                                <span className="text-[10px] bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold px-1.5 py-0.5 rounded">
+                                  {isAr ? 'مستبعد' : 'Dismissed'}
+                                </span>
+                              )}
+                            </div>
+                            <h3 className="font-bold text-sm text-slate-900 dark:text-white mt-1">
+                              {rfq.title}
+                            </h3>
+                          </div>
                         </div>
-                        <h3 className="font-bold text-sm text-slate-900 dark:text-white mt-1">
-                          {rfq.title}
-                        </h3>
-                      </div>
-                    </div>
 
-                    <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
-                      {rfq.specifications}
-                    </p>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+                          {rfq.specifications}
+                        </p>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] pt-3 border-t border-slate-100 dark:border-slate-800 text-slate-500">
-                      <div>
-                        <span className="block text-slate-400">{isAr ? 'الكمية المطلوبة' : 'Quantity'}</span>
-                        <span className="font-bold text-slate-900 dark:text-white font-mono">{rfq.target_quantity.toLocaleString()} {isAr ? 'قطعة' : 'pcs'}</span>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] pt-3 border-t border-slate-100 dark:border-slate-800 text-slate-500">
+                          <div>
+                            <span className="block text-slate-400">{isAr ? 'الكمية المطلوبة' : 'Quantity'}</span>
+                            <span className="font-bold text-slate-900 dark:text-white font-mono">
+                              {rfq.target_quantity.toLocaleString()} {isAr ? 'قطعة' : 'pcs'}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="block text-slate-400">{isAr ? 'الموعد الأقصى' : 'Deadline'}</span>
+                            <span className="font-bold text-slate-900 dark:text-white font-mono">
+                              {formatArabicDate(rfq.expected_delivery_date, isAr)}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="block text-slate-400">{isAr ? 'الميزانية التقديرية' : 'Max Budget'}</span>
+                            <span className="font-bold text-slate-900 dark:text-white font-mono">
+                              {rfq.max_budget_per_piece ? `${rfq.max_budget_per_piece} ${isAr ? 'ج.م' : 'EGP'}` : (isAr ? 'تفاوض حر' : 'Open')}
+                            </span>
+                          </div>
+                        </div>
                       </div>
-                      <div>
-                        <span className="block text-slate-400">{isAr ? 'الموعد الأقصى' : 'Deadline'}</span>
-                        <span className="font-bold text-slate-900 dark:text-white font-mono">{rfq.expected_delivery_date}</span>
-                      </div>
-                      <div>
-                        <span className="block text-slate-400">{isAr ? 'الميزانية التقديرية' : 'Max Budget'}</span>
-                        <span className="font-bold text-slate-900 dark:text-white font-mono">
-                          {rfq.max_budget_per_piece ? `${rfq.max_budget_per_piece} ${isAr ? 'ج.م' : 'EGP'}` : (isAr ? 'تفاوض حر' : 'Open')}
+
+                      <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
+                        <span className="text-xs text-slate-500 flex items-center gap-1.5 font-medium">
+                          <Users className="w-3.5 h-3.5 text-slate-400" />
+                          <span>{rfq.bids ? rfq.bids.length : 0} {isAr ? 'عروض مقدمة' : 'Bids'}</span>
                         </span>
-                      </div>
-                    </div>
-                  </div>
 
-                  <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
-                    <span className="text-xs text-slate-500 flex items-center gap-1.5 font-medium">
-                      <Users className="w-3.5 h-3.5 text-slate-400" />
-                      <span>{rfq.bids ? rfq.bids.length : 0} {isAr ? 'عروض مقدمة' : 'Bids'}</span>
-                    </span>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setSelectedCuttingRfq(rfq);
-                          setIsCuttingDetailsModalOpen(true);
-                        }}
-                        className="text-xs"
-                      >
-                        <Eye className="w-3.5 h-3.5 me-1 text-primary" />
-                        {isAr ? 'المواصفات' : 'Specs'}
-                      </Button>
-
-                      {rfq.status === 'draft' && rfq.is_owner ? (
-                        <>
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <Button
                             size="sm"
                             variant="outline"
                             onClick={() => {
-                              setEditingDraftRfq(rfq);
-                              setIsCreateCuttingModalOpen(true);
+                              setSelectedCuttingRfq(rfq);
+                              setIsCuttingDetailsModalOpen(true);
                             }}
                             className="text-xs"
                           >
-                            {isAr ? 'تعديل' : 'Edit'}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            onClick={async () => {
-                              try {
-                                await api.waslatWorsh.publishRfq(rfq.id, { accept_terms: true });
-                                setStatusMsg({
-                                  type: 'success',
-                                  text: isAr ? 'تم نشر الطلب في السوق بنجاح!' : 'Published successfully!',
-                                });
-                                await loadData();
-                              } catch (err: any) {
-                                setStatusMsg({ type: 'error', text: err.message || 'فشل النشر' });
-                              }
-                            }}
-                            className="text-xs"
-                          >
-                            {isAr ? 'نشر' : 'Publish'}
-                          </Button>
-                        </>
-                      ) : (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleOpenReviewBids(rfq)}
-                            className="text-xs"
-                          >
-                            {isAr ? 'العروض' : 'Bids'}
+                            <Eye className="w-3.5 h-3.5 me-1 text-primary" />
+                            {isAr ? 'المواصفات' : 'Specs'}
                           </Button>
 
-                          {(rfq.status === 'open' || rfq.status === 'published') && !rfq.is_owner && eligibilityData?.provider?.is_eligible !== false && (
-                            <Button
-                              size="sm"
-                              variant="primary"
-                              onClick={() => {
-                                setSelectedRfq(rfq);
-                                setIsSubmitBidModalOpen(true);
-                              }}
-                              className="text-xs"
-                            >
-                              {isAr ? 'تقديم عرض' : 'Submit Bid'}
-                            </Button>
+                          {rfq.status === 'draft' && rfq.is_owner ? (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setEditingDraftRfq(rfq);
+                                  setIsCreateCuttingModalOpen(true);
+                                }}
+                                className="text-xs"
+                              >
+                                {isAr ? 'تعديل' : 'Edit'}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                onClick={async () => {
+                                  try {
+                                    await api.waslatWorsh.publishRfq(rfq.id, { accept_terms: true });
+                                    setStatusMsg({
+                                      type: 'success',
+                                      text: isAr ? 'تم نشر الطلب في السوق بنجاح!' : 'Published successfully!',
+                                    });
+                                    await loadData();
+                                  } catch (err: any) {
+                                    setStatusMsg({ type: 'error', text: err.message || 'فشل النشر' });
+                                  }
+                                }}
+                                className="text-xs"
+                              >
+                                {isAr ? 'نشر' : 'Publish'}
+                              </Button>
+                            </>
+                          ) : (
+                            <>
+                              {rfq.is_owner && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => handleOpenReviewBids(rfq)}
+                                  className="text-xs"
+                                >
+                                  {isAr ? 'العروض' : 'Bids'}
+                                </Button>
+                              )}
+
+                              {!rfq.is_owner && (rfq.status === 'open' || rfq.status === 'published') && (
+                                <>
+                                  {isDismissed ? (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => handleRestoreRfq(rfq.id)}
+                                      className="text-xs text-slate-500 hover:text-slate-800"
+                                      title={isAr ? 'إلغاء الاستبعاد واستعادة الطلب' : 'Restore RFQ'}
+                                    >
+                                      {isAr ? 'استعادة' : 'Restore'}
+                                    </Button>
+                                  ) : (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => handleDismissRfq(rfq.id)}
+                                      className="text-xs text-rose-600 hover:text-rose-700 hover:border-rose-300"
+                                      title={isAr ? 'استبعاد وتجاهل الطلب' : 'Dismiss this RFQ'}
+                                    >
+                                      <XCircle className="w-3.5 h-3.5 me-1 text-rose-500" />
+                                      {isAr ? 'رفض / تجاهل' : 'Dismiss'}
+                                    </Button>
+                                  )}
+
+                                  {isEnterprise ? (
+                                    <Button
+                                      size="sm"
+                                      variant="primary"
+                                      onClick={() => {
+                                        setSelectedRfq(rfq);
+                                        setIsSubmitBidModalOpen(true);
+                                      }}
+                                      className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                                    >
+                                      <Check className="w-3.5 h-3.5 me-1" />
+                                      {isAr ? 'قبول الطلب والتقديم' : 'Accept & Bid'}
+                                    </Button>
+                                  ) : (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => setIsUpgradeModalOpen(true)}
+                                      className="text-xs border-amber-500/60 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 font-bold"
+                                    >
+                                      <Lock className="w-3.5 h-3.5 me-1 text-amber-500" />
+                                      {isAr ? '🔒 متاح لباقة Enterprise (8,900 ج.م)' : '🔒 Enterprise Only (8,900 EGP)'}
+                                    </Button>
+                                  )}
+                                </>
+                              )}
+                            </>
                           )}
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </Card>
-              ))}
+                        </div>
+                      </div>
+                    </Card>
+                  );
+                })}
             </div>
           )}
         </div>
@@ -2363,6 +2364,8 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({ isAr = true, onN
         }}
         rfq={selectedCuttingRfq}
         isAr={isAr}
+        isEnterpriseProvider={isEnterprise}
+        onUpgradeClick={() => setIsUpgradeModalOpen(true)}
         onPublishSuccess={() => {
           setIsCuttingDetailsModalOpen(false);
           loadData();
@@ -2390,6 +2393,92 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({ isAr = true, onN
           setIsCuttingDetailsModalOpen(false);
         }}
       />
+
+      {/* ENTERPRISE UPGRADE MODAL */}
+      <Modal
+        isOpen={isUpgradeModalOpen}
+        onClose={() => setIsUpgradeModalOpen(false)}
+        title={isAr ? 'ترقية المصنع لباقة المجموعات الصناعية الكبرى' : 'Upgrade to Enterprise Apparel Group Tier'}
+        maxWidth="lg"
+      >
+        <div className="space-y-6 text-xs text-slate-800 dark:text-slate-200">
+          <div className="p-5 rounded-2xl bg-linear-to-br from-slate-900 via-indigo-950 to-slate-900 text-white space-y-4 border border-indigo-500/30">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                <Crown className="w-4 h-4 text-amber-400" />
+                <span>{isAr ? 'باقة المجموعات الصناعية الكبرى' : 'Enterprise Apparel Group'}</span>
+              </span>
+              <div className="text-end font-mono">
+                <span className="text-2xl font-black text-amber-400">8,900</span>
+                <span className="text-xs text-slate-400 ms-1">{isAr ? 'ج.م / شهرياً' : 'EGP / mo'}</span>
+              </div>
+            </div>
+
+            <p className="text-slate-300 text-xs sm:text-sm leading-relaxed">
+              {isAr
+                ? 'للمصانع الكبرى والمصدرين: فروع متعددة ومستودعات غير محدودة وسيرفر مخصص، مع الصلاحية الكاملة لقبول وتشغيل طلبات سوق وصلة ورش.'
+                : 'For major garment groups & exporters: multiple branches, unlimited warehouses, dedicated server, and full bidding rights on Waslat Worsh.'}
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-white/10 text-xs text-slate-200">
+              <div className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{isAr ? 'قبول والتقديم على كافة طلبات وصلة ورش' : 'Accept & bid on all Waslat Worsh RFQs'}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{isAr ? 'إدارة المخزون والمستودعات غير المحدودة' : 'Unlimited inventory & warehouses'}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{isAr ? 'المشتريات وفواتير الموردين' : 'Procurement & vendor invoices'}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{isAr ? 'تخطيط الإنتاج وتتبع الحزم بالباركود' : 'Production planning & bundle barcodes'}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{isAr ? 'أوامر القص وتخطيط فرش الأقمشة' : 'Cutting orders & fabric markers'}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{isAr ? 'المبيعات ونقاط البيع والفواتير' : 'Sales, POS & billing'}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{isAr ? 'دليل الحسابات والقيود ومراكز التكلفة' : 'Chart of accounts & cost centers'}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{isAr ? 'سيرفر سحابي مخصص وعزل بيانات كامل' : 'Dedicated cloud server & data isolation'}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 pt-2">
+            <Button variant="outline" size="sm" onClick={() => setIsUpgradeModalOpen(false)}>
+              {isAr ? 'إغلاق' : 'Close'}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                setIsUpgradeModalOpen(false);
+                if (onNavigateToSubscription) {
+                  onNavigateToSubscription();
+                } else {
+                  window.location.hash = '#/subscription';
+                }
+              }}
+              className="bg-amber-600 hover:bg-amber-700 text-white font-bold"
+            >
+              <Crown className="w-4 h-4 me-1.5" />
+              {isAr ? 'ترقية المصنع الآن لباقة 8,900 ج.م' : 'Upgrade Factory to Enterprise Now'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* MODAL: BUY WASLAT WORSH RFQ PACK */}
       <Modal

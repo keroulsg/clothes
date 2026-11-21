@@ -19,12 +19,15 @@ import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { api } from '../../api/client';
 import type { Rfq } from '../../types';
+import { formatArabicDate } from '../../utils/dateUtils';
 
 interface CuttingRequestDetailsModalProps {
   isOpen: boolean;
   onClose: () => void;
   rfq: Rfq | null;
   isAr?: boolean;
+  isEnterpriseProvider?: boolean;
+  onUpgradeClick?: () => void;
   onPublishSuccess?: (updatedRfq: Rfq) => void;
   onCancelSuccess?: (updatedRfq: Rfq) => void;
   onOpenBidModal?: (rfq: Rfq) => void;
@@ -38,6 +41,8 @@ export const CuttingRequestDetailsModal: React.FC<CuttingRequestDetailsModalProp
   onClose,
   rfq,
   isAr = true,
+  isEnterpriseProvider = true,
+  onUpgradeClick,
   onPublishSuccess,
   onCancelSuccess,
   onOpenBidModal,
@@ -201,7 +206,7 @@ export const CuttingRequestDetailsModal: React.FC<CuttingRequestDetailsModalProp
             <div>
               <span className="block text-slate-400">{isAr ? 'الموعد الأقصى' : 'Deadline'}</span>
               <span className="font-bold text-slate-900 dark:text-white font-mono">
-                {rfq.expected_delivery_date || '-'}
+                {formatArabicDate(rfq.expected_delivery_date, isAr)}
               </span>
             </div>
             <div>
@@ -684,17 +689,37 @@ export const CuttingRequestDetailsModal: React.FC<CuttingRequestDetailsModalProp
             )}
 
             {!isOwner && isPublished && onOpenBidModal && (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => {
-                  onClose();
-                  onOpenBidModal(rfq);
-                }}
-              >
-                <Scissors className="w-3.5 h-3.5 me-1.5" />
-                {isAr ? 'تقديم عرض سعر' : 'Submit Bid'}
-              </Button>
+              isEnterpriseProvider ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    onClose();
+                    onOpenBidModal(rfq);
+                  }}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                >
+                  <Scissors className="w-3.5 h-3.5 me-1.5" />
+                  {isAr ? 'قبول الطلب والتقديم' : 'Accept & Submit Bid'}
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    onClose();
+                    if (onUpgradeClick) {
+                      onUpgradeClick();
+                    } else {
+                      window.location.hash = '#/subscription';
+                    }
+                  }}
+                  className="border-amber-500 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 font-bold"
+                >
+                  <Lock className="w-3.5 h-3.5 me-1 text-amber-500" />
+                  {isAr ? '🔒 متاح لباقة Enterprise (8,900 ج.م)' : '🔒 Enterprise Only (8,900 EGP)'}
+                </Button>
+              )
             )}
           </div>
         </div>

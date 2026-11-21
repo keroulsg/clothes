@@ -21,10 +21,17 @@ import {
   TrendingUp,
   Clock,
   Check,
+  Crown,
+  Lock,
+  XCircle,
+  MapPin,
+  Calendar,
 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Pagination } from '../ui/Pagination';
 import { Modal } from '../ui/Modal';
+import { api } from '../../api/client';
+import { formatArabicDate } from '../../utils/dateUtils';
 import type {
   ProductionOrder,
   CuttingOrder,
@@ -89,6 +96,62 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
   // Live Refresh State
   const [lastRefreshedAt] = useState<Date>(new Date());
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Waslat Worsh Incoming Opportunities State
+  const [incomingRfqs, setIncomingRfqs] = useState<any[]>([]);
+  const [dismissedDashboardRfqIds, setDismissedDashboardRfqIds] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('garmentos_dismissed_rfqs') || '[]');
+    } catch {
+      return [];
+    }
+  });
+
+  const isEnterprise = useMemo(() => {
+    try {
+      const p = JSON.parse(localStorage.getItem('garmentos_tenant_profile') || '{}');
+      return p?.plan_tier === 'enterprise';
+    } catch {
+      return false;
+    }
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+    (async () => {
+      try {
+        let res: any;
+        try {
+          res = await api.waslatWorsh.getRfqs({ status: 'open' });
+        } catch {
+          res = await api.waslatWorsh.getPublicRfqs();
+        }
+        if (isMounted && res?.data) {
+          setIncomingRfqs(res.data);
+        }
+      } catch (e) {
+        console.error('Failed loading dashboard waslat rfqs:', e);
+      }
+    })();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const handleDismissDashboardRfq = (rfqId: string) => {
+    setDismissedDashboardRfqIds((prev) => {
+      const updated = Array.from(new Set([...prev, rfqId]));
+      try {
+        localStorage.setItem('garmentos_dismissed_rfqs', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+    showToast(isAr ? 'تم استبعاد وتجاهل الطلب من لوحة القيادة.' : 'Opportunity dismissed.');
+  };
+
+  const activeIncomingOpportunity = useMemo(() => {
+    return incomingRfqs.find((r) => !dismissedDashboardRfqIds.includes(r.id));
+  }, [incomingRfqs, dismissedDashboardRfqIds]);
 
   // Table Controls - Production Orders
   const [prodSearch, setProdSearch] = useState<string>('');
@@ -347,6 +410,120 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
           </div>
         </div>
       </div>
+
+      {/* 1.5 WASLAT WORSH INCOMING CUTTING & PRODUCTION OPPORTUNITY BANNER */}
+      {activeIncomingOpportunity && (
+        <div className="relative overflow-hidden rounded-3xl p-5 sm:p-6 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-950 border border-indigo-500/30 text-white shadow-xl animate-fade-in">
+          <div className="absolute top-0 end-0 -mt-8 -me-8 w-48 h-48 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div className="space-y-2.5 max-w-3xl">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                  <Crown className="w-3.5 h-3.5" />
+                  <span>{isAr ? 'فرصة تشغيل وقص جديدة متاحة في وصلة ورش' : 'New Waslat Worsh Cutting Opportunity'}</span>
+                </span>
+                <span className="font-mono text-xs px-2.5 py-0.5 rounded-full bg-white/10 text-slate-300 border border-white/10">
+                  {activeIncomingOpportunity.rfq_number || 'RFQ'}
+                </span>
+                {isEnterprise ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                    <Check className="w-3 h-3" />
+                    <span>{isAr ? 'باقة Enterprise (مؤهل للقبول الفوري)' : 'Enterprise Eligible'}</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    <Lock className="w-3 h-3" />
+                    <span>{isAr ? 'حصرية لباقة المجموعات الصناعية الكبرى (8,900 ج.م)' : 'Enterprise Exclusive (8,900 EGP)'}</span>
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-baseline gap-2">
+                <h3 className="text-base sm:text-lg font-black text-white">
+                  {activeIncomingOpportunity.title}
+                </h3>
+                {activeIncomingOpportunity.model_name && (
+                  <span className="text-xs text-slate-400">
+                    ({isAr ? 'الموديل:' : 'Model:'} {activeIncomingOpportunity.model_name})
+                  </span>
+                )}
+              </div>
+
+              {/* Specs Pills */}
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300 pt-1">
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/5 border border-white/10">
+                  <span className="text-slate-400">{isAr ? 'الكمية المستهدفة:' : 'Quantity:'}</span>
+                  <strong className="text-white font-mono font-bold">
+                    {Number(activeIncomingOpportunity.target_quantity).toLocaleString()} {isAr ? 'قطعة' : 'pcs'}
+                  </strong>
+                </div>
+
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/5 border border-white/10">
+                  <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="text-slate-400">{isAr ? 'مطلوب التسليم:' : 'Deadline:'}</span>
+                  <strong className="text-white font-mono font-bold">
+                    {formatArabicDate(activeIncomingOpportunity.expected_delivery_date, isAr)}
+                  </strong>
+                </div>
+
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/5 border border-white/10">
+                  <MapPin className="w-3.5 h-3.5 text-rose-400" />
+                  <span>
+                    {activeIncomingOpportunity.location?.pickup_governorate || 'القاهرة'}
+                    {activeIncomingOpportunity.location?.pickup_city ? ` • ${activeIncomingOpportunity.location.pickup_city}` : ''}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onTabChange('waslat_worsh')}
+                className="border-white/20 text-white hover:bg-white/10 text-xs font-bold"
+              >
+                <Eye className="w-3.5 h-3.5 me-1.5 text-sky-400" />
+                <span>{isAr ? 'عرض التفاصيل' : 'View Details'}</span>
+              </Button>
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleDismissDashboardRfq(activeIncomingOpportunity.id)}
+                className="border-rose-500/30 text-rose-300 hover:bg-rose-500/10 text-xs"
+                title={isAr ? 'تجاهل واستبعاد هذا الطلب من لوحة القيادة' : 'Dismiss opportunity'}
+              >
+                <XCircle className="w-3.5 h-3.5 me-1 text-rose-400" />
+                <span>{isAr ? 'تجاهل / رفض' : 'Dismiss'}</span>
+              </Button>
+
+              {isEnterprise ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => onTabChange('waslat_worsh')}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-lg shadow-emerald-950/40"
+                >
+                  <Check className="w-3.5 h-3.5 me-1.5" />
+                  <span>{isAr ? 'قبول الطلب والتقديم' : 'Accept & Bid'}</span>
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onTabChange('subscription')}
+                  className="border-amber-500/60 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-bold text-xs"
+                >
+                  <Lock className="w-3.5 h-3.5 me-1.5 text-amber-400" />
+                  <span>{isAr ? '🔒 قبول الطلب (باقة 8,900 ج.م)' : '🔒 Enterprise Only (8,900 EGP)'}</span>
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 2. Bento-Grid 4 Real Traceable KPI Cards (Executive #7F1625 & #000000 Theme) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

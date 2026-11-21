@@ -130,6 +130,7 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({ isAr = true, onN
   });
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState<boolean>(false);
   const [showDismissedRfqs, setShowDismissedRfqs] = useState<boolean>(false);
+  const [isDirectAcceptingId, setIsDirectAcceptingId] = useState<string | null>(null);
 
   const isEnterprise = Boolean(
     eligibilityData?.is_provider_eligible ||
@@ -168,9 +169,40 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({ isAr = true, onN
     });
   };
 
+  const handleDirectAccept = async (rfq: Rfq) => {
+    if (!confirm(isAr 
+      ? `هل تريد تأكيد قبول وتشغيل طلب القص [${rfq.rfq_number || rfq.title}] فوراً وتخصيصه لمصنعك؟\nسيتم إسناد الطلب وحجبه من العرض العام في السوق للمصانع الأخرى.`
+      : `Accept and assign cutting order [${rfq.rfq_number || rfq.title}] directly to your factory?`)) {
+      return;
+    }
+
+    setIsDirectAcceptingId(rfq.id);
+    setStatusMsg(null);
+    try {
+      await api.waslatWorsh.directAcceptRfq(rfq.id);
+      setStatusMsg({
+        type: 'success',
+        text: isAr 
+          ? `تهانينا! تم قبول وتشغيل طلب القص [${rfq.rfq_number || rfq.title}] بنجاح، وتم تحويله إلى أوامر التشغيل وحجبه من السوق العام للمصانع الأخرى.`
+          : 'Cutting request successfully accepted and assigned to your factory!'
+      });
+      setRfqs(prev => prev.filter(r => r.id !== rfq.id));
+      await Promise.all([loadMyOperations(), loadData(true)]);
+      setActiveSubTab('my_operations');
+    } catch (err: any) {
+      setStatusMsg({
+        type: 'error',
+        text: err?.message || (isAr ? 'فشل قبول الطلب المباشر' : 'Failed to accept RFQ directly')
+      });
+    } finally {
+      setIsDirectAcceptingId(null);
+    }
+  };
+
   // Load Data
-  const loadData = async () => {
-    setIsLoading(true);
+  const loadData = async (silent?: boolean | React.MouseEvent) => {
+    const isSilent = typeof silent === 'boolean' ? silent : false;
+    if (!isSilent) setIsLoading(true);
     try {
       const isDraftsView = rfqStatusFilter === 'drafts';
       let rfqData: any[] = [];
@@ -338,6 +370,21 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({ isAr = true, onN
   useEffect(() => {
     checkEligibility();
     loadSubscriptionPlans();
+
+    // Fast polling every 5s for real-time cutting order arrival & instant status sync
+    const interval = setInterval(() => {
+      loadData(true);
+    }, 5000);
+
+    const onFocus = () => {
+      loadData(true);
+    };
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
   }, [selectedServiceFilter, rfqStatusFilter]);
 
   // Handlers
@@ -1492,18 +1539,34 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({ isAr = true, onN
                                   )}
 
                                   {isEnterprise ? (
-                                    <Button
-                                      size="sm"
-                                      variant="primary"
-                                      onClick={() => {
-                                        setSelectedRfq(rfq);
-                                        setIsSubmitBidModalOpen(true);
-                                      }}
-                                      className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                                    >
-                                      <Check className="w-3.5 h-3.5 me-1" />
-                                      {isAr ? 'قبول الطلب والتقديم' : 'Accept & Bid'}
-                                    </Button>
+                                    <div className="flex items-center gap-1.5">
+                                      <Button
+                                        size="sm"
+                                        variant="primary"
+                                        disabled={isDirectAcceptingId === rfq.id}
+                                        onClick={() => handleDirectAccept(rfq)}
+                                        className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm"
+                                        title={isAr ? 'قبول الطلب فوراً وتخصيصه لمصنعك والبدء في التشغيل' : 'Accept immediately as VIP Enterprise'}
+                                      >
+                                        <Check className="w-3.5 h-3.5 me-1" />
+                                        {isDirectAcceptingId === rfq.id
+                                          ? (isAr ? 'جاري القبول...' : 'Accepting...')
+                                          : (isAr ? 'قبول وتشغيل فوراً (VIP)' : 'Accept Directly (VIP)')}
+                                      </Button>
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => {
+                                          setSelectedRfq(rfq);
+                                          setIsSubmitBidModalOpen(true);
+                                        }}
+                                        className="text-xs border-emerald-600/50 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 font-medium"
+                                        title={isAr ? 'تقديم عرض سعر ومهلة تسليم مخصصة' : 'Submit custom bid'}
+                                      >
+                                        <Scissors className="w-3.5 h-3.5 me-1" />
+                                        {isAr ? 'عرض مخصص' : 'Custom Bid'}
+                                      </Button>
+                                    </div>
                                   ) : (
                                     <Button
                                       size="sm"
@@ -2365,6 +2428,7 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({ isAr = true, onN
         rfq={selectedCuttingRfq}
         isAr={isAr}
         isEnterpriseProvider={isEnterprise}
+        onDirectAccept={handleDirectAccept}
         onUpgradeClick={() => setIsUpgradeModalOpen(true)}
         onPublishSuccess={() => {
           setIsCuttingDetailsModalOpen(false);

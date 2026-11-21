@@ -403,7 +403,7 @@ class WaslatWorshController extends Controller
         $tenantId = app('current_tenant_id');
 
         try {
-            $result = $this->waslatService->acceptBid($id, $bidId, $tenantId);
+            $result = $this->waslatService->acceptBid($id, $bidId, $tenantId, false);
         } catch (InvalidArgumentException $e) {
             return response()->json([
                 'message' => $e->getMessage(),
@@ -412,6 +412,35 @@ class WaslatWorshController extends Controller
 
         return response()->json([
             'message' => 'تم قبول العرض الفائز وترسيته وتحويله إلى أمر تشغيل رسمي بنجاح.',
+            'result' => $result,
+        ]);
+    }
+
+    /**
+     * قبول مباشر للطلب من قبل مصنع Enterprise VIP (Direct Acceptance)
+     */
+    public function directAccept(Request $request, string $id): JsonResponse
+    {
+        $tenantId = app()->bound('current_tenant_id') ? app('current_tenant_id') : $request->user()?->tenant_id;
+        if (!$tenantId) {
+            return response()->json(['error' => 'UNAUTHORIZED_TENANT'], 401);
+        }
+
+        try {
+            $result = $this->waslatService->directAcceptRfq($id, $tenantId, $request->all());
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return response()->json([
+                'error' => 'FORBIDDEN',
+                'message' => $e->getMessage(),
+            ], $e->getStatusCode());
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+
+        return response()->json([
+            'message' => 'تم قبول طلب التشغيل بنجاح وتخصيصه لمصنعك وتحويله إلى أمر تشغيل رسمي. تم رفع الطلب من السوق والويب سايت.',
             'result' => $result,
         ]);
     }

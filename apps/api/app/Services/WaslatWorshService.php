@@ -533,7 +533,7 @@ class WaslatWorshService
      */
     public function listRfqs(array $filters = [], int $perPage = 15, ?string $requestingTenantId = null): LengthAwarePaginator
     {
-        $query = Rfq::query()->with(['tenant', 'bids.workshop', 'garmentModel']);
+        $query = Rfq::withoutGlobalScopes()->with(['tenant', 'bids.workshop', 'garmentModel']);
 
         // إذا كان المستعلم يطلب سجلاته التاريخية الخاصة
         if (!empty($filters['my_history']) || (!empty($filters['tenant_id']) && $requestingTenantId && $filters['tenant_id'] === $requestingTenantId)) {
@@ -629,7 +629,7 @@ class WaslatWorshService
     /**
      * قبول العرض الفائز وترسيته مع تحويله تلقائياً إلى أمر تشغيل JobOrder واحتساب العمولة للطرفين
      */
-    public function acceptBid(string $rfqId, string $bidId, string $seekerTenantId, bool $enforceOfferWindow = true): array
+    public function acceptBid(string $rfqId, string $bidId, string $seekerTenantId, bool $enforceOfferWindow = false): array
     {
         app()->instance('current_tenant_id', $seekerTenantId);
 
@@ -732,6 +732,126 @@ class WaslatWorshService
                 'job_order' => $jobOrder,
                 'commission' => $commission,
                 'provider_commission' => $providerCommission,
+            ];
+        });
+    }
+
+    /**
+     * قبول مباشر للطلب من قبل مصنع Enterprise VIP (Direct Acceptance)
+     * يتم إسناد الطلب للمصنع وترسيته فورياً وتحويله لأمر تشغيل رسمي مع إزالته فورياً من الموقع وسوق العروض.
+     */
+    public function directAcceptRfq(string $rfqId, string $providerTenantId, array $data = []): array
+    {
+        return DB::transaction(function () use ($rfqId, $providerTenantId, $data) {
+            $rfq = Rfq::withoutGlobalScopes()->lockForUpdate()->findOrFail($rfqId);
+
+            if (!in_array($rfq->status, ['open', 'published'], true)) {
+                throw new InvalidArgumentException('الطلب غير متاح للقبول (تم قبوله مسبقاً أو غير منشور).');
+            }
+
+            // منع قبول طلب المصنع الذاتي
+            if ($rfq->tenant_id === $providerTenantId) {
+                throw new \Symfony\Component\HttpKernel\Exception\HttpException(403, 'لا يمكنك قبول طلب مطروح من مصنعك الذاتي.');
+            }
+
+            // التحقق من أهلية باقة Enterprise
+            $entitlement = $this->subscriptionService->hasFeatureEntitlement($providerTenantId, 'waslat_worsh_marketplace');
+            if (!$entitlement['allowed']) {
+                throw new \Symfony\Component\HttpKernel\Exception\HttpException(403, 'القبول المباشر للطلبات مقتصر حصرياً على كبرى المصانع المشتركة في باقة Enterprise VIP.');
+            }
+
+            // الحصول على ورشة المصنع المعتمدة أو إنشاء ملف ورشة تلقائي موثق لمصنع الـ Enterprise
+            $providerTenant = Tenant::withoutGlobalScopes()->find($providerTenantId);
+            $workshop = WorkshopProfile::where('tenant_id', $providerTenantId)->first();
+            if (!$workshop) {
+                $workshop = WorkshopProfile::create([
+                    'tenant_id' => $providerTenantId,
+                    'workshop_name' => $providerTenant ? ('صالة قص ' . $providerTenant->name) : 'صالة القص المعتمدة',
+                    'specialty_type' => $rfq->service_type ?? 'cutting',
+                    'active_machines_count' => 10,
+                    'daily_capacity_pieces' => 1000,
+                    'governorate' => $data['governorate'] ?? 'القاهرة',
+                    'city' => $data['city'] ?? null,
+                    'phone' => $providerTenant->phone ?? '01000000000',
+                    'contact_person' => $providerTenant->name ?? 'مدير العمليات',
+                    'is_verified' => true,
+                    'is_active' => true,
+                ]);
+            }
+
+            // إنشاء العرض المقبول مباشرة
+            $unitRate = !empty($data['unit_rate']) ? (float) $data['unit_rate'] : ($rfq->max_budget_per_piece ? (float) $rfq->max_budget_per_piece : 15.00);
+            $leadDays = !empty($data['promised_lead_days']) ? (int) $data['promised_lead_days'] : 7;
+
+            $bid = RfqBid::create([
+                'rfq_id' => $rfq->id,
+                'workshop_profile_id' => $workshop->id,
+                'unit_rate' => $unitRate,
+                'promised_lead_days' => $leadDays,
+                'notes' => $data['notes'] ?? 'تم قبول وتثبيت الطلب مباشرة من قبل المصنع المشترك في باقة Enterprise VIP.',
+                'status' => 'accepted',
+            ]);
+
+            // ترسية الطلب وتغيير حالته فورياً لإخفائه من الويب سايت والسوق العام
+            $rfq->awarded_bid_id = $bid->id;
+            $rfq->status = 'offer_selected';
+            if (\Illuminate\Support\Facades\Schema::hasColumn('rfqs', 'selected_at')) {
+                $rfq->selected_at = now();
+            }
+
+            RfqBid::where('rfq_id', $rfq->id)
+                ->where('id', '!=', $bid->id)
+                ->update(['status' => 'rejected']);
+
+            // تحويل العرض إلى أمر تشغيل رسمي JobOrder داخل نظام المصنع الباحث
+            $grossAmount = round((float) $bid->unit_rate * (int) $rfq->target_quantity, 4);
+
+            $jobOrder = JobOrder::create([
+                'tenant_id' => $rfq->tenant_id,
+                'order_number' => 'JOB-WW-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4)),
+                'customer_name' => $workshop->workshop_name,
+                'service_type' => $rfq->service_type === 'cutting' ? 'contract_cutting' : 'cmt',
+                'total_target_quantity' => $rfq->target_quantity,
+                'unit_rate' => $bid->unit_rate,
+                'status' => 'in_progress',
+                'target_delivery_date' => $rfq->expected_delivery_date,
+                'notes' => "قبول مباشر عبر وصلة ورش لمصنع: " . ($providerTenant ? $providerTenant->name : $workshop->workshop_name) . " (Enterprise VIP).",
+            ]);
+
+            $bid->converted_job_order_id = $jobOrder->id;
+            $bid->save();
+            $rfq->save();
+
+            // احتساب العمولات
+            $commissionRate = 3.00;
+            $commissionAmount = round(($grossAmount * $commissionRate) / 100, 4);
+
+            MarketplaceCommission::create([
+                'tenant_id' => $rfq->tenant_id,
+                'rfq_id' => $rfq->id,
+                'rfq_bid_id' => $bid->id,
+                'job_order_id' => $jobOrder->id,
+                'gross_amount' => $grossAmount,
+                'commission_rate' => $commissionRate,
+                'commission_amount' => $commissionAmount,
+                'status' => 'pending',
+            ]);
+
+            MarketplaceCommission::create([
+                'tenant_id' => $providerTenantId,
+                'rfq_id' => $rfq->id,
+                'rfq_bid_id' => $bid->id,
+                'job_order_id' => $jobOrder->id,
+                'gross_amount' => $grossAmount,
+                'commission_rate' => $commissionRate,
+                'commission_amount' => $commissionAmount,
+                'status' => 'pending',
+            ]);
+
+            return [
+                'rfq' => $rfq->fresh(['bids.workshop', 'awardedBid']),
+                'bid' => $bid,
+                'job_order' => $jobOrder,
             ];
         });
     }

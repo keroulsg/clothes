@@ -2583,6 +2583,12 @@ class ApiClient {
         method: 'POST',
       });
     },
+    directAcceptRfq: async (rfqId: string, data?: { unit_rate?: number; promised_lead_days?: number; notes?: string }): Promise<{ message: string; result: any }> => {
+      return this.request(`/waslat-worsh/rfqs/${rfqId}/direct-accept`, {
+        method: 'POST',
+        body: JSON.stringify(data || {}),
+      });
+    },
     submitReview: async (payload: any): Promise<{ message: string; review: any }> => {
       return this.request('/waslat-worsh/reviews', {
         method: 'POST',

@@ -576,6 +576,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['marketplace.entitled:provider'])->group(function () {
             Route::post('/waslat-worsh/workshops', [\App\Http\Controllers\Api\WaslatWorshController::class, 'storeWorkshop']);
             Route::post('/waslat-worsh/rfqs/{id}/bids', [\App\Http\Controllers\Api\WaslatWorshController::class, 'submitBid'])->middleware(['throttle:marketplace-rfq', 'quota:marketplace_bids']);
+            Route::post('/waslat-worsh/rfqs/{id}/direct-accept', [\App\Http\Controllers\Api\WaslatWorshController::class, 'directAccept']);
             Route::get('/waslat-worsh/my-bids', [\App\Http\Controllers\Api\WaslatWorshController::class, 'myBids']);
             Route::post('/waslat-worsh/bids/{id}/withdraw', [\App\Http\Controllers\Api\WaslatWorshController::class, 'withdrawBid']);
             Route::get('/waslat-worsh/my-operations', [\App\Http\Controllers\Api\WaslatWorshController::class, 'myOperations']);

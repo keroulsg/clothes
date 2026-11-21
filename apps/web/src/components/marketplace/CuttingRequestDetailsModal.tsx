@@ -31,6 +31,7 @@ interface CuttingRequestDetailsModalProps {
   onPublishSuccess?: (updatedRfq: Rfq) => void;
   onCancelSuccess?: (updatedRfq: Rfq) => void;
   onOpenBidModal?: (rfq: Rfq) => void;
+  onDirectAccept?: (rfq: Rfq) => void;
   onEditDraft?: (rfq: Rfq) => void;
   onAcceptBid?: (rfqId: string, bidId: string) => void;
   onCompleteOrder?: (rfqId: string) => void;
@@ -46,6 +47,7 @@ export const CuttingRequestDetailsModal: React.FC<CuttingRequestDetailsModalProp
   onPublishSuccess,
   onCancelSuccess,
   onOpenBidModal,
+  onDirectAccept,
   onEditDraft,
   onAcceptBid,
   onCompleteOrder,
@@ -688,20 +690,38 @@ export const CuttingRequestDetailsModal: React.FC<CuttingRequestDetailsModalProp
               </Button>
             )}
 
-            {!isOwner && isPublished && onOpenBidModal && (
+            {!isOwner && isPublished && (
               isEnterpriseProvider ? (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => {
-                    onClose();
-                    onOpenBidModal(rfq);
-                  }}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                >
-                  <Scissors className="w-3.5 h-3.5 me-1.5" />
-                  {isAr ? 'قبول الطلب والتقديم' : 'Accept & Submit Bid'}
-                </Button>
+                <div className="flex items-center gap-2">
+                  {onDirectAccept && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => {
+                        onClose();
+                        onDirectAccept(rfq);
+                      }}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-md shadow-emerald-600/20"
+                    >
+                      <Check className="w-3.5 h-3.5 me-1.5" />
+                      {isAr ? 'قبول الطلب والتشغيل فوراً (VIP)' : 'Accept Order Directly (VIP)'}
+                    </Button>
+                  )}
+                  {onOpenBidModal && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        onClose();
+                        onOpenBidModal(rfq);
+                      }}
+                      className="border-emerald-600 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 font-bold"
+                    >
+                      <Scissors className="w-3.5 h-3.5 me-1.5" />
+                      {isAr ? 'تقديم عرض مخصص' : 'Custom Bid'}
+                    </Button>
+                  )}
+                </div>
               ) : (
                 <Button
                   variant="outline"

@@ -247,6 +247,34 @@ export const WaslatWorshPublicPage: React.FC<WaslatWorshPublicPageProps> = ({
 
   useEffect(() => {
     fetchRfqs();
+
+    // Live sync: silently update public RFQs every 5 seconds so accepted/awarded requests disappear instantly
+    const interval = setInterval(() => {
+      api.waslatWorsh.getPublicRfqs({
+        category: selectedCategory !== 'all' ? selectedCategory : undefined,
+        search: searchQuery.trim() || undefined,
+        page: currentPage,
+        per_page: 9,
+      }).then((res) => {
+        if (res && res.data) {
+          setRfqs(res.data);
+          if (res.meta) {
+            setTotalPages(res.meta.last_page || 1);
+            setTotalRfqs(res.meta.total || 0);
+          }
+        }
+      }).catch(() => {});
+    }, 5000);
+
+    const onFocus = () => {
+      fetchRfqs();
+    };
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
   }, [selectedCategory, currentPage]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {

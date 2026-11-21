@@ -107,22 +107,24 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
     }
   });
 
-  const isEnterprise = useMemo(() => {
+  const [isEnterpriseTier, setIsEnterpriseTier] = useState<boolean>(() => {
     try {
       const p = JSON.parse(localStorage.getItem('garmentos_tenant_profile') || '{}');
       return p?.plan_tier === 'enterprise';
     } catch {
       return false;
     }
-  }, []);
+  });
+
+  const [isDirectAccepting, setIsDirectAccepting] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
-    (async () => {
+    const fetchRfqs = async () => {
       try {
         let res: any;
         try {
-          res = await api.waslatWorsh.getRfqs({ status: 'open' });
+          res = await api.waslatWorsh.getRfqs();
         } catch {
           res = await api.waslatWorsh.getPublicRfqs();
         }
@@ -132,9 +134,27 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
       } catch (e) {
         console.error('Failed loading dashboard waslat rfqs:', e);
       }
+    };
+
+    // Verify enterprise VIP entitlement
+    (async () => {
+      try {
+        const elig = await api.waslatWorsh.getEligibility();
+        if (isMounted && (elig?.is_provider_eligible || elig?.entitlement?.plan_code === 'enterprise')) {
+          setIsEnterpriseTier(true);
+        }
+      } catch {}
     })();
+
+    fetchRfqs();
+    const interval = setInterval(fetchRfqs, 5000);
+    const onFocus = () => fetchRfqs();
+    window.addEventListener('focus', onFocus);
+
     return () => {
       isMounted = false;
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
     };
   }, []);
 
@@ -147,6 +167,33 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
       return updated;
     });
     showToast(isAr ? 'تم استبعاد وتجاهل الطلب من لوحة القيادة.' : 'Opportunity dismissed.');
+  };
+
+  const handleDirectAcceptOpportunity = async (rfq: any) => {
+    if (!confirm(isAr
+      ? `هل أنت متأكد من قبول وتشغيل طلب القص "${rfq.title}" لكمية ${Number(rfq.target_quantity).toLocaleString()} قطعة؟ سيتم حجز الطلب لمصنعك فورياً وتحويله لأمر تشغيل رسمي ورفعه تماماً من الويب سايت وسوق العروض.`
+      : `Accept cutting order "${rfq.title}" for ${Number(rfq.target_quantity).toLocaleString()} pcs?`)) {
+      return;
+    }
+
+    setIsDirectAccepting(rfq.id);
+    try {
+      await api.waslatWorsh.directAcceptRfq(rfq.id, {
+        unit_rate: rfq.max_budget_per_piece || 15,
+        promised_lead_days: 7,
+      });
+
+      showToast(isAr
+        ? 'تم قبول طلب التشغيل بنجاح! تم تحويله إلى أمر تشغيل رسمي في مصنعك وإزالته فورياً من الويب سايت وسوق العروض.'
+        : 'Opportunity accepted and converted to official JobOrder! Removed from marketplace.');
+
+      // Remove from incoming RFQs list immediately so it disappears from UI
+      setIncomingRfqs((prev) => prev.filter((item) => item.id !== rfq.id));
+    } catch (err: any) {
+      showToast(err?.message || (isAr ? 'فشل قبول الطلب' : 'Failed to accept RFQ'));
+    } finally {
+      setIsDirectAccepting(null);
+    }
   };
 
   const activeIncomingOpportunity = useMemo(() => {
@@ -425,10 +472,10 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
                 <span className="font-mono text-xs px-2.5 py-0.5 rounded-full bg-white/10 text-slate-300 border border-white/10">
                   {activeIncomingOpportunity.rfq_number || 'RFQ'}
                 </span>
-                {isEnterprise ? (
+                {isEnterpriseTier ? (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                     <Check className="w-3 h-3" />
-                    <span>{isAr ? 'باقة Enterprise (مؤهل للقبول الفوري)' : 'Enterprise Eligible'}</span>
+                    <span>{isAr ? '👑 أولوية كبار مصانع Enterprise VIP (قبول فوري)' : 'Enterprise VIP Priority'}</span>
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
@@ -499,15 +546,20 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
                 <span>{isAr ? 'تجاهل / رفض' : 'Dismiss'}</span>
               </Button>
 
-              {isEnterprise ? (
+              {isEnterpriseTier ? (
                 <Button
                   variant="primary"
                   size="sm"
-                  onClick={() => onTabChange('waslat_worsh')}
+                  disabled={isDirectAccepting === activeIncomingOpportunity.id}
+                  onClick={() => handleDirectAcceptOpportunity(activeIncomingOpportunity)}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-lg shadow-emerald-950/40"
                 >
                   <Check className="w-3.5 h-3.5 me-1.5" />
-                  <span>{isAr ? 'قبول الطلب والتقديم' : 'Accept & Bid'}</span>
+                  <span>
+                    {isDirectAccepting === activeIncomingOpportunity.id
+                      ? (isAr ? 'جاري القبول والتشغيل...' : 'Accepting...')
+                      : (isAr ? 'قبول الطلب والتشغيل فوراً (VIP)' : 'Instant VIP Accept')}
+                  </span>
                 </Button>
               ) : (
                 <Button

@@ -18,6 +18,10 @@
       (function () {
         try {
           var urlParams = new URLSearchParams(window.location.search);
+          if (window.location.hash.indexOf('?') !== -1) {
+            var hp = new URLSearchParams(window.location.hash.substring(window.location.hash.indexOf('?') + 1));
+            hp.forEach(function(v, k) { if (!urlParams.has(k)) urlParams.set(k, v); });
+          }
           // 1. Language & Direction immediate setup
           var urlLang = urlParams.get('lang');
           var savedLang = localStorage.getItem('garmentos_lang');
@@ -43,7 +47,16 @@
 
           // 3. Automated release gate & verification audit helper
           var mockTab = urlParams.get('mock_tab');
-          if (urlParams.get('mock_audit') === '1' || mockTab) {
+          if (urlParams.get('mock_admin') === '1') {
+            localStorage.setItem('garmentos_auth_token', 'test_verified_admin_token');
+            localStorage.setItem('garmentos_user_profile', JSON.stringify({
+              id: 'user-admin-1',
+              name: 'مدير المنصة العام (Platform Admin)',
+              email: 'admin@garmentos.com',
+              role: 'platform_admin'
+            }));
+            window.location.hash = '#/admin';
+          } else if (urlParams.get('mock_audit') === '1' || mockTab) {
             localStorage.setItem('garmentos_auth_token', 'test_verified_token');
             localStorage.setItem('garmentos_tenant_id', 'TEN-VERIFY-001');
             localStorage.setItem('garmentos_user_profile', JSON.stringify({

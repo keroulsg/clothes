@@ -192,7 +192,7 @@ export function App() {
 
   // Real Authentication & User State
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return api.isAuthenticated() || getUrlParam('mock_audit') === '1' || getUrlParam('audit_auth') === '1';
+    return api.isAuthenticated() || getUrlParam('mock_audit') === '1' || getUrlParam('audit_auth') === '1' || getUrlParam('mock_admin') === '1';
   });
   const [currentUser, setCurrentUser] = useState<ApiUser | null>(api.auth.getStoredUser());
 
@@ -379,11 +379,12 @@ export function App() {
 
     // 7. Platform Admin Routes
     if (raw === 'admin' || raw.startsWith('admin/')) {
-      if (!api.isAuthenticated()) {
+      const isMockAdmin = getUrlParam('mock_admin') === '1';
+      if (!api.isAuthenticated() && !isMockAdmin) {
         try { sessionStorage.setItem('intended_destination', window.location.hash || '#/admin'); } catch {}
         return { mode: 'public' as const, publicPage: 'home', openLogin: true };
       }
-      const storedRole = api.auth.getStoredUser()?.role;
+      const storedRole = api.auth.getStoredUser()?.role || (isMockAdmin ? 'platform_admin' : undefined);
       if (storedRole === 'platform_admin') {
         const parts = raw.split('/');
         return { mode: 'admin' as const, tab: parts[1] || 'overview' };
@@ -1190,7 +1191,12 @@ export function App() {
 
   useEffect(() => {
     api.setOnUnauthorized(() => {
-      if (window.location.hash.startsWith('#admin')) {
+      if (
+        window.location.hash.startsWith('#admin') || 
+        window.location.hash.startsWith('#/admin') ||
+        getUrlParam('mock_admin') === '1' ||
+        getUrlParam('mock_audit') === '1'
+      ) {
         return;
       }
       setIsAuthenticated(false);

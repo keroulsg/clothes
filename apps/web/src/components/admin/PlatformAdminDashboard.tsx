@@ -354,16 +354,16 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
     };
 
     pollPendingPayments();
-    const timer = setInterval(pollPendingPayments, 12000);
+    const timer = setInterval(pollPendingPayments, 25000);
     return () => {
       isMounted = false;
       clearInterval(timer);
     };
   }, [soundEnabled, activeTab, paymentRequestsPage, isAr]);
 
-  // Load Admin Subscriptions
+  // Load Admin Subscriptions with Instant Cache Pattern
   const loadAdminSubscriptions = async (page = 1) => {
-    setIsAdminSubsLoading(true);
+    if (adminSubscriptions.length === 0) setIsAdminSubsLoading(true);
     try {
       const res = await api.subscription.getAdminSubscriptions(page);
       setAdminSubscriptions(res.data || []);
@@ -374,9 +374,9 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
     }
   };
 
-  // Load Payment Requests Queue
+  // Load Payment Requests Queue with Instant Cache Pattern
   const loadPaymentRequests = async (page = 1) => {
-    setIsPaymentRequestsLoading(true);
+    if (paymentRequests.length === 0) setIsPaymentRequestsLoading(true);
     try {
       const res = await api.adminSubscriptions.getRequests({
         status: paymentRequestStatusFilter,
@@ -606,9 +606,9 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
     }
   };
 
-  // Load Overview Metrics
+  // Load Overview Metrics with Instant Cache Pattern
   const loadOverview = async () => {
-    setIsOverviewLoading(true);
+    if (!metrics) setIsOverviewLoading(true);
     if (!api.isAuthenticated()) {
       setMetrics({
         total_tenants: 12,
@@ -666,9 +666,9 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
     }
   };
 
-  // Load Tenants Directory
+  // Load Tenants Directory with Instant Cache Pattern
   const loadTenants = async (page = 1) => {
-    setIsTenantsLoading(true);
+    if (tenants.length === 0) setIsTenantsLoading(true);
     if (!api.isAuthenticated()) {
       setTenants([
         { id: 1, name: 'مصنع النيل لملابس الأطفال', code: 'MFG-EG901', plan_tier: 'enterprise', status: 'active', domain: 'nile.garmentos.cloud', users_count: 14, created_at: '2026-01-15' },
@@ -704,9 +704,9 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
     }
   };
 
-  // Load Audit Logs
+  // Load Audit Logs with Instant Cache Pattern
   const loadAuditLogs = async (page = 1) => {
-    setIsAuditLoading(true);
+    if (auditLogs.length === 0) setIsAuditLoading(true);
     try {
       const res = await api.platformAdmin.getAuditLogs({ page, per_page: 20 });
       setAuditLogs(res.data || []);
@@ -724,9 +724,9 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
     }
   };
 
-  // Load Domains
+  // Load Domains with Instant Cache Pattern
   const loadDomains = async (page = 1) => {
-    setIsDomainsLoading(true);
+    if (domains.length === 0) setIsDomainsLoading(true);
     try {
       const res = await api.platformAdmin.getDomains({ page, search: domainSearch.trim() || undefined, per_page: 15 });
       setDomains(res.domains.data || []);
@@ -740,9 +740,9 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
     }
   };
 
-  // Load Unified SaaS Packages (ERP + Waslat Worsh)
+  // Load Unified SaaS Packages with Instant Cache Pattern
   const loadPackages = async () => {
-    setIsPackagesLoading(true);
+    if (packages.length === 0) setIsPackagesLoading(true);
     try {
       const res = await api.saas.getPackages({
         category: pkgCategoryFilter === 'all' ? undefined : pkgCategoryFilter,
@@ -807,9 +807,9 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
     }
   };
 
-  // SaaS Features Catalog Handlers
+  // SaaS Features Catalog Handlers with Instant Cache Pattern
   const loadFeatures = async () => {
-    setIsFeaturesLoading(true);
+    if (saasFeatures.length === 0) setIsFeaturesLoading(true);
     try {
       const res = await api.saas.getFeatures({
         category: featureCategoryFilter === 'all' ? undefined : featureCategoryFilter,
@@ -985,7 +985,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
   const [isSavingPaymentSettings, setIsSavingPaymentSettings] = useState(false);
 
   const loadAdminPaymentSettings = async () => {
-    setIsPaymentSettingsLoading(true);
+    if (!adminPaymentSettings) setIsPaymentSettingsLoading(true);
     try {
       const res = await api.adminSubscriptions.getPaymentSettings();
       if (res?.settings) {
@@ -1030,7 +1030,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
 
   const loadAdminInvoices = async (page = 1, search = adminInvoicesSearch) => {
-    setIsAdminInvoicesLoading(true);
+    if (adminInvoicesList.length === 0) setIsAdminInvoicesLoading(true);
     try {
       const res = await api.adminSubscriptions.getInvoices({ page, search: search.trim() || undefined });
       setAdminInvoicesList(res.data || []);
@@ -1455,55 +1455,80 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         {/* Persistent Desktop Sidebar / Responsive Mobile Drawer */}
         <aside
           className={`
-            fixed lg:sticky top-[61px] bottom-0 z-30 w-64 shrink-0
-            bg-[#0f172a] border-slate-800/80 text-slate-200
-            border-r rtl:border-r-0 rtl:border-l rtl:border-slate-800 transition-transform duration-300
+            fixed lg:sticky top-[61px] bottom-0 z-30 w-80 shrink-0
+            bg-[#090D16] text-slate-200
+            border-r rtl:border-r-0 rtl:border-l border-slate-800/80 transition-transform duration-300
             ${isSidebarOpenMobile ? 'translate-x-0' : 'max-lg:-translate-x-full rtl:max-lg:translate-x-full'}
-            flex flex-col justify-between overflow-y-auto h-[calc(100vh-61px)] shadow-xl
+            flex flex-col justify-between overflow-y-auto h-[calc(100vh-61px)] shadow-2xl relative
           `}
         >
-          <div className="p-3.5 space-y-5">
+          {/* Dreamy Ambient Gradient Orbs inside the Sidebar */}
+          <div className="absolute -top-10 -right-10 w-44 h-44 bg-gradient-to-br from-indigo-500/15 via-purple-500/10 to-transparent blur-2xl pointer-events-none rounded-full" />
+          <div className="absolute top-1/3 -left-12 w-40 h-40 bg-gradient-to-br from-rose-500/10 via-pink-500/5 to-transparent blur-2xl pointer-events-none rounded-full" />
+          <div className="absolute bottom-10 right-0 w-40 h-40 bg-gradient-to-tl from-emerald-500/10 via-teal-500/5 to-transparent blur-2xl pointer-events-none rounded-full" />
+
+          <div className="p-3.5 space-y-5 relative z-10">
             {/* Group 1: Overview */}
-            <div className="space-y-1">
-              <span className="px-3 text-[10px] font-black uppercase tracking-wider text-slate-400">
-                {isAr ? 'نظرة عامة' : 'Overview'}
-              </span>
-              <div className="space-y-0.5 mt-1">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5 px-2.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                  {isAr ? 'نظرة عامة' : 'Overview'}
+                </span>
+              </div>
+              <div className="space-y-1">
                 <button
                   onClick={() => {
                     setActiveTab('overview');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-xs font-bold transition-all text-start cursor-pointer relative overflow-hidden group ${
                     activeTab === 'overview'
-                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+                      ? 'bg-gradient-to-r from-indigo-600 via-indigo-600 to-rose-600/90 text-white shadow-lg shadow-indigo-600/30 ring-1 ring-white/20 font-black'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
-                  <LayoutDashboard className="w-4 h-4 shrink-0 text-indigo-400" />
+                  {activeTab === 'overview' && (
+                    <span className="absolute right-0 rtl:right-0 rtl:left-auto top-2 bottom-2 w-1 rounded-full bg-white shadow-sm" />
+                  )}
+                  <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-110 ${
+                    activeTab === 'overview' ? 'bg-white/20 text-white' : 'bg-indigo-500/15 text-indigo-400 border border-indigo-500/25'
+                  }`}>
+                    <LayoutDashboard className="w-4 h-4" />
+                  </div>
                   <span className="truncate">{isAr ? 'لوحة المؤشرات العامة' : 'Platform Overview'}</span>
                 </button>
               </div>
             </div>
 
             {/* Group 2: Unified SaaS Plans & Features */}
-            <div className="space-y-1">
-              <span className="px-3 text-[10px] font-black uppercase tracking-wider text-slate-400">
-                {isAr ? 'الباقات والاشتراكات السحابية' : 'SaaS Plans & Features'}
-              </span>
-              <div className="space-y-0.5 mt-1">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5 px-2.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                  {isAr ? 'الباقات والاشتراكات السحابية' : 'SaaS Plans & Features'}
+                </span>
+              </div>
+              <div className="space-y-1">
                 <button
                   onClick={() => {
                     setActiveTab('ww_packages');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-xs font-bold transition-all text-start cursor-pointer relative overflow-hidden group ${
                     activeTab === 'ww_packages'
-                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+                      ? 'bg-gradient-to-r from-indigo-600 via-indigo-600 to-rose-600/90 text-white shadow-lg shadow-indigo-600/30 ring-1 ring-white/20 font-black'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
-                  <Package className="w-4 h-4 shrink-0 text-amber-400" />
+                  {activeTab === 'ww_packages' && (
+                    <span className="absolute right-0 rtl:right-0 rtl:left-auto top-2 bottom-2 w-1 rounded-full bg-white shadow-sm" />
+                  )}
+                  <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-110 ${
+                    activeTab === 'ww_packages' ? 'bg-white/20 text-white' : 'bg-amber-500/15 text-amber-400 border border-amber-500/25'
+                  }`}>
+                    <Package className="w-4 h-4" />
+                  </div>
                   <span className="truncate">{isAr ? 'إدارة الباقات والأسعار' : 'Packages Manager'}</span>
                 </button>
 
@@ -1512,13 +1537,20 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     setActiveTab('saas_features');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-xs font-bold transition-all text-start cursor-pointer relative overflow-hidden group ${
                     activeTab === 'saas_features'
-                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+                      ? 'bg-gradient-to-r from-indigo-600 via-indigo-600 to-rose-600/90 text-white shadow-lg shadow-indigo-600/30 ring-1 ring-white/20 font-black'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
-                  <Layers className="w-4 h-4 shrink-0 text-cyan-400" />
+                  {activeTab === 'saas_features' && (
+                    <span className="absolute right-0 rtl:right-0 rtl:left-auto top-2 bottom-2 w-1 rounded-full bg-white shadow-sm" />
+                  )}
+                  <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-110 ${
+                    activeTab === 'saas_features' ? 'bg-white/20 text-white' : 'bg-cyan-500/15 text-cyan-400 border border-cyan-500/25'
+                  }`}>
+                    <Layers className="w-4 h-4" />
+                  </div>
                   <span className="truncate">{isAr ? 'كتالوج الميزات والصلاحيات' : 'Features Catalog'}</span>
                 </button>
 
@@ -1528,22 +1560,29 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     setPaymentRequestsSubTab('queue');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-xs font-bold transition-all text-start cursor-pointer relative overflow-hidden group ${
                     activeTab === 'subscriptions' && paymentRequestsSubTab === 'queue'
-                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+                      ? 'bg-gradient-to-r from-indigo-600 via-indigo-600 to-rose-600/90 text-white shadow-lg shadow-indigo-600/30 ring-1 ring-white/20 font-black'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
+                  {activeTab === 'subscriptions' && paymentRequestsSubTab === 'queue' && (
+                    <span className="absolute right-0 rtl:right-0 rtl:left-auto top-2 bottom-2 w-1 rounded-full bg-white shadow-sm" />
+                  )}
                   <div className="flex items-center gap-2.5 truncate">
-                    <CreditCard className="w-4 h-4 shrink-0 text-emerald-400" />
+                    <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-110 ${
+                      activeTab === 'subscriptions' && paymentRequestsSubTab === 'queue' ? 'bg-white/20 text-white' : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/25'
+                    }`}>
+                      <CreditCard className="w-4 h-4" />
+                    </div>
                     <span className="truncate">{isAr ? 'طابور السداد والاعتماد' : 'Payment Approvals'}</span>
                   </div>
                   {pendingNotificationCount > 0 ? (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-slate-950 animate-pulse shadow-sm">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-slate-950 animate-pulse shadow-md">
                       {pendingNotificationCount}
                     </span>
                   ) : paymentRequestsTotal > 0 && paymentRequestStatusFilter === 'pending' ? (
-                    <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-rose-500/20 text-rose-400 border border-rose-500/40">
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-rose-500/20 text-rose-300 border border-rose-500/40">
                       {paymentRequestsTotal}
                     </span>
                   ) : null}
@@ -1554,14 +1593,21 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     setActiveTab('invoices');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-xs font-bold transition-all text-start cursor-pointer relative overflow-hidden group ${
                     activeTab === 'invoices'
-                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+                      ? 'bg-gradient-to-r from-indigo-600 via-indigo-600 to-rose-600/90 text-white shadow-lg shadow-indigo-600/30 ring-1 ring-white/20 font-black'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
+                  {activeTab === 'invoices' && (
+                    <span className="absolute right-0 rtl:right-0 rtl:left-auto top-2 bottom-2 w-1 rounded-full bg-white shadow-sm" />
+                  )}
                   <div className="flex items-center gap-2.5 truncate">
-                    <Receipt className="w-4 h-4 shrink-0 text-teal-400" />
+                    <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-110 ${
+                      activeTab === 'invoices' ? 'bg-white/20 text-white' : 'bg-teal-500/15 text-teal-400 border border-teal-500/25'
+                    }`}>
+                      <Receipt className="w-4 h-4" />
+                    </div>
                     <span className="truncate">{isAr ? 'سجل الفواتير والإيصالات' : 'Invoices & Receipts'}</span>
                   </div>
                 </button>
@@ -1571,14 +1617,21 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     setActiveTab('payment_settings');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-xs font-bold transition-all text-start cursor-pointer relative overflow-hidden group ${
                     activeTab === 'payment_settings'
-                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+                      ? 'bg-gradient-to-r from-indigo-600 via-indigo-600 to-rose-600/90 text-white shadow-lg shadow-indigo-600/30 ring-1 ring-white/20 font-black'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
+                  {activeTab === 'payment_settings' && (
+                    <span className="absolute right-0 rtl:right-0 rtl:left-auto top-2 bottom-2 w-1 rounded-full bg-white shadow-sm" />
+                  )}
                   <div className="flex items-center gap-2.5 truncate">
-                    <Sliders className="w-4 h-4 shrink-0 text-amber-400" />
+                    <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-110 ${
+                      activeTab === 'payment_settings' ? 'bg-white/20 text-white' : 'bg-amber-500/15 text-amber-400 border border-amber-500/25'
+                    }`}>
+                      <Sliders className="w-4 h-4" />
+                    </div>
                     <span className="truncate">{isAr ? 'إعدادات قنوات وبيانات السداد' : 'Payment Channels & Gateways'}</span>
                   </div>
                 </button>
@@ -1586,23 +1639,33 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             </div>
 
             {/* Group 3: ERP Platform */}
-            <div className="space-y-1">
-              <span className="px-3 text-[10px] font-black uppercase tracking-wider text-slate-400">
-                {isAr ? 'منصة المصانع ERP' : 'ERP Platform'}
-              </span>
-              <div className="space-y-0.5 mt-1">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5 px-2.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                  {isAr ? 'منصة المصانع ERP' : 'ERP Platform'}
+                </span>
+              </div>
+              <div className="space-y-1">
                 <button
                   onClick={() => {
                     setActiveTab('tenants');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-xs font-bold transition-all text-start cursor-pointer relative overflow-hidden group ${
                     activeTab === 'tenants'
-                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+                      ? 'bg-gradient-to-r from-indigo-600 via-indigo-600 to-rose-600/90 text-white shadow-lg shadow-indigo-600/30 ring-1 ring-white/20 font-black'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
-                  <Building2 className="w-4 h-4 shrink-0 text-sky-400" />
+                  {activeTab === 'tenants' && (
+                    <span className="absolute right-0 rtl:right-0 rtl:left-auto top-2 bottom-2 w-1 rounded-full bg-white shadow-sm" />
+                  )}
+                  <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-110 ${
+                    activeTab === 'tenants' ? 'bg-white/20 text-white' : 'bg-sky-500/15 text-sky-400 border border-sky-500/25'
+                  }`}>
+                    <Building2 className="w-4 h-4" />
+                  </div>
                   <span className="truncate">{isAr ? 'دليل المصانع والشركات' : 'Tenants Directory'}</span>
                 </button>
 
@@ -1612,36 +1675,53 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     setPaymentRequestsSubTab('factories');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-xs font-bold transition-all text-start cursor-pointer relative overflow-hidden group ${
                     activeTab === 'subscriptions' && paymentRequestsSubTab === 'factories'
-                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+                      ? 'bg-gradient-to-r from-indigo-600 via-indigo-600 to-rose-600/90 text-white shadow-lg shadow-indigo-600/30 ring-1 ring-white/20 font-black'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
-                  <Layers className="w-4 h-4 shrink-0 text-purple-400" />
+                  {activeTab === 'subscriptions' && paymentRequestsSubTab === 'factories' && (
+                    <span className="absolute right-0 rtl:right-0 rtl:left-auto top-2 bottom-2 w-1 rounded-full bg-white shadow-sm" />
+                  )}
+                  <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-110 ${
+                    activeTab === 'subscriptions' && paymentRequestsSubTab === 'factories' ? 'bg-white/20 text-white' : 'bg-purple-500/15 text-purple-400 border border-purple-500/25'
+                  }`}>
+                    <Layers className="w-4 h-4" />
+                  </div>
                   <span className="truncate">{isAr ? 'اشتراكات ERP والاستثناءات' : 'ERP Quotas & Overrides'}</span>
                 </button>
               </div>
             </div>
 
             {/* Group 4: Administration & Security */}
-            <div className="space-y-1">
-              <span className="px-3 text-[10px] font-black uppercase tracking-wider text-slate-400">
-                {isAr ? 'الإدارة والأمان' : 'Administration'}
-              </span>
-              <div className="space-y-0.5 mt-1">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5 px-2.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                  {isAr ? 'الإدارة والأمان' : 'Administration'}
+                </span>
+              </div>
+              <div className="space-y-1">
                 <button
                   onClick={() => {
                     setActiveTab('domains');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-xs font-bold transition-all text-start cursor-pointer relative overflow-hidden group ${
                     activeTab === 'domains'
-                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+                      ? 'bg-gradient-to-r from-indigo-600 via-indigo-600 to-rose-600/90 text-white shadow-lg shadow-indigo-600/30 ring-1 ring-white/20 font-black'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
-                  <Globe className="w-4 h-4 shrink-0 text-indigo-400" />
+                  {activeTab === 'domains' && (
+                    <span className="absolute right-0 rtl:right-0 rtl:left-auto top-2 bottom-2 w-1 rounded-full bg-white shadow-sm" />
+                  )}
+                  <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-110 ${
+                    activeTab === 'domains' ? 'bg-white/20 text-white' : 'bg-indigo-500/15 text-indigo-400 border border-indigo-500/25'
+                  }`}>
+                    <Globe className="w-4 h-4" />
+                  </div>
                   <span className="truncate">{isAr ? 'إدارة النطاقات والمتاجر' : 'Domains Routing'}</span>
                 </button>
 
@@ -1650,13 +1730,20 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     setActiveTab('audit');
                     setIsSidebarOpenMobile(false);
                   }}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-xs font-bold transition-all text-start cursor-pointer relative overflow-hidden group ${
                     activeTab === 'audit'
-                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/30'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+                      ? 'bg-gradient-to-r from-indigo-600 via-indigo-600 to-rose-600/90 text-white shadow-lg shadow-indigo-600/30 ring-1 ring-white/20 font-black'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
-                  <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-400" />
+                  {activeTab === 'audit' && (
+                    <span className="absolute right-0 rtl:right-0 rtl:left-auto top-2 bottom-2 w-1 rounded-full bg-white shadow-sm" />
+                  )}
+                  <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-110 ${
+                    activeTab === 'audit' ? 'bg-white/20 text-white' : 'bg-rose-500/15 text-rose-400 border border-rose-500/25'
+                  }`}>
+                    <ShieldCheck className="w-4 h-4" />
+                  </div>
                   <span className="truncate">{isAr ? 'سجل الرقابة والتدقيق' : 'Audit Logs'}</span>
                 </button>
               </div>

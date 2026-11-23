@@ -310,6 +310,31 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       dir={dir}
       className="h-screen max-h-screen w-full max-w-full overflow-hidden bg-slate-50 dark:bg-[var(--bg-app)] text-slate-900 dark:text-slate-100 flex flex-col antialiased selection:bg-[var(--brand-primary)] selection:text-white transition-colors duration-200"
     >
+      {/* Platform Admin ERP Showcase Demo Mode Top Banner */}
+      {userRole === 'platform_admin' && (
+        <div className="bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-900 text-white px-3 sm:px-6 py-2 text-xs font-bold flex flex-wrap items-center justify-between border-b border-indigo-500/30 z-50 shrink-0 gap-2 shadow-inner">
+          <div className="flex items-center gap-2">
+            <div className="w-5 h-5 rounded-lg bg-indigo-500/30 border border-indigo-400/40 flex items-center justify-center text-indigo-300">
+              <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
+            </div>
+            <span>
+              {isAr
+                ? 'وضع العرض التوضيحي المباشر للمصنع (ERP Showcase Demo) — استعراض حر لكافة الشاشات والعمليات'
+                : 'Platform Super Admin ERP Showcase Demo — Live Navigation & Operations for Clients'}
+            </span>
+          </div>
+          {onSwitchToAdmin && (
+            <button
+              onClick={onSwitchToAdmin}
+              className="px-3 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black transition-all flex items-center gap-1.5 cursor-pointer shadow-md shadow-indigo-600/30 border border-indigo-400/30 active:scale-95"
+            >
+              <Shield className="w-3.5 h-3.5" />
+              <span>{isAr ? 'العودة للوحة تحكم المنصة (Admin)' : 'Return to Admin Dashboard'}</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* ───── Top Navbar: Masterpiece Nano-Glass Floating Bar ───── */}
       <header className="h-16 shrink-0 z-40 px-3 sm:px-6 flex items-center justify-between glass-panel border-b border-white/60 dark:border-white/10 max-w-full overflow-hidden">
         {/* Left: Jewel Logo + Live Nano-Pill */}
@@ -386,7 +411,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           {/* Luminous Storefront Gem Pod */}
           <button
             onClick={() => {
-              const targetSlug = tenantSlug || tenantCode || 'msnaa-aldlta-llmlabs-algahz-429';
+              const targetSlug = tenantSlug || tenantCode || 'qa-delta';
               window.open(`#/store/${targetSlug}`, '_blank');
             }}
             className="h-10 flex items-center gap-2 px-3.5 rounded-2xl bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 shadow-[0_4px_16px_rgba(16,185,129,0.2)] hover:shadow-[0_6px_25px_rgba(16,185,129,0.45)] hover:-translate-y-1 hover:scale-105 transition-all duration-200 text-xs font-bold cursor-pointer"

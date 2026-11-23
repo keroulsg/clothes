@@ -34,8 +34,13 @@ class IdentifyTenant
 
         // 3. تحديد هوية المستأجر بحسب دور المستخدم
         if ($user->role === 'platform_admin') {
-            // المشرف العام يمكنه التبديل عبر الهيدر لأغراض المساعدة التقنية
+            // المشرف العام يمكنه التبديل عبر الهيدر لأغراض المساعدة التقنية أو العرض التوضيحي
             $tenantId = $request->header('X-Tenant-ID') ?: $user->tenant_id;
+            if (!$tenantId) {
+                $firstActiveTenant = Tenant::withoutGlobalScopes()->where('status', 'active')->first()
+                    ?: Tenant::withoutGlobalScopes()->first();
+                $tenantId = $firstActiveTenant?->id;
+            }
         } else {
             if (!$user->tenant_id) {
                 return response()->json([

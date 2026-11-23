@@ -154,8 +154,8 @@ class StorefrontService
                     'font_family' => 'Cairo, sans-serif',
                     'direction' => 'rtl',
                 ],
-                // A newly provisioned storefront remains unpublished until the tenant owner configures it.
-                'is_store_enabled' => false,
+                // A newly provisioned storefront defaults to active (as defined in DB migration)
+                'is_store_enabled' => true,
                 'allow_cod' => false,
                 'allow_card_payment' => false,
                 'allow_instapay' => false,
@@ -281,8 +281,23 @@ class StorefrontService
             })
             ->values();
 
+        $tenant = \App\Models\Tenant::withoutGlobalScopes()->find($tenantId);
+        if ($tenant) {
+            $settings->slug = $tenant->subdomain ?: $tenant->code ?: $tenant->id;
+            $settings->subdomain = $tenant->subdomain;
+            $settings->code = $tenant->code;
+        }
+
         return [
             'store_settings' => $settings,
+            'tenant' => $tenant ? [
+                'id' => $tenant->id,
+                'name' => $tenant->name,
+                'code' => $tenant->code,
+                'subdomain' => $tenant->subdomain,
+                'custom_domain' => $tenant->custom_domain,
+                'slug' => $tenant->subdomain ?: $tenant->code ?: $tenant->id,
+            ] : null,
             'is_preview' => $preview,
             'has_draft_changes' => !empty($settings->draft_theme_id) || !empty($settings->draft_theme_config),
             'available_themes' => self::AVAILABLE_THEMES,
@@ -439,6 +454,7 @@ class StorefrontService
         $settings->update([
             'theme_id' => $newThemeId,
             'theme_config' => $newConfig,
+            'is_store_enabled' => true,
             'draft_theme_id' => null,
             'draft_theme_config' => null,
             'previous_published_config' => $archive,

@@ -188,8 +188,16 @@ export const StorefrontTab: React.FC<StorefrontTabProps> = ({ lang = 'ar', isAr:
         setOrders(oList);
       }
       if (settingsRes.status === 'fulfilled' && (settingsRes.value as any)?.store_settings) {
-        setStoreSettings((settingsRes.value as any).store_settings);
-        setPreviewThemeId((settingsRes.value as any).store_settings.theme_id || 'modern_fashion');
+        const val = settingsRes.value as any;
+        const tenantData = val.tenant || {};
+        const mergedSettings = {
+          ...val.store_settings,
+          slug: val.store_settings.slug || tenantData.slug || tenantData.subdomain || tenantData.code,
+          subdomain: val.store_settings.subdomain || tenantData.subdomain,
+          code: val.store_settings.code || tenantData.code,
+        };
+        setStoreSettings(mergedSettings);
+        setPreviewThemeId(mergedSettings.theme_id || 'modern_fashion');
       }
       if (pendingRes.status === 'fulfilled') {
         const pVal = pendingRes.value as any;
@@ -392,13 +400,13 @@ export const StorefrontTab: React.FC<StorefrontTabProps> = ({ lang = 'ar', isAr:
   const handleActivateTheme = async (themeId: StorefrontThemeId) => {
     setIsLoading(true);
     try {
-      const updated = { ...storeSettings, theme_id: themeId };
+      const updated = { ...storeSettings, theme_id: themeId, is_store_enabled: true };
       const res = await api.storefront.updateSettings(updated);
       if (res?.store_settings) {
         setStoreSettings(res.store_settings);
       }
       setPreviewThemeId(themeId);
-      setSuccessMsg(isAr ? `تم تفعيل ثيم ${THEME_OPTIONS.find(t => t.id === themeId)?.name_ar} بنجاح!` : `Theme ${themeId} activated!`);
+      setSuccessMsg(isAr ? `تم تفعيل ثيم ${THEME_OPTIONS.find(t => t.id === themeId)?.name_ar} ونشر المتجر بنجاح!` : `Theme ${themeId} activated & store published!`);
     } catch (err: any) {
       setErrorMsg(err?.message || (isAr ? 'فشل تفعيل الثيم' : 'Failed to activate theme'));
     } finally {
@@ -503,9 +511,10 @@ export const StorefrontTab: React.FC<StorefrontTabProps> = ({ lang = 'ar', isAr:
                 const targetSlug =
                   (storeSettings as any)?.slug ||
                   (storeSettings as any)?.subdomain ||
+                  (storeSettings as any)?.code ||
                   api.auth.getStoredTenant()?.subdomain ||
                   api.auth.getStoredTenant()?.code ||
-                  'msnaa-aldlta-llmlabs-algahz-429';
+                  'qa-delta';
                 window.open(`#/store/${targetSlug}`, '_blank');
               }}
               className="px-4 py-2.5 rounded-xl bg-[#7F1625] hover:bg-[#961b2c] text-white text-xs font-black shadow-lg shadow-[#7F1625]/40 transition-all flex items-center gap-2 active:scale-95 border border-[#ff4d6d]/30"
@@ -700,9 +709,10 @@ export const StorefrontTab: React.FC<StorefrontTabProps> = ({ lang = 'ar', isAr:
             const targetSlug =
               (storeSettings as any)?.slug ||
               (storeSettings as any)?.subdomain ||
+              (storeSettings as any)?.code ||
               api.auth.getStoredTenant()?.subdomain ||
               api.auth.getStoredTenant()?.code ||
-              'msnaa-aldlta-llmlabs-algahz-429';
+              'qa-delta';
             window.open(`#/store/${targetSlug}${preview ? '?preview=1' : ''}`, '_blank');
           }}
           onBackToOrders={() => setActiveSubTab('orders')}
@@ -1734,6 +1744,31 @@ export const StorefrontTab: React.FC<StorefrontTabProps> = ({ lang = 'ar', isAr:
               <p className="text-xs text-slate-500 mt-1">
                 {isAr ? 'التحكم في إتاحة المتجر، بوابات الدفع المعتمدة، ومعلومات تحويل InstaPay.' : 'Configure store activation, supported gateways, and InstaPay instructions.'}
               </p>
+            </div>
+
+            {/* Online Store Status Card */}
+            <div className="p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 dark:bg-emerald-950/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <span className="text-sm font-black text-emerald-800 dark:text-emerald-300 block">
+                  {isAr ? 'حالة إتاحة المتجر الإلكتروني للجمهور (Store Online Status)' : 'Online Store Public Availability'}
+                </span>
+                <span className="text-xs text-emerald-700/80 dark:text-emerald-400/80 mt-0.5 block">
+                  {storeSettings.is_store_enabled !== false
+                    ? (isAr ? 'المتجر الإلكتروني متاح ومفعل للجمهور والعملاء لاستقبال طلبات الشراء.' : 'Store is currently ACTIVE and accessible to public shoppers.')
+                    : (isAr ? 'المتجر مغلق حالياً أمام الجمهور (يمكن معاينته فقط من قبل إدارة المصنع).' : 'Store is currently CLOSED to the public (only factory preview active).')}
+                </span>
+              </div>
+              <label className="flex items-center gap-2.5 cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  checked={storeSettings.is_store_enabled !== false}
+                  onChange={(e) => setStoreSettings({ ...storeSettings, is_store_enabled: e.target.checked })}
+                  className="w-5 h-5 rounded text-emerald-600 focus:ring-emerald-500"
+                />
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                  {storeSettings.is_store_enabled !== false ? (isAr ? 'المتجر متاح (نشط)' : 'Store Enabled') : (isAr ? 'المتجر مغلق مؤقتاً' : 'Store Disabled')}
+                </span>
+              </label>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

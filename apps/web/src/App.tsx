@@ -300,7 +300,7 @@ export function App() {
     }
     if (raw === 'store' || raw === 'shop' || raw === 'products' || raw === 'collection' || raw === 'catalog') {
       const storedTenant = api.auth.getStoredTenant();
-      const slug = (storedTenant as any)?.subdomain || storedTenant?.code || '01a14f55-ecd1-7056-98aa-fa5dd1aa9a3a';
+      const slug = (storedTenant as any)?.subdomain || storedTenant?.code || 'qa-delta';
       return { mode: 'store' as const, tenantSlug: slug };
     }
 
@@ -399,10 +399,6 @@ export function App() {
         try { sessionStorage.setItem('intended_destination', window.location.hash || '#/erp/dashboard'); } catch {}
         return { mode: 'public' as const, publicPage: 'home', openLogin: true };
       }
-      const storedRole = api.auth.getStoredUser()?.role;
-      if (storedRole === 'platform_admin') {
-        return { mode: 'admin' as const, tab: 'overview' };
-      }
       let tab = raw.replace(/^erp\/?/, '').trim();
       if (!tab) tab = 'dashboard';
       if (erpAliases[tab]) tab = erpAliases[tab];
@@ -453,6 +449,9 @@ export function App() {
         setViewMode(r.mode);
         if ((r as any).tab) setActiveTab((r as any).tab);
         if ((r as any).publicPage) setPublicPage((r as any).publicPage);
+        if (r.mode === 'erp' && api.isAuthenticated()) {
+          loadBackendData();
+        }
       }
       if ((r as any).openLogin) setIsLoginModalOpen(true);
       if ((r as any).openRegister) setIsRegisterModalOpen(true);
@@ -480,6 +479,9 @@ export function App() {
       window.location.hash = '#/admin';
     } else if (mode === 'erp') {
       window.location.hash = `#/erp/${tab || activeTab}`;
+      if (api.isAuthenticated()) {
+        loadBackendData();
+      }
     } else if (mode === 'store') {
       window.location.hash = slug ? `#/store/${slug}` : '#/store';
     } else if (mode === 'store_track') {
@@ -1597,7 +1599,7 @@ export function App() {
         onToggleTheme={toggleTheme}
         tenantName={tenantName}
         tenantCode={tenantCode}
-        tenantSlug={tenantSubdomain || tenantCode || 'msnaa-aldlta-llmlabs-algahz-429'}
+        tenantSlug={tenantSubdomain || tenantCode || 'qa-delta'}
         branchName={branchName}
         onOpenNewCompanyModal={() => setIsRegisterModalOpen(true)}
         userName={currentUser?.name || (isAuthenticated ? 'المستخدم الحالي' : 'زائر غير مسجل')}

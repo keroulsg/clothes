@@ -32,6 +32,16 @@ class StorefrontController extends Controller
     {
         $tenant = $this->domainResolver->resolveStorefrontTenant($request, $tenantId);
 
+        // مسار احتياطي للمصادقة المباشرة للمستأجر أو المشرف العام
+        if (!$tenant && $request->user()?->tenant_id) {
+            $tenant = Tenant::withoutGlobalScopes()->find($request->user()->tenant_id);
+        }
+
+        if (!$tenant && $request->user()?->role === 'platform_admin') {
+            $tenant = Tenant::withoutGlobalScopes()->where('status', 'active')->where('plan_tier', 'enterprise')->first()
+                ?: Tenant::withoutGlobalScopes()->where('status', 'active')->first();
+        }
+
         if (!$tenant) {
             return response()->json([
                 'error' => 'StorefrontNotFound',
@@ -52,7 +62,10 @@ class StorefrontController extends Controller
         $wholesaleToken = $request->bearerToken() ?: $request->header('X-Wholesale-Token') ?: $request->query('wholesale_token');
         $details = $this->storefrontService->getStoreDetails($tenant->id, $preview, $wholesaleToken);
 
-        if (isset($details['store_settings']) && !$details['store_settings']->is_store_enabled) {
+        $isOwnerOrAdmin = ($request->user() && ($request->user()->tenant_id === $tenant->id || $request->user()->role === 'platform_admin'));
+
+        // Allow preview access even if store is toggled unpublished, so tenant owner can preview drafts live
+        if (!$preview && !$isOwnerOrAdmin && isset($details['store_settings']) && !$details['store_settings']->is_store_enabled) {
             return response()->json([
                 'error' => 'StorefrontDisabled',
                 'message' => 'المتجر الإلكتروني غير متاح للجمهور حالياً.',

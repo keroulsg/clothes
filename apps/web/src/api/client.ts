@@ -256,6 +256,18 @@ class ApiClient {
       return res;
     },
 
+    setSession: (token: string, user: any, tenant: any): void => {
+      this.setAuth(token, tenant?.id || null);
+      try {
+        localStorage.setItem('garmentos_user_profile', JSON.stringify(user));
+        if (tenant) {
+          localStorage.setItem('garmentos_tenant_profile', JSON.stringify(tenant));
+        } else {
+          localStorage.removeItem('garmentos_tenant_profile');
+        }
+      } catch {}
+    },
+
     logout: async (): Promise<{ message: string }> => {
       try {
         const res = await this.request<{ message: string }>('/auth/logout', {
@@ -1480,6 +1492,12 @@ class ApiClient {
       return this.request(`/platform-admin/tenants/${id}/suspend`, {
         method: 'POST',
         body: JSON.stringify({ reason }),
+      });
+    },
+
+    impersonateTenant: async (id: string): Promise<{ access_token: string; user: any; tenant: any; message: string }> => {
+      return this.request(`/platform-admin/tenants/${id}/impersonate`, {
+        method: 'POST',
       });
     },
 

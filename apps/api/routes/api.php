@@ -68,6 +68,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/platform-admin/tenants/{id}', [\App\Http\Controllers\Api\PlatformAdminController::class, 'showTenant']);
         Route::post('/platform-admin/tenants/{id}/suspend', [\App\Http\Controllers\Api\PlatformAdminController::class, 'suspendTenant']);
         Route::post('/platform-admin/tenants/{id}/reactivate', [\App\Http\Controllers\Api\PlatformAdminController::class, 'reactivateTenant']);
+        Route::post('/platform-admin/tenants/{id}/impersonate', [\App\Http\Controllers\Api\PlatformAdminController::class, 'impersonateTenant']);
         Route::put('/platform-admin/tenants/{id}/plan', [\App\Http\Controllers\Api\PlatformAdminController::class, 'updateTenantPlan']);
         Route::get('/platform-admin/system-health', [\App\Http\Controllers\Api\PlatformAdminController::class, 'systemHealth']);
         Route::get('/platform-admin/users', [\App\Http\Controllers\Api\PlatformAdminController::class, 'users']);

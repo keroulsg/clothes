@@ -367,6 +367,67 @@ class PlatformAdminController extends Controller
     }
 
     /**
+     * الدخول كمدير للمصنع واستعراض شاشاته وبياناته (Impersonate Tenant ERP)
+     */
+    public function impersonateTenant(Request $request, string $id): JsonResponse
+    {
+        $adminUser = $request->user();
+        if (!$adminUser || $adminUser->role !== 'platform_admin') {
+            return response()->json([
+                'error' => 'UnauthorizedPlatformAdmin',
+                'message' => 'هذه العملية تتطلب صلاحيات مدير المنصة الأعلى.',
+            ], 403);
+        }
+
+        $tenant = Tenant::withoutGlobalScopes()->findOrFail($id);
+        $user = User::withoutGlobalScopes()
+            ->where('tenant_id', $tenant->id)
+            ->where('role', 'company_owner')
+            ->first();
+
+        if (!$user) {
+            $user = User::withoutGlobalScopes()->where('tenant_id', $tenant->id)->first();
+        }
+
+        if (!$user) {
+            $user = User::create([
+                'tenant_id' => $tenant->id,
+                'name' => 'مالك ' . $tenant->name,
+                'email' => 'owner.' . ($tenant->subdomain ?: strtolower($tenant->code)) . '@garmentos.local',
+                'password' => bcrypt('Password@123'),
+                'role' => 'company_owner',
+            ]);
+        }
+
+        // Store impersonation metadata in token name
+        $token = $user->createToken('admin-impersonate')->plainTextToken;
+
+        return response()->json([
+            'message' => 'تم الانتقال لواجهة المصنع بنجاح.',
+            'access_token' => $token,
+            'token_type' => 'Bearer',
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->role,
+                'tenant_id' => $user->tenant_id,
+            ],
+            'tenant' => [
+                'id' => $tenant->id,
+                'code' => $tenant->code,
+                'name' => $tenant->name,
+                'subdomain' => $tenant->subdomain,
+                'tenant_type' => $tenant->tenant_type ?? 'factory',
+                'status' => $tenant->status,
+                'plan_tier' => $tenant->plan_tier,
+                'is_paid' => $tenant->isPaid(),
+                'has_active_access' => true,
+            ],
+        ]);
+    }
+
+    /**
      * تعليق أو تجميد حساب مستأجر (Suspend Tenant)
      */
     public function suspendTenant(Request $request, string $id): JsonResponse

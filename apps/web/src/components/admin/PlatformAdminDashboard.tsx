@@ -63,6 +63,7 @@ import {
   Sliders,
   ChevronLeft,
   Sparkles,
+  LogIn,
 } from 'lucide-react';
 import { api, type ApiUser } from '../../api/client';
 import type { Language } from '../../types';
@@ -76,6 +77,7 @@ interface PlatformAdminDashboardProps {
   isDark?: boolean;
   onToggleTheme?: () => void;
   onSwitchToTenantApp?: () => void;
+  onImpersonateTenant?: (tenant: any, token: string, user: any) => void;
 }
 
 export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
@@ -86,6 +88,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
   onToggleLang,
   isDark = true,
   onSwitchToTenantApp,
+  onImpersonateTenant,
 }) => {
   const isAr = propIsAr !== undefined ? propIsAr : lang === 'ar';
 
@@ -778,6 +781,30 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
       setTenantTotalPages(1);
     } finally {
       setIsTenantsLoading(false);
+    }
+  };
+
+  const [impersonatingTenantId, setImpersonatingTenantId] = useState<string | null>(null);
+
+  const handleImpersonateTenant = async (tenant: any) => {
+    setImpersonatingTenantId(tenant.id);
+    try {
+      const res = await api.platformAdmin.impersonateTenant(tenant.id);
+      if (res.access_token) {
+        api.auth.setSession(res.access_token, res.user, res.tenant);
+        if (onImpersonateTenant) {
+          onImpersonateTenant(res.tenant, res.access_token, res.user);
+        } else if (onSwitchToTenantApp) {
+          onSwitchToTenantApp();
+        } else {
+          window.location.hash = '#/erp/dashboard';
+          window.location.reload();
+        }
+      }
+    } catch (err: any) {
+      alert(err.message || (isAr ? 'فشل الدخول إلى واجهة المصنع' : 'Failed to switch to factory ERP'));
+    } finally {
+      setImpersonatingTenantId(null);
     }
   };
 
@@ -2836,6 +2863,21 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                               >
                                 <Eye className="w-3.5 h-3.5 text-indigo-500" />
                                 <span>{isAr ? 'التفاصيل' : 'Details'}</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={impersonatingTenantId === t.id}
+                                onClick={() => handleImpersonateTenant(t)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs hover:shadow-md hover:shadow-emerald-600/30 transition-all cursor-pointer disabled:opacity-50"
+                                title={isAr ? `الدخول المباشر إلى واجهة ${t.name} (ERP)` : `Direct Login to ${t.name} ERP`}
+                              >
+                                {impersonatingTenantId === t.id ? (
+                                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <LogIn className="w-3.5 h-3.5" />
+                                )}
+                                <span>{isAr ? 'دخول المصنع (ERP)' : 'Enter ERP'}</span>
                               </button>
 
                               <button

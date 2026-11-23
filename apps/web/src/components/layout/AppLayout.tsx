@@ -67,6 +67,7 @@ interface AppLayoutProps {
   onOpenLoginModal?: () => void;
   onSwitchToPublic?: () => void;
   onSwitchToAdmin?: () => void;
+  isDataLoading?: boolean;
 }
 
 export const AppLayout: React.FC<AppLayoutProps> = ({
@@ -89,6 +90,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   onOpenLoginModal,
   onSwitchToPublic,
   onSwitchToAdmin,
+  isDataLoading = false,
 }) => {
   const dir: Direction = lang === 'ar' ? 'rtl' : 'ltr';
   const isAr = lang === 'ar';
@@ -308,8 +310,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   return (
     <div
       dir={dir}
-      className="h-screen max-h-screen w-full max-w-full overflow-hidden bg-slate-50 dark:bg-[var(--bg-app)] text-slate-900 dark:text-slate-100 flex flex-col antialiased selection:bg-[var(--brand-primary)] selection:text-white transition-colors duration-200"
+      className="h-screen max-h-screen w-full max-w-full overflow-hidden bg-slate-50 dark:bg-[var(--bg-app)] text-slate-900 dark:text-slate-100 flex flex-col antialiased selection:bg-[var(--brand-primary)] selection:text-white transition-colors duration-200 relative"
     >
+      {/* Discreet, ultra-thin top sync indicator (0px layout impact, non-blocking) */}
+      {isDataLoading && (
+        <div className="fixed top-0 inset-x-0 h-[2.5px] bg-indigo-500/10 z-[100] pointer-events-none overflow-hidden">
+          <div className="h-full bg-gradient-to-r from-transparent via-indigo-500 to-transparent w-full animate-pulse" />
+        </div>
+      )}
+
       {/* Platform Admin ERP Showcase Demo Mode Top Banner */}
       {userRole === 'platform_admin' && (
         <div className="bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-900 text-white px-3 sm:px-6 py-2 text-xs font-bold flex flex-wrap items-center justify-between border-b border-indigo-500/30 z-50 shrink-0 gap-2 shadow-inner">

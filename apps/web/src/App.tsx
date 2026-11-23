@@ -19,11 +19,9 @@ import {
   X,
 } from 'lucide-react';
 import { AppLayout } from './components/layout/AppLayout';
-import { Card } from './components/ui/Card';
 import { Badge } from './components/ui/Badge';
 import { Button } from './components/ui/Button';
 import { Modal } from './components/ui/Modal';
-import { LoadingSkeleton } from './components/ui/LoadingSkeleton';
 import { Pagination } from './components/ui/Pagination';
 import { FabricCalculatorModal } from './components/inventory/FabricCalculatorModal';
 import { StockTransactionModal } from './components/inventory/StockTransactionModal';
@@ -524,7 +522,7 @@ export function App() {
       window.location.hash = '#/admin';
     } else if (mode === 'erp') {
       window.location.hash = `#/erp/${tab || activeTab}`;
-      if (api.isAuthenticated()) {
+      if (api.isAuthenticated() && viewMode !== 'erp') {
         loadBackendData();
       }
     } else if (mode === 'store') {
@@ -1664,6 +1662,7 @@ export function App() {
         onOpenLoginModal={() => setIsLoginModalOpen(true)}
         onSwitchToPublic={() => navigateToRoute('public')}
         onSwitchToAdmin={() => navigateToRoute('admin')}
+        isDataLoading={isDataLoading}
       >
       {/* Real Live API Status & Sync Notifications */}
       {syncError && (
@@ -1676,18 +1675,6 @@ export function App() {
             {isAr ? 'إعادة المحاولة' : 'Retry'}
           </Button>
         </div>
-      )}
-
-      {isDataLoading && (
-        <Card>
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300 text-sm font-semibold">
-              <RefreshCw className="w-4 h-4 animate-spin" />
-              <span>{isAr ? 'جارِ مزامنة بيانات المصنع والمخازن مع الخادم...' : 'Syncing factory & inventory data with server...'}</span>
-            </div>
-            <LoadingSkeleton count={4} />
-          </div>
-        </Card>
       )}
         <>
           {/* TAB 1: DASHBOARD */}

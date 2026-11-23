@@ -75,16 +75,46 @@ const WaslatWorshTab = lazy(() => import('./components/marketplace/WaslatWorshTa
 const WaslatWorshRequesterPortal = lazy(() => import('./components/marketplace/WaslatWorshRequesterPortal').then(m => ({ default: m.WaslatWorshRequesterPortal })));
 const TenantPaymentGatingView = lazy(() => import('./components/subscription/TenantPaymentGatingView').then(m => ({ default: m.TenantPaymentGatingView })));
 
-const TabLoadingFallback = ({ isAr }: { isAr: boolean }) => (
-  <div className="flex flex-col items-center justify-center p-16 space-y-4 min-h-[360px] bg-white/60 dark:bg-slate-900/60 rounded-2xl border border-slate-200/80 dark:border-slate-800 backdrop-blur-sm">
-    <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
-    <div className="text-center space-y-1">
-      <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-        {isAr ? 'جاري تحميل وحدة النظام...' : 'Loading system module...'}
-      </p>
-      <p className="text-xs text-slate-500 dark:text-slate-400">
-        {isAr ? 'يتم جلب الواجهات والبيانات السحابية بأمان' : 'Securely fetching cloud interfaces & data'}
-      </p>
+const TabLoadingFallback = ({ isAr: _isAr }: { isAr?: boolean }) => (
+  <div className="w-full space-y-5 animate-pulse p-4 md:p-6 transition-all duration-300">
+    {/* Header Skeleton */}
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-r from-slate-100/90 via-slate-200/50 to-slate-100/90 dark:from-slate-800/80 dark:via-slate-850/50 dark:to-slate-800/80 border border-slate-200/60 dark:border-slate-800 shadow-sm">
+      <div className="space-y-2">
+        <div className="h-6 w-48 bg-slate-200 dark:bg-slate-700 rounded-lg"></div>
+        <div className="h-3.5 w-72 bg-slate-200/70 dark:bg-slate-700/60 rounded"></div>
+      </div>
+      <div className="flex items-center gap-2.5">
+        <div className="h-9 w-24 bg-slate-200 dark:bg-slate-700 rounded-xl"></div>
+        <div className="h-9 w-32 bg-indigo-500/20 dark:bg-indigo-500/30 rounded-xl"></div>
+      </div>
+    </div>
+
+    {/* Metric Cards Grid Skeleton */}
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {[1, 2, 3, 4].map((i) => (
+        <div key={i} className="p-4 rounded-2xl bg-white/70 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 shadow-xs space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="h-4 w-20 bg-slate-200 dark:bg-slate-700 rounded"></div>
+            <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800"></div>
+          </div>
+          <div className="h-7 w-28 bg-slate-200 dark:bg-slate-700 rounded-lg"></div>
+          <div className="h-3 w-36 bg-slate-100 dark:bg-slate-800 rounded"></div>
+        </div>
+      ))}
+    </div>
+
+    {/* Main Content Area Skeleton */}
+    <div className="p-6 rounded-2xl bg-white/80 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4 min-h-[320px]">
+      <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
+        <div className="h-5 w-40 bg-slate-200 dark:bg-slate-700 rounded"></div>
+        <div className="h-8 w-28 bg-slate-100 dark:bg-slate-800 rounded-lg"></div>
+      </div>
+      <div className="space-y-3 pt-2">
+        <div className="h-10 bg-slate-100/70 dark:bg-slate-800/50 rounded-xl"></div>
+        <div className="h-12 bg-slate-50 dark:bg-slate-850/40 rounded-xl"></div>
+        <div className="h-12 bg-slate-50 dark:bg-slate-850/40 rounded-xl"></div>
+        <div className="h-12 bg-slate-50 dark:bg-slate-850/40 rounded-xl"></div>
+      </div>
     </div>
   </div>
 );
@@ -208,6 +238,7 @@ export function App() {
       'models',
       'cutting',
       'subcontracting',
+      'waslat_worsh',
       'maintenance',
       'inventory',
       'purchasing',
@@ -215,6 +246,7 @@ export function App() {
       'costing',
       'piece_rate',
       'storefront',
+      'subscription',
       'settings',
     ];
 
@@ -236,6 +268,12 @@ export function App() {
       warehouse: 'inventory',
       po: 'purchasing',
       procurement: 'purchasing',
+      waslat_worsh: 'waslat_worsh',
+      worsh: 'waslat_worsh',
+      workshop: 'waslat_worsh',
+      subscription: 'subscription',
+      billing: 'subscription',
+      plan: 'subscription',
     };
 
     // 1. Tenant Subdomain Detection (e.g., alnoorkids.garmentos.local or tenant.localhost)
@@ -428,7 +466,9 @@ export function App() {
   const [trackOrderInitial, setTrackOrderInitial] = useState<{ orderNumber?: string; phone?: string }>({});
   const [publicPage, setPublicPage] = useState<string>((initialRoute as any).publicPage || 'home');
   const [activeTab, setActiveTab] = useState<string>((initialRoute as any).tab || 'dashboard');
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(!!(initialRoute as any).openLogin);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(
+    window.location.hash.startsWith('#/login') || window.location.hash.startsWith('#login')
+  );
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState<boolean>(!!(initialRoute as any).openRegister);
   const [registerPlanTier, setRegisterPlanTier] = useState<string>('starter');
   const [isDataLoading, setIsDataLoading] = useState<boolean>(false);
@@ -446,14 +486,19 @@ export function App() {
       } else if (r.mode === 'store_track') {
         setViewMode('store_track');
       } else {
-        setViewMode(r.mode);
+        setViewMode((currentMode) => {
+          // Only trigger loadBackendData when entering ERP from another mode, NOT on tab changes inside ERP
+          if (r.mode === 'erp' && currentMode !== 'erp' && api.isAuthenticated()) {
+            loadBackendData();
+          }
+          return r.mode;
+        });
         if ((r as any).tab) setActiveTab((r as any).tab);
         if ((r as any).publicPage) setPublicPage((r as any).publicPage);
-        if (r.mode === 'erp' && api.isAuthenticated()) {
-          loadBackendData();
-        }
       }
-      if ((r as any).openLogin) setIsLoginModalOpen(true);
+      if ((r as any).openLogin && (window.location.hash.includes('login') || window.location.hash.includes('app'))) {
+        setIsLoginModalOpen(true);
+      }
       if ((r as any).openRegister) setIsRegisterModalOpen(true);
       if ((r as any).scrollTo) {
         setTimeout(() => {
@@ -1203,8 +1248,13 @@ export function App() {
       }
       setIsAuthenticated(false);
       setCurrentUser(null);
-      setViewMode('public');
-      setIsLoginModalOpen(true);
+      const currentHash = window.location.hash || '';
+      const isProtected = currentHash.startsWith('#/erp') || currentHash.startsWith('#erp') || currentHash.startsWith('#/app') || currentHash.startsWith('#app');
+      if (isProtected) {
+        setViewMode('public');
+        window.location.hash = '#/';
+        setIsLoginModalOpen(true);
+      }
     });
 
     if (api.isAuthenticated()) {
@@ -1414,11 +1464,16 @@ export function App() {
           isClosable={true}
           onClose={() => {
             setIsLoginModalOpen(false);
+            const h = window.location.hash || '';
             if (
-              window.location.hash.startsWith('#/login') ||
-              window.location.hash.startsWith('#login') ||
-              window.location.hash.startsWith('#/app') ||
-              window.location.hash.startsWith('#app')
+              h.startsWith('#/login') ||
+              h.startsWith('#login') ||
+              h.startsWith('#/app') ||
+              h.startsWith('#app') ||
+              h.startsWith('#/erp') ||
+              h.startsWith('#erp') ||
+              h.startsWith('#/admin') ||
+              h.startsWith('#admin')
             ) {
               window.location.hash = '#/';
             }
@@ -2728,9 +2783,24 @@ export function App() {
       {/* MODAL 0: Real Authentication Modal */}
       <LoginModal
         isOpen={isLoginModalOpen}
-        onClose={() => setIsLoginModalOpen(false)}
+        onClose={() => {
+          setIsLoginModalOpen(false);
+          const h = window.location.hash || '';
+          if (
+            h.startsWith('#/login') ||
+            h.startsWith('#login') ||
+            h.startsWith('#/app') ||
+            h.startsWith('#app') ||
+            h.startsWith('#/erp') ||
+            h.startsWith('#erp') ||
+            h.startsWith('#/admin') ||
+            h.startsWith('#admin')
+          ) {
+            window.location.hash = '#/';
+          }
+        }}
         onSuccess={handleLoginSuccess}
-        isClosable={isAuthenticated}
+        isClosable={true}
         onSwitchToRegister={() => {
           setIsLoginModalOpen(false);
           setIsRegisterModalOpen(true);

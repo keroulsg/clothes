@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ProductVariant;
+use App\Models\Tenant;
 use App\Models\WholesaleCustomerProfile;
+use App\Services\DomainResolutionService;
 use App\Services\WholesaleService;
 use Exception;
 use Illuminate\Http\JsonResponse;
@@ -13,25 +15,59 @@ use Illuminate\Http\Request;
 class WholesaleController extends Controller
 {
     public function __construct(
-        protected WholesaleService $wholesaleService
+        protected WholesaleService $wholesaleService,
+        protected DomainResolutionService $domainResolver
     ) {}
+
+    /**
+     * التحقق من معرف المصنع وتحويل النطاق الفرعي أو الكود إلى معرّف حقيقي
+     */
+    protected function resolveTenant(Request $request, ?string $tenantId = null): ?Tenant
+    {
+        $raw = $tenantId ?: (app()->bound('current_tenant_id') ? app('current_tenant_id') : null);
+        if (!$raw) {
+            $raw = $request->header('X-Tenant-ID') ?: $request->input('tenant_id');
+        }
+
+        if ($raw) {
+            $tenant = Tenant::withoutGlobalScopes()
+                ->where('id', $raw)
+                ->orWhere('subdomain', $raw)
+                ->orWhere('code', $raw)
+                ->first();
+            if ($tenant) {
+                return $tenant;
+            }
+        }
+
+        if ($this->domainResolver) {
+            $tenant = $this->domainResolver->resolveStorefrontTenant($request, $tenantId);
+            if ($tenant) {
+                return $tenant;
+            }
+        }
+
+        if ($request->user()?->tenant_id) {
+            return Tenant::withoutGlobalScopes()->find($request->user()->tenant_id);
+        }
+
+        return null;
+    }
 
     /**
      * تسجيل طلب عميل جملة جديد من واجهة المتجر الإلكتروني
      */
     public function register(Request $request, ?string $tenantId = null): JsonResponse
     {
-        $resolvedTenantId = $tenantId ?: (app()->bound('current_tenant_id') ? app('current_tenant_id') : null);
-        if (!$resolvedTenantId) {
-            $resolvedTenantId = $request->header('X-Tenant-ID') ?: $request->input('tenant_id');
-        }
-
-        if (!$resolvedTenantId) {
+        $tenant = $this->resolveTenant($request, $tenantId);
+        if (!$tenant) {
             return response()->json([
                 'success' => false,
-                'message' => 'معرّف المصنع غير محدد.',
-            ], 400);
+                'message' => 'المتجر الإلكتروني غير محدد أو لم يتم العثور على المصنع.',
+            ], 404);
         }
+
+        $resolvedTenantId = $tenant->id;
 
         $validated = $request->validate([
             'company_name' => 'required|string|max:255',
@@ -42,10 +78,15 @@ class WholesaleController extends Controller
             'password' => 'required|string|min:6',
             'tax_id' => 'nullable|string|max:100',
             'commercial_registry' => 'nullable|string|max:100',
+            'commercial_register' => 'nullable|string|max:100',
             'city' => 'nullable|string|max:100',
             'shipping_address' => 'nullable|string|max:500',
             'notes' => 'nullable|string|max:1000',
         ]);
+
+        if (empty($validated['commercial_registry']) && !empty($validated['commercial_register'])) {
+            $validated['commercial_registry'] = $validated['commercial_register'];
+        }
 
         try {
             $profile = $this->wholesaleService->registerWholesaleAccount($resolvedTenantId, $validated);
@@ -73,27 +114,28 @@ class WholesaleController extends Controller
      */
     public function login(Request $request, ?string $tenantId = null): JsonResponse
     {
-        $resolvedTenantId = $tenantId ?: (app()->bound('current_tenant_id') ? app('current_tenant_id') : null);
-        if (!$resolvedTenantId) {
-            $resolvedTenantId = $request->header('X-Tenant-ID') ?: $request->input('tenant_id');
-        }
-
-        if (!$resolvedTenantId) {
+        $tenant = $this->resolveTenant($request, $tenantId);
+        if (!$tenant) {
             return response()->json([
                 'success' => false,
-                'message' => 'معرّف المصنع غير محدد.',
-            ], 400);
+                'message' => 'المتجر الإلكتروني غير محدد أو لم يتم العثور على المصنع.',
+            ], 404);
         }
+
+        $resolvedTenantId = $tenant->id;
 
         $validated = $request->validate([
             'identifier' => 'required|string|max:255',
+            'email_or_phone' => 'nullable|string|max:255',
             'password' => 'required|string',
         ]);
+
+        $identifier = $validated['identifier'] ?? $validated['email_or_phone'] ?? $request->input('email');
 
         try {
             $result = $this->wholesaleService->loginWholesaleCustomer(
                 $resolvedTenantId,
-                $validated['identifier'],
+                $identifier,
                 $validated['password']
             );
 
@@ -115,10 +157,15 @@ class WholesaleController extends Controller
      */
     public function myProfile(Request $request, ?string $tenantId = null): JsonResponse
     {
-        $resolvedTenantId = $tenantId ?: (app()->bound('current_tenant_id') ? app('current_tenant_id') : null);
-        if (!$resolvedTenantId) {
-            $resolvedTenantId = $request->header('X-Tenant-ID') ?: $request->input('tenant_id');
+        $tenant = $this->resolveTenant($request, $tenantId);
+        if (!$tenant) {
+            return response()->json([
+                'success' => false,
+                'message' => 'المتجر الإلكتروني غير محدد أو لم يتم العثور على المصنع.',
+            ], 404);
         }
+
+        $resolvedTenantId = $tenant->id;
 
         $token = $request->bearerToken() ?: $request->header('X-Wholesale-Token') ?: $request->query('wholesale_token');
         $customer = $this->wholesaleService->resolveCustomerFromToken($token, $resolvedTenantId ?? '');
@@ -152,12 +199,30 @@ class WholesaleController extends Controller
         ]);
     }
 
+    protected function getTenantId(Request $request): ?string
+    {
+        if (app()->bound('current_tenant_id')) {
+            $bound = app('current_tenant_id');
+            if ($bound) {
+                return (string) $bound;
+            }
+        }
+        if ($request->user()?->tenant_id) {
+            return (string) $request->user()->tenant_id;
+        }
+        $tenant = $this->resolveTenant($request);
+        return $tenant?->id;
+    }
+
     /**
      * استعراض طلبات عملاء الجملة للوحة إدارة المصنع
      */
     public function indexApplications(Request $request): JsonResponse
     {
-        $tenantId = app('current_tenant_id');
+        $tenantId = $this->getTenantId($request);
+        if (!$tenantId) {
+            return response()->json(['success' => false, 'message' => 'تعذر تحديد هوية المصنع'], 400);
+        }
         $status = $request->query('status');
 
         $applications = $this->wholesaleService->getApplications($tenantId, $status);
@@ -173,11 +238,14 @@ class WholesaleController extends Controller
      */
     public function approveApplication(Request $request, string $id): JsonResponse
     {
-        $tenantId = app('current_tenant_id');
+        $tenantId = $this->getTenantId($request);
+        if (!$tenantId) {
+            return response()->json(['success' => false, 'message' => 'تعذر تحديد هوية المصنع'], 400);
+        }
         $user = $request->user();
 
         try {
-            $profile = $this->wholesaleService->approveApplication($tenantId, $id, $user->id);
+            $profile = $this->wholesaleService->approveApplication($tenantId, $id, $user?->id ?? 'system');
 
             return response()->json([
                 'success' => true,
@@ -197,7 +265,10 @@ class WholesaleController extends Controller
      */
     public function rejectApplication(Request $request, string $id): JsonResponse
     {
-        $tenantId = app('current_tenant_id');
+        $tenantId = $this->getTenantId($request);
+        if (!$tenantId) {
+            return response()->json(['success' => false, 'message' => 'تعذر تحديد هوية المصنع'], 400);
+        }
         $user = $request->user();
 
         $validated = $request->validate([
@@ -205,7 +276,7 @@ class WholesaleController extends Controller
         ]);
 
         try {
-            $profile = $this->wholesaleService->rejectApplication($tenantId, $id, $user->id, $validated['reason']);
+            $profile = $this->wholesaleService->rejectApplication($tenantId, $id, $user?->id ?? 'system', $validated['reason']);
 
             return response()->json([
                 'success' => true,
@@ -225,7 +296,10 @@ class WholesaleController extends Controller
      */
     public function suspendApplication(Request $request, string $id): JsonResponse
     {
-        $tenantId = app('current_tenant_id');
+        $tenantId = $this->getTenantId($request);
+        if (!$tenantId) {
+            return response()->json(['success' => false, 'message' => 'تعذر تحديد هوية المصنع'], 400);
+        }
         $user = $request->user();
 
         $validated = $request->validate([
@@ -233,7 +307,7 @@ class WholesaleController extends Controller
         ]);
 
         try {
-            $profile = $this->wholesaleService->suspendApplication($tenantId, $id, $user->id, $validated['reason']);
+            $profile = $this->wholesaleService->suspendApplication($tenantId, $id, $user?->id ?? 'system', $validated['reason']);
 
             return response()->json([
                 'success' => true,
@@ -253,11 +327,14 @@ class WholesaleController extends Controller
      */
     public function reactivateApplication(Request $request, string $id): JsonResponse
     {
-        $tenantId = app('current_tenant_id');
+        $tenantId = $this->getTenantId($request);
+        if (!$tenantId) {
+            return response()->json(['success' => false, 'message' => 'تعذر تحديد هوية المصنع'], 400);
+        }
         $user = $request->user();
 
         try {
-            $profile = $this->wholesaleService->reactivateApplication($tenantId, $id, $user->id);
+            $profile = $this->wholesaleService->reactivateApplication($tenantId, $id, $user?->id ?? 'system');
 
             return response()->json([
                 'success' => true,
@@ -277,7 +354,10 @@ class WholesaleController extends Controller
      */
     public function getTiers(Request $request, string $variantId): JsonResponse
     {
-        $tenantId = app('current_tenant_id');
+        $tenantId = $this->getTenantId($request);
+        if (!$tenantId) {
+            return response()->json(['success' => false, 'message' => 'تعذر تحديد هوية المصنع'], 400);
+        }
         $variant = ProductVariant::where('tenant_id', $tenantId)
             ->with('wholesaleTiers')
             ->findOrFail($variantId);
@@ -299,7 +379,10 @@ class WholesaleController extends Controller
      */
     public function saveTiers(Request $request, string $variantId): JsonResponse
     {
-        $tenantId = app('current_tenant_id');
+        $tenantId = $this->getTenantId($request);
+        if (!$tenantId) {
+            return response()->json(['success' => false, 'message' => 'تعذر تحديد هوية المصنع'], 400);
+        }
 
         $validated = $request->validate([
             'moq' => 'nullable|integer|min:1',

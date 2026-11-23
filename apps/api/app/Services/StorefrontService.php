@@ -215,14 +215,31 @@ class StorefrontService
             })
             ->map(function ($variant) use ($tenantId, $firstWarehouseId, $isApprovedWholesale) {
                 $availableStock = $firstWarehouseId
-                    ? InventoryItem::withoutGlobalScopes()
+                    ? (float) InventoryItem::withoutGlobalScopes()
                         ->where('tenant_id', $tenantId)
-                        ->where('variant_id', $variant->id)
+                        ->where(function ($q) use ($variant) {
+                            $q->where('variant_id', $variant->id)
+                              ->orWhere('sku', $variant->sku)
+                              ->orWhere('code', 'FG-' . str_replace('VAR-', '', $variant->sku));
+                        })
                         ->where('warehouse_id', $firstWarehouseId)
                         ->where('is_customer_owned', false)
                         ->get(['current_balance', 'reserved_balance'])
                         ->sum(fn ($stockRow) => max(0, (float) $stockRow->current_balance - (float) $stockRow->reserved_balance))
                     : 0.0;
+
+                if ($availableStock <= 0) {
+                    $availableStock = (float) InventoryItem::withoutGlobalScopes()
+                        ->where('tenant_id', $tenantId)
+                        ->where(function ($q) use ($variant) {
+                            $q->where('variant_id', $variant->id)
+                              ->orWhere('sku', $variant->sku)
+                              ->orWhere('code', 'FG-' . str_replace('VAR-', '', $variant->sku));
+                        })
+                        ->where('is_customer_owned', false)
+                        ->get(['current_balance', 'reserved_balance'])
+                        ->sum(fn ($stockRow) => max(0, (float) $stockRow->current_balance - (float) $stockRow->reserved_balance));
+                }
 
                 // سعر البيع المعتمد للمتجر الإلكتروني (Website Price)
                 $retailPrice = (float) (

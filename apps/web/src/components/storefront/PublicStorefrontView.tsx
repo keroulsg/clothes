@@ -225,29 +225,36 @@ export const PublicStorefrontView: React.FC<PublicStorefrontViewProps> = ({
     setWholesaleAuthLoading(true);
 
     try {
+      const cleanInput = wholesaleLoginEmailOrPhone.trim();
       const res = await api.storefront.loginWholesale(
         {
-          email_or_phone: wholesaleLoginEmailOrPhone.trim(),
+          identifier: cleanInput,
+          email_or_phone: cleanInput,
+          email: cleanInput,
+          phone: cleanInput,
           password: wholesaleLoginPassword,
         },
         tenantIdentifier
       );
 
-      if (res?.token) {
+      const token = res?.token || res?.data?.token;
+      const customer = res?.customer || res?.data?.customer;
+
+      if (token) {
         try {
-          localStorage.setItem('garmentos_wholesale_token', res.token);
+          localStorage.setItem('garmentos_wholesale_token', token);
         } catch {}
-        setWholesaleToken(res.token);
-        setWholesaleUser(res.customer);
+        setWholesaleToken(token);
+        setWholesaleUser(customer || null);
         setIsWholesaleModalOpen(false);
         setWholesaleLoginPassword('');
-        await fetchStoreData(res.token);
+        await fetchStoreData(token);
       } else {
         setWholesaleAuthError(res?.message || (isAr ? 'بيانات الدخول غير صحيحة' : 'Invalid credentials'));
       }
     } catch (err: any) {
       setWholesaleAuthError(
-        err.response?.data?.message || (isAr ? 'فشل تسجيل الدخول كتاجر جملة' : 'Login failed')
+        err.message || err.response?.data?.message || (isAr ? 'فشل تسجيل الدخول كتاجر جملة' : 'Login failed')
       );
     } finally {
       setWholesaleAuthLoading(false);

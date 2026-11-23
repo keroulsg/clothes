@@ -738,18 +738,18 @@ export const StorefrontTab: React.FC<StorefrontTabProps> = ({ lang = 'ar', isAr:
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-start text-sm">
+          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+            <table className="w-full text-start text-sm min-w-[1150px]">
               <thead className="bg-slate-50 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                 <tr>
-                  <th className="p-3 text-start">{isAr ? 'رقم الطلب' : 'Order #'}</th>
-                  <th className="p-3 text-start">{isAr ? 'العميل' : 'Customer'}</th>
-                  <th className="p-3 text-start">{isAr ? 'العنوان' : 'Address'}</th>
-                  <th className="p-3 text-start">{isAr ? 'طريقة الدفع' : 'Payment'}</th>
-                  <th className="p-3 text-start">{isAr ? 'حالة الدفع' : 'Payment Status'}</th>
-                  <th className="p-3 text-start">{isAr ? 'الإجمالي' : 'Total'}</th>
-                  <th className="p-3 text-start">{isAr ? 'حالة الشحن' : 'Shipping Status'}</th>
-                  <th className="p-3 text-center">{isAr ? 'الإجراءات' : 'Actions'}</th>
+                  <th className="p-3 text-start whitespace-nowrap min-w-[130px]">{isAr ? 'رقم الطلب' : 'Order #'}</th>
+                  <th className="p-3 text-start whitespace-nowrap min-w-[160px]">{isAr ? 'العميل' : 'Customer'}</th>
+                  <th className="p-3 text-start min-w-[200px]">{isAr ? 'العنوان' : 'Address'}</th>
+                  <th className="p-3 text-start whitespace-nowrap min-w-[100px]">{isAr ? 'طريقة الدفع' : 'Payment'}</th>
+                  <th className="p-3 text-start whitespace-nowrap min-w-[150px]">{isAr ? 'حالة الدفع' : 'Payment Status'}</th>
+                  <th className="p-3 text-start whitespace-nowrap min-w-[110px]">{isAr ? 'الإجمالي' : 'Total'}</th>
+                  <th className="p-3 text-start whitespace-nowrap min-w-[140px]">{isAr ? 'حالة الشحن' : 'Shipping Status'}</th>
+                  <th className="p-3 text-center whitespace-nowrap min-w-[260px]">{isAr ? 'الإجراءات' : 'Actions'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
@@ -762,7 +762,7 @@ export const StorefrontTab: React.FC<StorefrontTabProps> = ({ lang = 'ar', isAr:
                 ) : (
                   orders.map((o) => (
                     <tr key={o.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
-                      <td className="p-3 font-semibold text-slate-900 dark:text-white font-mono">
+                      <td className="p-3 font-semibold text-slate-900 dark:text-white font-mono whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
                           <span>{o.order_number}</span>
                           {o.order_type === 'wholesale' ? (
@@ -776,59 +776,62 @@ export const StorefrontTab: React.FC<StorefrontTabProps> = ({ lang = 'ar', isAr:
                           )}
                         </div>
                       </td>
-                      <td className="p-3">
+                      <td className="p-3 min-w-[160px]">
                         <p className="font-medium text-slate-900 dark:text-white">{o.customer_name}</p>
                         <p className="text-xs text-slate-400 font-mono">{o.customer_phone}</p>
                       </td>
-                      <td className="p-3 text-xs text-slate-600 dark:text-slate-400 max-w-xs truncate">
+                      <td className="p-3 text-xs text-slate-600 dark:text-slate-400 max-w-xs">
                         {o.city} - {o.shipping_address}
                       </td>
-                      <td className="p-3">
+                      <td className="p-3 whitespace-nowrap">
                         {o.payment_method === 'instapay' ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-                            <QrCode className="w-3 h-3" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                            <QrCode className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
                             InstaPay
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                            <ShieldCheck className="w-3 h-3" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                             COD
                           </span>
                         )}
                       </td>
-                      <td className="p-3">
+                      <td className="p-3 whitespace-nowrap">
                         {o.payment_method === 'instapay' ? (
                           o.payment_status === 'verified_paid' ? (
-                            <span className="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
+                              <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
                               {isAr ? 'معتمد ومؤكد ✓' : 'Verified Paid'}
                             </span>
                           ) : o.payment_status === 'rejected' ? (
-                            <span className="px-2 py-0.5 rounded text-xs font-semibold bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300" title={o.payment_rejection_reason}>
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300" title={o.payment_rejection_reason}>
+                              <Ban className="w-3.5 h-3.5 text-rose-600" />
                               {isAr ? 'مرفوض ✗' : 'Rejected'}
                             </span>
                           ) : (
                             <div className="flex flex-col gap-1 items-start">
-                              <span className="px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 animate-pulse">
+                              <span className="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 animate-pulse border border-amber-200 dark:border-amber-800/60">
                                 {o.payment_status === 'pending_review' ? (isAr ? 'بانتظار المراجعة' : 'Pending Review') : (isAr ? 'بانتظار التحويل' : 'Pending Payment')}
                               </span>
                               <button
+                                type="button"
                                 onClick={() => setSelectedOrderForReview(o)}
-                                className="text-[11px] font-bold text-amber-600 dark:text-amber-400 underline hover:text-amber-700"
+                                className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline inline-flex items-center gap-0.5"
                               >
-                                {isAr ? 'تدقيق واعتماد التحويل' : 'Audit & Approve'}
+                                <span>{isAr ? 'تدقيق واعتماد التحويل' : 'Audit & Approve'}</span>
                               </button>
                             </div>
                           )
                         ) : (
-                          <span className="px-2 py-0.5 rounded text-xs font-medium text-slate-500">
+                          <span className="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
                             {isAr ? 'تحصيل عند التسليم' : 'Collect on Delivery'}
                           </span>
                         )}
                       </td>
-                      <td className="p-3 font-bold text-slate-900 dark:text-white">
+                      <td className="p-3 font-bold text-slate-900 dark:text-white whitespace-nowrap">
                         {Number(o.total_amount).toLocaleString()} {isAr ? 'ج.م' : 'EGP'}
                       </td>
-                      <td className="p-3">
+                      <td className="p-3 whitespace-nowrap">
                         {o.status === 'new' && <Badge variant="warning">{isAr ? 'طلب جديد' : 'New'}</Badge>}
                         {o.status === 'confirmed' && <Badge variant="info">{isAr ? 'مؤكد وموافق عليه' : 'Confirmed'}</Badge>}
                         {o.status === 'preparing' && <Badge variant="brand">{isAr ? 'جاري التجهيز بالمصنع' : 'Preparing'}</Badge>}
@@ -836,86 +839,94 @@ export const StorefrontTab: React.FC<StorefrontTabProps> = ({ lang = 'ar', isAr:
                         {o.status === 'delivered' && <Badge variant="success">{isAr ? 'مسلّم للعميل ✓' : 'Delivered'}</Badge>}
                         {o.status === 'cancelled' && <Badge variant="danger">{isAr ? 'ملغي' : 'Cancelled'}</Badge>}
                       </td>
-                      <td className="p-3 text-center">
-                        <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                      <td className="p-3 text-center whitespace-nowrap">
+                        <div className="inline-flex items-center justify-center gap-2">
                           {/* 1. Quick WhatsApp Communication Button */}
                           <button
                             type="button"
                             onClick={() => handleSendOrderWhatsApp(o)}
-                            className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900 border border-emerald-200 dark:border-emerald-800 transition"
+                            className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900 border border-emerald-200 dark:border-emerald-800 transition shrink-0"
                             title={isAr ? 'إرسال رقم الطلب ورابط التتبع للعميل عبر واتساب' : 'Send Order & Tracking Link via WhatsApp'}
                           >
-                            <MessageCircle className="w-3.5 h-3.5" />
+                            <MessageCircle className="w-4 h-4" />
                           </button>
 
-                          {/* 2. Direct InstaPay Audit Action */}
+                          {/* 2. Direct InstaPay Audit Action (only when not yet verified) */}
                           {o.payment_method === 'instapay' && o.payment_status !== 'verified_paid' && (
-                            <Button size="sm" variant="outline" className="text-xs h-7 border-amber-400 text-amber-700 dark:text-amber-300 hover:bg-amber-50" onClick={() => setSelectedOrderForReview(o)}>
-                              <CheckCircle className="w-3.5 h-3.5 me-1 text-amber-600" />
-                              {isAr ? 'اعتماد الدفع' : 'Verify'}
-                            </Button>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedOrderForReview(o)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-900 border border-amber-300 dark:border-amber-700/60 transition shadow-xs shrink-0"
+                              title={isAr ? 'تدقيق إيصال التحويل واعتماد الدفع' : 'Review Receipt & Verify Payment'}
+                            >
+                              <CheckCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                              <span>{isAr ? 'اعتماد الدفع' : 'Verify'}</span>
+                            </button>
                           )}
 
-                          {/* 3. Sequential Status Progression Buttons */}
+                          {/* 3. Sequential Status Progression Buttons - Clean Single Step */}
                           {o.status === 'new' && (
-                            <>
-                              <Button size="sm" variant="outline" className="text-xs h-7 border-blue-500 text-blue-600 dark:text-blue-400 hover:bg-blue-50" onClick={() => handleUpdateOrderStatus(o.id, 'confirmed')}>
-                                <Check className="w-3 h-3 me-1" />
-                                {isAr ? 'موافقة وتأكيد' : 'Confirm'}
-                              </Button>
-                              <Button size="sm" variant="outline" className="text-xs h-7 border-purple-500 text-purple-600 dark:text-purple-400 hover:bg-purple-50" onClick={() => handleUpdateOrderStatus(o.id, 'preparing')}>
-                                <Package className="w-3 h-3 me-1" />
-                                {isAr ? 'بدء التجهيز' : 'Prepare'}
-                              </Button>
-                            </>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateOrderStatus(o.id, 'confirmed')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-900 border border-blue-200 dark:border-blue-800 transition shadow-xs shrink-0"
+                              title={isAr ? 'الموافقة على الطلب وتأكيده للعميل' : 'Confirm Order'}
+                            >
+                              <Check className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                              <span>{isAr ? 'موافقة وتأكيد' : 'Confirm'}</span>
+                            </button>
                           )}
 
                           {o.status === 'confirmed' && (
-                            <>
-                              <Button size="sm" variant="outline" className="text-xs h-7 border-purple-500 text-purple-600 dark:text-purple-400 hover:bg-purple-50" onClick={() => handleUpdateOrderStatus(o.id, 'preparing')}>
-                                <Package className="w-3 h-3 me-1" />
-                                {isAr ? 'بدء التجهيز' : 'Prepare'}
-                              </Button>
-                              <Button
-                                size="sm"
-                                className="text-xs h-7"
-                                disabled={o.payment_method === 'instapay' && o.payment_status !== 'verified_paid'}
-                                title={o.payment_method === 'instapay' && o.payment_status !== 'verified_paid' ? (isAr ? 'يجب اعتماد تحويل إنستاباي أولاً قبل الشحن' : 'Must verify InstaPay before shipping') : undefined}
-                                onClick={() => handleUpdateOrderStatus(o.id, 'shipped')}
-                              >
-                                <Truck className="w-3 h-3 me-1" />
-                                {isAr ? 'شحن' : 'Ship'}
-                              </Button>
-                            </>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateOrderStatus(o.id, 'preparing')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-purple-50 hover:bg-purple-100 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300 dark:hover:bg-purple-900 border border-purple-200 dark:border-purple-800 transition shadow-xs shrink-0"
+                              title={isAr ? 'بدء سحب وتجهيز الطلب بالمستودع' : 'Prepare Order'}
+                            >
+                              <Package className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+                              <span>{isAr ? 'بدء التجهيز' : 'Prepare'}</span>
+                            </button>
                           )}
 
                           {o.status === 'preparing' && (
-                            <Button
-                              size="sm"
-                              className="text-xs h-7 bg-blue-600 hover:bg-blue-700 text-white"
+                            <button
+                              type="button"
                               disabled={o.payment_method === 'instapay' && o.payment_status !== 'verified_paid'}
-                              title={o.payment_method === 'instapay' && o.payment_status !== 'verified_paid' ? (isAr ? 'يجب اعتماد تحويل إنستاباي أولاً قبل الشحن' : 'Must verify InstaPay before shipping') : undefined}
+                              title={o.payment_method === 'instapay' && o.payment_status !== 'verified_paid' ? (isAr ? 'يجب اعتماد تحويل إنستاباي أولاً قبل الشحن' : 'Must verify InstaPay before shipping') : (isAr ? 'تسليم الشحنة لشركة الشحن والتوزيع' : 'Handover to Shipping')}
                               onClick={() => handleUpdateOrderStatus(o.id, 'shipped')}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition shadow-xs shrink-0 ${
+                                o.payment_method === 'instapay' && o.payment_status !== 'verified_paid'
+                                  ? 'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500 border border-slate-200 dark:border-slate-700 cursor-not-allowed opacity-60'
+                                  : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-500/20'
+                              }`}
                             >
-                              <Truck className="w-3.5 h-3.5 me-1" />
-                              {isAr ? 'خروج للشحن' : 'Ship'}
-                            </Button>
+                              <Truck className="w-3.5 h-3.5" />
+                              <span>{isAr ? 'خروج للشحن' : 'Ship'}</span>
+                            </button>
                           )}
 
                           {o.status === 'shipped' && (
-                            <Button size="sm" variant="outline" className="text-xs h-7 border-emerald-500 text-emerald-600 hover:bg-emerald-50" onClick={() => handleUpdateOrderStatus(o.id, 'delivered')}>
-                              <CheckCircle className="w-3.5 h-3.5 me-1 text-emerald-600" />
-                              {isAr ? 'تأكيد التسليم' : 'Deliver'}
-                            </Button>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateOrderStatus(o.id, 'delivered')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-900 border border-emerald-200 dark:border-emerald-800 transition shadow-xs shrink-0"
+                              title={isAr ? 'تأكيد استلام العميل للشحنة بنجاح' : 'Confirm Delivered'}
+                            >
+                              <CheckCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                              <span>{isAr ? 'تأكيد التسليم' : 'Deliver'}</span>
+                            </button>
                           )}
 
+                          {/* 4. Order Cancellation Button */}
                           {o.status !== 'cancelled' && o.status !== 'delivered' && (
                             <button
+                              type="button"
                               onClick={() => handleUpdateOrderStatus(o.id, 'cancelled')}
-                              className="text-xs text-rose-500 hover:text-rose-700 px-1.5 py-1"
-                              title={isAr ? 'إلغاء الطلب' : 'Cancel'}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition shrink-0"
+                              title={isAr ? 'إلغاء الطلب' : 'Cancel Order'}
                             >
-                              {isAr ? 'إلغاء' : 'Cancel'}
+                              <X className="w-4 h-4" />
                             </button>
                           )}
                         </div>

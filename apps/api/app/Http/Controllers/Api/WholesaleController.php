@@ -125,12 +125,31 @@ class WholesaleController extends Controller
         $resolvedTenantId = $tenant->id;
 
         $validated = $request->validate([
-            'identifier' => 'required|string|max:255',
+            'identifier' => 'nullable|string|max:255',
             'email_or_phone' => 'nullable|string|max:255',
+            'email' => 'nullable|string|max:255',
+            'phone' => 'nullable|string|max:255',
+            'username' => 'nullable|string|max:255',
             'password' => 'required|string',
         ]);
 
-        $identifier = $validated['identifier'] ?? $validated['email_or_phone'] ?? $request->input('email');
+        $identifier = $validated['identifier']
+            ?? $validated['email_or_phone']
+            ?? $validated['email']
+            ?? $validated['phone']
+            ?? $validated['username']
+            ?? $request->input('identifier')
+            ?? $request->input('email_or_phone')
+            ?? $request->input('email')
+            ?? $request->input('phone')
+            ?? $request->input('username');
+
+        if (empty($identifier)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'البريد الإلكتروني أو رقم الهاتف مطلوب لتسجيل الدخول.',
+            ], 422);
+        }
 
         try {
             $result = $this->wholesaleService->loginWholesaleCustomer(
@@ -142,6 +161,8 @@ class WholesaleController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => 'تم تسجيل الدخول بنجاح.',
+                'token' => $result['token'],
+                'customer' => $result['customer'],
                 'data' => $result,
             ]);
         } catch (Exception $e) {
@@ -177,25 +198,28 @@ class WholesaleController extends Controller
             ], 401);
         }
 
+        $profileData = [
+            'id' => $customer->id,
+            'company_name' => $customer->company_name,
+            'business_type' => $customer->business_type,
+            'contact_person' => $customer->contact_person,
+            'phone' => $customer->phone,
+            'email' => $customer->email,
+            'tax_id' => $customer->tax_id,
+            'commercial_registry' => $customer->commercial_registry,
+            'city' => $customer->city,
+            'shipping_address' => $customer->shipping_address,
+            'status' => $customer->status,
+            'is_approved' => $customer->isApproved(),
+            'rejection_reason' => $customer->rejection_reason,
+            'suspension_reason' => $customer->suspension_reason,
+            'approved_at' => $customer->approved_at,
+        ];
+
         return response()->json([
             'success' => true,
-            'data' => [
-                'id' => $customer->id,
-                'company_name' => $customer->company_name,
-                'business_type' => $customer->business_type,
-                'contact_person' => $customer->contact_person,
-                'phone' => $customer->phone,
-                'email' => $customer->email,
-                'tax_id' => $customer->tax_id,
-                'commercial_registry' => $customer->commercial_registry,
-                'city' => $customer->city,
-                'shipping_address' => $customer->shipping_address,
-                'status' => $customer->status,
-                'is_approved' => $customer->isApproved(),
-                'rejection_reason' => $customer->rejection_reason,
-                'suspension_reason' => $customer->suspension_reason,
-                'approved_at' => $customer->approved_at,
-            ],
+            'customer' => $profileData,
+            'data' => $profileData,
         ]);
     }
 

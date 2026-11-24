@@ -442,20 +442,23 @@ export const SmartNotificationCenter: React.FC<SmartNotificationCenterProps> = (
       {/* 1. Header Notification Bell Button */}
       <button
         type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        className={`relative h-10 w-10 rounded-2xl glass-panel transition-all duration-200 flex items-center justify-center cursor-pointer ${
+        onClick={(e) => {
+          e.stopPropagation();
+          setIsOpen((prev) => !prev);
+        }}
+        className={`relative h-9 w-9 rounded-xl transition-all duration-150 flex items-center justify-center cursor-pointer ${
           unreadCount > 0
-            ? 'border-amber-500/40 bg-amber-500/10 text-amber-500 dark:text-amber-400 shadow-[0_4px_16px_rgba(245,158,11,0.25)] hover:scale-105'
-            : 'text-slate-600 dark:text-slate-300 hover:shadow-lg hover:-translate-y-0.5'
+            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 shadow-xs hover:bg-amber-500/20'
+            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 border border-transparent hover:border-slate-200 dark:hover:border-slate-700'
         }`}
         title={isAr ? `مركز الإشعارات الذكي (${unreadCount} غير مقروء)` : `Smart Notification Center (${unreadCount} unread)`}
         aria-label="Smart In-App Notifications"
       >
-        <Bell className={`w-4 h-4 ${unreadCount > 0 ? 'animate-wiggle' : ''}`} />
+        <Bell className="w-4 h-4" />
         
         {/* Pulsing Counter Badge */}
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center animate-pulse shadow-md ring-2 ring-white dark:ring-slate-900">
+          <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-black flex items-center justify-center animate-pulse shadow-sm ring-2 ring-white dark:ring-slate-900">
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
@@ -465,7 +468,8 @@ export const SmartNotificationCenter: React.FC<SmartNotificationCenterProps> = (
       {isOpen && (
         <div
           dir={isAr ? 'rtl' : 'ltr'}
-          className="absolute top-full mt-2.5 rtl:left-0 ltr:right-0 w-[360px] sm:w-[420px] max-w-[95vw] rounded-3xl bg-white/95 dark:bg-[#0c0d12]/95 backdrop-blur-2xl border border-slate-200/80 dark:border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.35)] p-4 z-50 animate-in fade-in zoom-in-95 duration-150 space-y-3"
+          onClick={(e) => e.stopPropagation()}
+          className="absolute top-full mt-2 rtl:left-0 ltr:right-0 w-[360px] sm:w-[420px] max-w-[calc(100vw-24px)] max-h-[82vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#0c0d12] backdrop-blur-2xl border border-slate-200/90 dark:border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.35)] p-4 z-[100] animate-in fade-in zoom-in-95 duration-150 space-y-3"
         >
           {/* Top Bar: Title, Count, Sound Toggle, Mark All */}
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/5 pb-3">

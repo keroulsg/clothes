@@ -25,6 +25,8 @@ import {
   FolderKanban,
   Check,
   ExternalLink,
+  Download,
+  Copy,
 } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -49,7 +51,7 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({
   onNavigateToSubcontracting,
   onNavigateToCutting,
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'rfqs' | 'my_rfqs' | 'my_bids' | 'my_operations' | 'workshops'>('rfqs');
+  const [activeSubTab, setActiveSubTab] = useState<'rfqs' | 'my_rfqs' | 'my_bids' | 'my_operations' | 'workshops' | 'commissions'>('rfqs');
   const [rfqs, setRfqs] = useState<Rfq[]>([]);
   const [myRfqs, setMyRfqs] = useState<Rfq[]>([]);
   const [workshops, setWorkshops] = useState<WorkshopProfile[]>([]);
@@ -57,6 +59,23 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedServiceFilter, setSelectedServiceFilter] = useState<string>('all');
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Waslat Worsh Marketplace Commissions & InstaPay State
+  const [commissions, setCommissions] = useState<any[]>([]);
+  const [commissionSummary, setCommissionSummary] = useState<any>(null);
+  const [isCommissionsLoading, setIsCommissionsLoading] = useState<boolean>(false);
+  const [commissionInstructions, setCommissionInstructions] = useState<any>(null);
+  const [selectedCommissionForPay, setSelectedCommissionForPay] = useState<any | null>(null);
+  const [isSubmitCommissionModalOpen, setIsSubmitCommissionModalOpen] = useState<boolean>(false);
+  const [commTransferRef, setCommTransferRef] = useState<string>('');
+  const [commTransferDate, setCommTransferDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [commTransferAmount, setCommTransferAmount] = useState<number>(0);
+  const [commReceiptFile, setCommReceiptFile] = useState<File | null>(null);
+  const [commNotes, setCommNotes] = useState<string>('');
+  const [isSubmittingCommPayment, setIsSubmittingCommPayment] = useState<boolean>(false);
+  const [commMsg, setCommMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [isDownloadingCommReceipt, setIsDownloadingCommReceipt] = useState<string | null>(null);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
 
   // P4: Factory Cutting Workspace Operations & Bids
   const [myBids, setMyBids] = useState<any[]>([]);
@@ -287,6 +306,96 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({
     } finally {
       setIsMyOperationsLoading(false);
     }
+  };
+
+  const loadCommissions = async () => {
+    setIsCommissionsLoading(true);
+    try {
+      const [commData, instData] = await Promise.all([
+        api.waslatWorsh.getMyCommissions(),
+        api.waslatWorsh.getCommissionInstructions().catch(() => ({ instructions: null })),
+      ]);
+      setCommissions(commData.commissions || []);
+      setCommissionSummary(commData.summary || null);
+      if (instData?.instructions) {
+        setCommissionInstructions(instData.instructions);
+      }
+    } catch (err: any) {
+      console.error('Failed to load commissions:', err);
+    } finally {
+      setIsCommissionsLoading(false);
+    }
+  };
+
+  const handleOpenCommissionPay = (comm: any) => {
+    setSelectedCommissionForPay(comm);
+    setCommTransferRef('');
+    setCommTransferDate(new Date().toISOString().slice(0, 10));
+    setCommTransferAmount(Number(comm.commission_amount));
+    setCommReceiptFile(null);
+    setCommNotes('');
+    setCommMsg(null);
+    setIsSubmitCommissionModalOpen(true);
+  };
+
+  const handleSubmitCommissionProof = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCommissionForPay) return;
+    if (!commTransferRef.trim()) {
+      setCommMsg({ type: 'error', text: isAr ? 'يرجى إدخال رقم العملية أو الرقم المرجعي للتحويل' : 'Please enter transfer reference number' });
+      return;
+    }
+    if (!commReceiptFile) {
+      setCommMsg({ type: 'error', text: isAr ? 'يرجى إرفاق صورة أو مستند إيصال السداد' : 'Please upload transfer receipt document' });
+      return;
+    }
+
+    try {
+      setIsSubmittingCommPayment(true);
+      setCommMsg(null);
+      const fd = new FormData();
+      fd.append('transfer_reference', commTransferRef.trim());
+      fd.append('transfer_date', commTransferDate);
+      fd.append('transfer_amount', String(commTransferAmount));
+      fd.append('receipt_file', commReceiptFile);
+      if (commNotes.trim()) fd.append('notes', commNotes.trim());
+
+      const res = await api.waslatWorsh.submitCommissionPayment(selectedCommissionForPay.id, fd);
+      setCommMsg({ type: 'success', text: res.message || (isAr ? 'تم تقديم إثبات السداد بنجاح وهو قيد مراجعة المشرف العام.' : 'Proof submitted successfully and is pending review.') });
+      setTimeout(() => {
+        setIsSubmitCommissionModalOpen(false);
+        loadCommissions();
+      }, 1400);
+    } catch (err: any) {
+      setCommMsg({ type: 'error', text: err?.message || (isAr ? 'حدث خطأ أثناء رفع إثبات السداد' : 'Error submitting proof') });
+    } finally {
+      setIsSubmittingCommPayment(false);
+    }
+  };
+
+  const handleDownloadCommissionReceipt = async (commId: string) => {
+    try {
+      setIsDownloadingCommReceipt(commId);
+      const blob = await api.waslatWorsh.downloadCommissionReceipt(commId);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `commission_receipt_${commId}.png`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (err: any) {
+      alert(err?.message || (isAr ? 'تعذر تنزيل إيصال السداد' : 'Could not download receipt'));
+    } finally {
+      setIsDownloadingCommReceipt(null);
+    }
+  };
+
+  const handleCopyField = (text: string, fieldId: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedField(fieldId);
+    setTimeout(() => setCopiedField(null), 2000);
   };
 
   const handleWithdrawBid = async (bidId: string) => {
@@ -1035,6 +1144,24 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({
             <span>{isAr ? 'دليل الورش' : 'Workshops'}</span>
             <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${activeSubTab === 'workshops' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-[#22070c] text-slate-700 dark:text-slate-300'}`}>
               {workshops.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveSubTab('commissions');
+              loadCommissions();
+            }}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all whitespace-nowrap cursor-pointer ${
+              activeSubTab === 'commissions'
+                ? 'bg-[#7F1625] text-white shadow-md shadow-[#7F1625]/30 font-black'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-[#180608]'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>{isAr ? 'عمولات المنصة (إنستاباي)' : 'Commissions & InstaPay'}</span>
+            <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${activeSubTab === 'commissions' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-[#22070c] text-slate-700 dark:text-slate-300'}`}>
+              {commissions.length}
             </span>
           </button>
         </div>
@@ -1995,6 +2122,462 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({
           )}
         </div>
       )}
+
+      {/* P5: Waslat Worsh Marketplace Commissions & InstaPay Settlement */}
+      {activeSubTab === 'commissions' && (
+        <div className="space-y-6">
+          {/* Header & Controls */}
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-[#7F1625]" />
+                <span>{isAr ? 'عمولات منصة وصلة ورش والتحويل عبر إنستاباي' : 'Waslat Worsh Commissions & InstaPay Settlement'}</span>
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                {isAr
+                  ? 'يتم احتساب عمولة قدرها 3% لطالب التشغيل و3% لمنفذ التشغيل على القيمة الإجمالية للطلب عند الترسية.'
+                  : 'A 3% commission is calculated for both requester and workshop on gross order value upon award.'}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={loadCommissions}
+              disabled={isCommissionsLoading}
+              className="flex items-center gap-2"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isCommissionsLoading ? 'animate-spin' : ''}`} />
+              <span>{isAr ? 'تحديث' : 'Refresh'}</span>
+            </Button>
+          </div>
+
+          {/* InstaPay Official Receiving Details Card */}
+          <Card className="p-4 sm:p-5 border-amber-500/30 bg-gradient-to-br from-amber-500/5 via-slate-900/5 to-transparent dark:from-amber-500/10 dark:via-slate-900/40">
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <Badge variant="warning" className="text-[10px] font-bold">
+                    {isAr ? 'بيانات التحويل الرسمي المعتمد' : 'Official InstaPay Settlement'}
+                  </Badge>
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    {commissionInstructions?.provider_name || 'InstaPay / البنك المركزي المصري'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-500">{isAr ? 'معرّف إنستاباي (IPA):' : 'InstaPay IPA:'}</span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-amber-400">
+                      {commissionInstructions?.instapay_id || 'instapay@garmentos.com'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyField(commissionInstructions?.instapay_id || 'instapay@garmentos.com', 'ipa')}
+                      className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded transition-colors text-slate-500 hover:text-amber-500"
+                      title={isAr ? 'نسخ المعرف' : 'Copy IPA'}
+                    >
+                      {copiedField === 'ipa' ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-500">{isAr ? 'اسم المستلم:' : 'Account Name:'}</span>
+                    <span className="font-bold text-slate-900 dark:text-white">
+                      {commissionInstructions?.account_name || 'شركة جارمنت أو إس لتقنية المعلومات'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 border-t md:border-t-0 md:border-s border-slate-200 dark:border-slate-800 pt-3 md:pt-0 md:ps-4 max-w-sm">
+                <div className="font-bold text-slate-700 dark:text-slate-200 mb-1">{isAr ? 'خطوات السداد:' : 'Payment Steps:'}</div>
+                <ol className="list-decimal list-inside space-y-0.5 leading-relaxed">
+                  <li>{isAr ? 'حوّل مبلغ العمولة المحدد بدقة عبر تطبيق إنستاباي' : 'Transfer exact commission amount via InstaPay'}</li>
+                  <li>{isAr ? 'احتفظ بلقطة شاشة أو إيصال السداد والرقم المرجعي' : 'Save receipt screenshot and reference number'}</li>
+                  <li>{isAr ? 'اضغط "سداد عبر إنستاباي" وارفع الإيصال للاعتماد' : 'Click "Pay via InstaPay" and submit receipt'}</li>
+                </ol>
+              </div>
+            </div>
+          </Card>
+
+          {/* Summary Metric Cards */}
+          {commissionSummary && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+              <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <span className="text-[11px] font-bold text-slate-500 block">{isAr ? 'إجمالي العمولات المستحقة' : 'Total Commissions'}</span>
+                <span className="text-xl font-black text-slate-900 dark:text-white mt-1 block font-mono">
+                  {Number(commissionSummary.total_commission_amount || 0).toLocaleString()} <span className="text-xs font-normal">ج.م</span>
+                </span>
+                <span className="text-[10px] text-slate-400 block mt-0.5">{commissionSummary.total_count || 0} {isAr ? 'معاملة مسجلة' : 'records'}</span>
+              </div>
+              <div className="p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/5">
+                <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 block">{isAr ? 'بانتظار السداد' : 'Pending Payment'}</span>
+                <span className="text-xl font-black text-amber-600 dark:text-amber-400 mt-1 block font-mono">
+                  {Number(commissionSummary.pending_amount || 0).toLocaleString()} <span className="text-xs font-normal">ج.م</span>
+                </span>
+                <span className="text-[10px] text-amber-500/80 block mt-0.5">{commissionSummary.pending_count || 0} {isAr ? 'بانتظار التحويل' : 'pending'}</span>
+              </div>
+              <div className="p-3.5 rounded-xl border border-sky-500/30 bg-sky-500/5">
+                <span className="text-[11px] font-bold text-sky-600 dark:text-sky-400 block">{isAr ? 'قيد مراجعة الإدارة' : 'Under Review'}</span>
+                <span className="text-xl font-black text-sky-600 dark:text-sky-400 mt-1 block font-mono">
+                  {Number(commissionSummary.submitted_amount || 0).toLocaleString()} <span className="text-xs font-normal">ج.م</span>
+                </span>
+                <span className="text-[10px] text-sky-500/80 block mt-0.5">{commissionSummary.submitted_count || 0} {isAr ? 'تم رفع الإثبات' : 'submitted'}</span>
+              </div>
+              <div className="p-3.5 rounded-xl border border-emerald-500/30 bg-emerald-500/5">
+                <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 block">{isAr ? 'معتمد ومسدد' : 'Verified & Paid'}</span>
+                <span className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1 block font-mono">
+                  {Number(commissionSummary.paid_amount || 0).toLocaleString()} <span className="text-xs font-normal">ج.م</span>
+                </span>
+                <span className="text-[10px] text-emerald-500/80 block mt-0.5">{commissionSummary.paid_count || 0} {isAr ? 'معاملة معتمدة' : 'approved'}</span>
+              </div>
+            </div>
+          )}
+
+          {/* Commissions List */}
+          {isCommissionsLoading ? (
+            <div className="p-12 text-center text-slate-400">
+              <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-[#7F1625]" />
+              <p className="text-xs font-semibold">{isAr ? 'جارِ تحميل سجل العمولات المستحقة...' : 'Loading commission records...'}</p>
+            </div>
+          ) : commissions.length === 0 ? (
+            <Card className="p-12 text-center">
+              <ShieldCheck className="w-12 h-12 text-slate-300 dark:text-slate-700 mx-auto mb-3" />
+              <h3 className="font-bold text-slate-700 dark:text-slate-300 text-sm mb-1">
+                {isAr ? 'لا توجد عمولات مستحقة حالياً' : 'No commission obligations yet'}
+              </h3>
+              <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                {isAr
+                  ? 'يتم احتساب العمولات تلقائياً عند قبول طلبات التشغيل وترسيتها بنجاح بين طالبي التشغيل وورش القص.'
+                  : 'Commissions are automatically calculated when RFQs are awarded between parties.'}
+              </p>
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              {commissions.map((comm) => {
+                const isPaid = comm.status === 'paid';
+                const isSubmitted = comm.status === 'payment_submitted' || comm.status === 'under_review';
+                const isRejected = comm.status === 'rejected';
+                const isPending = comm.status === 'pending';
+                const isProvisional = comm.status === 'provisional';
+                const isCancelled = comm.status === 'cancelled';
+                const isWaived = comm.status === 'waived';
+                const latestSub = comm.latest_submission || (comm.submissions && comm.submissions[0]);
+
+                return (
+                  <Card key={comm.id} className="p-4 sm:p-5 transition-all hover:border-[#7F1625]/40">
+                    <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                      {/* Left: Info */}
+                      <div className="space-y-2 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-sm text-slate-900 dark:text-white">
+                            {comm.rfq?.title || (isAr ? 'طلب تشغيل للغير' : 'Manufacturing RFQ')}
+                          </span>
+                          <span className="text-xs font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                            {comm.rfq?.rfq_number || comm.id.slice(0, 8)}
+                          </span>
+                          <Badge
+                            variant={comm.payer_type === 'requester' ? 'info' : 'neutral'}
+                            className="text-[10px] font-bold"
+                          >
+                            {comm.payer_type === 'requester'
+                              ? (isAr ? 'طالب التشغيل (3%)' : 'Requester (3%)')
+                              : (isAr ? 'ورشة التشغيل (3%)' : 'Workshop (3%)')}
+                          </Badge>
+
+                          {/* Status Badge */}
+                          {isProvisional && (
+                            <Badge variant="neutral" className="text-[10px] font-bold flex items-center gap-1 bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                              <Clock className="w-3 h-3" />
+                              <span>{isAr ? 'مشروطة بإتمام التشغيل' : 'Provisional (On Completion)'}</span>
+                            </Badge>
+                          )}
+                          {isPaid && (
+                            <Badge variant="success" className="text-[10px] font-bold flex items-center gap-1">
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>{isAr ? 'معتمد ومدفوع' : 'Verified & Paid'}</span>
+                            </Badge>
+                          )}
+                          {isSubmitted && (
+                            <Badge variant="info" className="text-[10px] font-bold flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              <span>{isAr ? 'تم تقديم الإثبات - قيد المراجعة' : 'Payment Submitted (Reviewing)'}</span>
+                            </Badge>
+                          )}
+                          {isRejected && (
+                            <Badge variant="danger" className="text-[10px] font-bold flex items-center gap-1">
+                              <XCircle className="w-3 h-3" />
+                              <span>{isAr ? 'مرفوض - يرجى تصحيح السداد' : 'Rejected'}</span>
+                            </Badge>
+                          )}
+                          {isPending && (
+                            <Badge variant="warning" className="text-[10px] font-bold flex items-center gap-1">
+                              <AlertCircle className="w-3 h-3" />
+                              <span>{isAr ? 'مستحق السداد' : 'Pending Payment'}</span>
+                            </Badge>
+                          )}
+                          {isCancelled && (
+                            <Badge variant="neutral" className="text-[10px] font-bold">
+                              {isAr ? 'ملغاة' : 'Cancelled'}
+                            </Badge>
+                          )}
+                          {isWaived && (
+                            <Badge variant="neutral" className="text-[10px] font-bold">
+                              {isAr ? 'معفى بقرار إداري' : 'Waived'}
+                            </Badge>
+                          )}
+                        </div>
+
+                        {/* Breakdown */}
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-slate-600 dark:text-slate-400">
+                          <div>
+                            <span className="text-[10px] text-slate-400 block">{isAr ? 'قيمة أمر التشغيل' : 'Gross Amount'}</span>
+                            <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
+                              {Number(comm.gross_amount).toLocaleString()} ج.م
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-slate-400 block">{isAr ? 'نسبة العمولة' : 'Rate'}</span>
+                            <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
+                              {Number(comm.commission_rate)}%
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-slate-400 block">{isAr ? 'مبلغ العمولة المستحق' : 'Commission Amount'}</span>
+                            <span className="font-mono font-black text-amber-600 dark:text-amber-400 text-sm">
+                              {Number(comm.commission_amount).toLocaleString()} ج.م
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-slate-400 block">{isAr ? 'تاريخ الاستحقاق' : 'Due Date'}</span>
+                            <span className="font-mono text-slate-700 dark:text-slate-300">
+                              {comm.due_date ? new Date(comm.due_date).toLocaleDateString() : (isProvisional ? (isAr ? 'عند الاستلام' : 'On Receipt') : '-')}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Overdue Warning */}
+                        {comm.is_overdue && (
+                          <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700 dark:text-amber-400 flex items-center gap-2">
+                            <AlertCircle className="w-4 h-4 shrink-0 text-amber-500" />
+                            <span>
+                              {isAr
+                                ? `تجاوزت هذه العمولة موعد الاستحقاق بـ ${comm.days_overdue || 0} يوم. ${comm.escalation_level === 'restricted' ? 'تم تقييد تقديم عروض وطلبات جديدة لحين السداد.' : ''}`
+                                : `Overdue by ${comm.days_overdue || 0} days.`}
+                            </span>
+                          </div>
+                        )}
+
+                        {/* If rejection reason exists */}
+                        {isRejected && comm.rejection_reason && (
+                          <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs text-rose-600 dark:text-rose-400">
+                            <span className="font-bold">{isAr ? 'سبب الرفض من الإدارة: ' : 'Rejection Reason: '}</span>
+                            <span>{comm.rejection_reason}</span>
+                          </div>
+                        )}
+
+                        {/* If latest submission details exist */}
+                        {latestSub && (
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-3 pt-1">
+                            <span>{isAr ? 'المرجع:' : 'Ref:'} <strong className="font-mono text-slate-700 dark:text-slate-300">{latestSub.transfer_reference}</strong></span>
+                            <span>{isAr ? 'تاريخ التحويل:' : 'Date:'} <strong className="font-mono text-slate-700 dark:text-slate-300">{latestSub.transfer_date ? new Date(latestSub.transfer_date).toLocaleDateString() : '-'}</strong></span>
+                            <span>{isAr ? 'المبلغ المحول:' : 'Amount:'} <strong className="font-mono text-slate-700 dark:text-slate-300">{Number(latestSub.transfer_amount).toLocaleString()} ج.م</strong></span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Right: Actions */}
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {(isPending || isRejected) && (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => handleOpenCommissionPay(comm)}
+                            className="bg-[#7F1625] hover:bg-[#60101c] text-white font-bold text-xs"
+                          >
+                            <DollarSign className="w-3.5 h-3.5 me-1" />
+                            <span>{isRejected ? (isAr ? 'إعادة تقديم الإثبات' : 'Resubmit Proof') : (isAr ? 'سداد عبر إنستاباي' : 'Pay via InstaPay')}</span>
+                          </Button>
+                        )}
+
+                        {latestSub && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleDownloadCommissionReceipt(comm.id)}
+                            disabled={isDownloadingCommReceipt === comm.id}
+                            className="text-xs flex items-center gap-1"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>
+                              {isDownloadingCommReceipt === comm.id
+                                ? (isAr ? 'جارِ التحميل...' : 'Downloading...')
+                                : (isAr ? 'تنزيل الإيصال' : 'Receipt')}
+                            </span>
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* MODAL: SUBMIT INSTAPAY COMMISSION PROOF */}
+      <Modal
+        isOpen={isSubmitCommissionModalOpen}
+        onClose={() => setIsSubmitCommissionModalOpen(false)}
+        title={isAr ? 'تقديم إثبات سداد عمولة سوق وصلة ورش' : 'Submit Marketplace Commission Proof'}
+      >
+        {selectedCommissionForPay && (
+          <form onSubmit={handleSubmitCommissionProof} className="space-y-4 text-xs">
+            {/* Obligation Summary */}
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">{isAr ? 'رقم الطلب:' : 'RFQ Number:'}</span>
+                <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
+                  {selectedCommissionForPay.rfq?.rfq_number || selectedCommissionForPay.id.slice(0, 8)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">{isAr ? 'صفة الالتزام:' : 'Payer Role:'}</span>
+                <span className="font-bold text-slate-800 dark:text-slate-200">
+                  {selectedCommissionForPay.payer_type === 'requester' ? (isAr ? 'طالب التشغيل (3%)' : 'Requester (3%)') : (isAr ? 'ورشة التشغيل (3%)' : 'Workshop (3%)')}
+                </span>
+              </div>
+              <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-700 pt-1">
+                <span className="font-bold text-slate-700 dark:text-slate-300">{isAr ? 'مبلغ العمولة المستحق بدقة:' : 'Required Commission Amount:'}</span>
+                <span className="font-mono font-black text-amber-600 dark:text-amber-400 text-sm">
+                  {Number(selectedCommissionForPay.commission_amount).toLocaleString()} ج.م
+                </span>
+              </div>
+            </div>
+
+            {/* Official Receiving Target Alert */}
+            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-slate-700 dark:text-slate-300 text-[11px] space-y-1">
+              <div>
+                <strong>{isAr ? 'معرف إنستاباي المعتمد: ' : 'Official IPA: '}</strong>
+                <span className="font-mono font-bold text-amber-600 dark:text-amber-400">{commissionInstructions?.instapay_id || 'instapay@garmentos.com'}</span>
+              </div>
+              <div>
+                <strong>{isAr ? 'اسم المستلم: ' : 'Account Name: '}</strong>
+                <span>{commissionInstructions?.account_name || 'شركة جارمنت أو إس لتقنية المعلومات'}</span>
+              </div>
+            </div>
+
+            {/* Form Inputs */}
+            <div>
+              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {isAr ? 'الرقم المرجعي للعملية (InstaPay Ref) *' : 'Transfer Reference *'}
+              </label>
+              <input
+                type="text"
+                value={commTransferRef}
+                onChange={(e) => setCommTransferRef(e.target.value)}
+                placeholder={isAr ? 'مثال: REF-998811 أو رقم المعاملة من تطبيق إنستاباي' : 'e.g. REF-998811'}
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 text-xs text-slate-900 dark:text-white font-mono"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {isAr ? 'تاريخ ووقت التحويل *' : 'Transfer Date *'}
+                </label>
+                <input
+                  type="date"
+                  value={commTransferDate}
+                  onChange={(e) => setCommTransferDate(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 text-xs text-slate-900 dark:text-white"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {isAr ? 'المبلغ المحول (ج.م) *' : 'Transfer Amount (EGP) *'}
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={commTransferAmount}
+                  readOnly
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 p-2.5 text-xs text-slate-900 dark:text-white font-mono font-bold cursor-not-allowed"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {isAr ? 'إيصال التحويل (صورة أو PDF) *' : 'Transfer Receipt (Image or PDF) *'}
+              </label>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,application/pdf"
+                onChange={(e) => setCommReceiptFile(e.target.files?.[0] || null)}
+                className="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#7F1625] file:text-white hover:file:bg-[#60101c] cursor-pointer"
+                required
+              />
+              <span className="text-[10px] text-slate-400 block mt-1">
+                {isAr ? 'صيغ مسموحة: JPG, PNG, PDF بحد أقصى 5 ميجابايت' : 'Max 5MB. Formats: JPG, PNG, PDF'}
+              </span>
+            </div>
+
+            <div>
+              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {isAr ? 'ملاحظات إضافية' : 'Notes'}
+              </label>
+              <textarea
+                value={commNotes}
+                onChange={(e) => setCommNotes(e.target.value)}
+                rows={2}
+                placeholder={isAr ? 'اسم البنك المحول منه أو أي تفاصيل مساعدة للإدارة...' : 'Optional transfer notes...'}
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 text-xs text-slate-900 dark:text-white"
+              />
+            </div>
+
+            {commMsg && (
+              <div
+                className={`p-3 rounded-xl text-xs font-semibold ${
+                  commMsg.type === 'success'
+                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                    : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
+                }`}
+              >
+                {commMsg.text}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsSubmitCommissionModalOpen(false)}
+                disabled={isSubmittingCommPayment}
+              >
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={isSubmittingCommPayment}
+                className="bg-[#7F1625] hover:bg-[#60101c] text-white font-bold"
+              >
+                {isSubmittingCommPayment ? (
+                  <span className="flex items-center gap-1.5">
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>{isAr ? 'جارِ الإرسال...' : 'Submitting...'}</span>
+                  </span>
+                ) : (
+                  <span>{isAr ? 'تأكيد وتقديم الإثبات' : 'Confirm & Submit'}</span>
+                )}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       {/* MODAL 1: CREATE RFQ */}
       <Modal

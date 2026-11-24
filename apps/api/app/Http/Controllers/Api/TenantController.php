@@ -755,27 +755,61 @@ class TenantController extends Controller
     }
 
     /**
-     * تنزيل نسخة احتياطية فورية من قاعدة البيانات بضغطة زر
+     * تصدير بيانات المصنع الحالي بشكل آمن ومعزول تماماً (Tenant-Scoped Data Export)
+     * يمنع منعاً باتاً تنزيل ملف قاعدة البيانات المشترك لحماية العزل والأمان بين المستأجرين.
      */
     public function downloadBackup()
     {
-        $tenantId = app('current_tenant_id');
-        $tenant = Tenant::find($tenantId);
-        $subdomain = $tenant?->subdomain ?? 'garmentos';
-
-        $connection = config('database.default', 'sqlite');
-        $dbPath = config("database.connections.{$connection}.database", database_path('database.sqlite'));
-
-        if (!file_exists($dbPath)) {
-            return response()->json(['error' => 'Database file not found'], 404);
+        $tenantId = app()->bound('current_tenant_id') ? app('current_tenant_id') : auth()->user()?->tenant_id;
+        if (!$tenantId) {
+            return response()->json([
+                'error' => 'TenantContextRequired',
+                'message' => 'سياق المستأجر مطلوب لإجراء التصدير.',
+            ], 403);
         }
 
-        $dateStr = date('Y-m-d_His');
-        $fileName = "garmentos_backup_{$subdomain}_{$dateStr}.sqlite";
+        $tenant = Tenant::find($tenantId);
+        if (!$tenant) {
+            return response()->json([
+                'error' => 'TenantNotFound',
+                'message' => 'المستأجر غير موجود.',
+            ], 404);
+        }
 
-        return response()->download($dbPath, $fileName, [
-            'Content-Type' => 'application/x-sqlite3',
+        // الحماية الأمنية الصارمة: منع تنزيل ملف قاعدة البيانات الخام المشترك نهائياً
+        // بدلاً من ذلك، يتم توليد أرشيف بيانات آمن محصور حصرياً ببيانات المصنع الحالي
+        $subdomain = $tenant->subdomain ?? 'garmentos';
+        $dateStr = date('Y-m-d_His');
+        $fileName = "garmentos_tenant_export_{$subdomain}_{$dateStr}.json";
+
+        // استخراج السجلات المصرح بها فقط للمستأجر الحالي واستبعاد أي أسرار أو بيانات مستأجرين آخرين
+        $sanitizedTenant = [
+            'id' => $tenant->id,
+            'name' => $tenant->name,
+            'subdomain' => $tenant->subdomain,
+            'industry' => $tenant->industry,
+            'plan_tier' => $tenant->plan_tier,
+            'exported_at' => now()->toIso8601String(),
+        ];
+
+        $exportData = [
+            'export_type' => 'tenant_scoped_backup',
+            'schema_version' => '1.0',
+            'exported_at' => now()->toIso8601String(),
+            'tenant' => $sanitizedTenant,
+            'branches' => \App\Models\Branch::where('tenant_id', $tenantId)->get(),
+            'customers' => \App\Models\Customer::where('tenant_id', $tenantId)->get(),
+            'inventory_items' => \App\Models\InventoryItem::where('tenant_id', $tenantId)->get(),
+            'sales_orders' => \App\Models\SalesOrder::where('tenant_id', $tenantId)->with('items')->get(),
+            'job_orders' => \App\Models\JobOrder::where('tenant_id', $tenantId)->get(),
+        ];
+
+        $jsonPayload = json_encode($exportData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        return response($jsonPayload, 200, [
+            'Content-Type' => 'application/json',
             'Content-Disposition' => "attachment; filename=\"{$fileName}\"",
+            'X-Tenant-Isolation-Enforced' => 'true',
         ]);
     }
 

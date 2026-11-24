@@ -83,6 +83,26 @@ Route::prefix('v1')->group(function () {
         Route::post('/platform-admin/subscription-requests/{id}/approve', [\App\Http\Controllers\Api\SubscriptionPaymentRequestController::class, 'adminApprove']);
         Route::post('/platform-admin/subscription-requests/{id}/reject', [\App\Http\Controllers\Api\SubscriptionPaymentRequestController::class, 'adminReject']);
 
+        // إدارة وتدقيق عمولات منصة وصلة ورش وسداد إنستاباي اليدوي (Marketplace InstaPay Commission Review)
+        Route::get('/platform-admin/marketplace/commissions', [\App\Http\Controllers\Api\PlatformAdminController::class, 'adminListCommissions']);
+        Route::get('/platform-admin/marketplace/commissions/{id}', [\App\Http\Controllers\Api\PlatformAdminController::class, 'adminShowCommission']);
+        Route::get('/platform-admin/marketplace/commissions/{id}/receipt', [\App\Http\Controllers\Api\PlatformAdminController::class, 'adminCommissionReceipt']);
+        Route::post('/platform-admin/marketplace/commissions/{id}/approve', [\App\Http\Controllers\Api\PlatformAdminController::class, 'adminApproveCommission']);
+        Route::post('/platform-admin/marketplace/commissions/{id}/reject', [\App\Http\Controllers\Api\PlatformAdminController::class, 'adminRejectCommission']);
+        Route::post('/platform-admin/marketplace/commissions/{id}/waive', [\App\Http\Controllers\Api\PlatformAdminController::class, 'adminWaiveCommission']);
+        Route::post('/platform-admin/marketplace/commissions/{id}/extend', [\App\Http\Controllers\Api\PlatformAdminController::class, 'adminGrantCommissionExtension']);
+        Route::post('/platform-admin/marketplace/commissions/enforce', [\App\Http\Controllers\Api\PlatformAdminController::class, 'adminEnforceCommissions']);
+
+        // مسارات توافقية بديلة لواجهة الـ API (Aliases)
+        Route::get('/platform-admin/marketplace-commissions', [\App\Http\Controllers\Api\PlatformAdminController::class, 'adminListCommissions']);
+        Route::get('/platform-admin/marketplace-commissions/{id}', [\App\Http\Controllers\Api\PlatformAdminController::class, 'adminShowCommission']);
+        Route::get('/platform-admin/marketplace-commissions/{id}/receipt', [\App\Http\Controllers\Api\PlatformAdminController::class, 'adminCommissionReceipt']);
+        Route::post('/platform-admin/marketplace-commissions/{id}/approve', [\App\Http\Controllers\Api\PlatformAdminController::class, 'adminApproveCommission']);
+        Route::post('/platform-admin/marketplace-commissions/{id}/reject', [\App\Http\Controllers\Api\PlatformAdminController::class, 'adminRejectCommission']);
+        Route::post('/platform-admin/marketplace-commissions/{id}/waive', [\App\Http\Controllers\Api\PlatformAdminController::class, 'adminWaiveCommission']);
+        Route::post('/platform-admin/marketplace-commissions/{id}/extend', [\App\Http\Controllers\Api\PlatformAdminController::class, 'adminGrantCommissionExtension']);
+        Route::post('/platform-admin/marketplace-commissions/enforce', [\App\Http\Controllers\Api\PlatformAdminController::class, 'adminEnforceCommissions']);
+
         // إدارة قنوات وبيانات السداد والدعم المركزية للمشرف العام
         Route::get('/platform-admin/payment-settings', [\App\Http\Controllers\Api\SubscriptionPaymentRequestController::class, 'adminGetPaymentSettings']);
         Route::post('/platform-admin/payment-settings', [\App\Http\Controllers\Api\SubscriptionPaymentRequestController::class, 'adminUpdatePaymentSettings']);
@@ -582,6 +602,13 @@ Route::prefix('v1')->group(function () {
             Route::post('/waslat-worsh/bids/{id}/withdraw', [\App\Http\Controllers\Api\WaslatWorshController::class, 'withdrawBid']);
             Route::get('/waslat-worsh/my-operations', [\App\Http\Controllers\Api\WaslatWorshController::class, 'myOperations']);
         });
+
+        // عمولات منصة وصلة ورش وسداد إنستاباي اليدوي (Waslat Worsh Marketplace Commissions)
+        Route::get('/waslat-worsh/commissions', [\App\Http\Controllers\Api\WaslatWorshController::class, 'myCommissions']);
+        Route::get('/waslat-worsh/commissions/instructions', [\App\Http\Controllers\Api\WaslatWorshController::class, 'commissionPaymentInstructions']);
+        Route::get('/waslat-worsh/commissions/{id}', [\App\Http\Controllers\Api\WaslatWorshController::class, 'showCommission']);
+        Route::post('/waslat-worsh/commissions/{id}/payment', [\App\Http\Controllers\Api\WaslatWorshController::class, 'submitCommissionPayment']);
+        Route::get('/waslat-worsh/commissions/{id}/receipt', [\App\Http\Controllers\Api\WaslatWorshController::class, 'downloadCommissionReceipt']);
     });
 
     // قائمة باقات الاشتراك العامة

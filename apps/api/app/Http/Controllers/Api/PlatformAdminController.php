@@ -233,10 +233,19 @@ class PlatformAdminController extends Controller
 
         if ($request->filled('payment_status') && $request->query('payment_status') !== 'all') {
             if ($request->query('payment_status') === 'paid') {
-                $query->whereRaw("json_extract(settings, '$.subscription.is_paid') = 1");
+                $query->where(function ($q) {
+                    $q->where('settings->subscription->is_paid', true)
+                      ->orWhere('settings->subscription->is_paid', 1)
+                      ->orWhere('settings->subscription->is_paid', '1')
+                      ->orWhere('settings->subscription->is_paid', 'true');
+                });
             } elseif ($request->query('payment_status') === 'unpaid') {
                 $query->where(function ($q) {
-                    $q->whereRaw("json_extract(settings, '$.subscription.is_paid') = 0")
+                    $q->where('settings->subscription->is_paid', false)
+                      ->orWhere('settings->subscription->is_paid', 0)
+                      ->orWhere('settings->subscription->is_paid', '0')
+                      ->orWhere('settings->subscription->is_paid', 'false')
+                      ->orWhereNull('settings->subscription->is_paid')
                       ->orWhereNull('settings');
                 });
             }
@@ -991,6 +1000,209 @@ class PlatformAdminController extends Controller
         return response()->json([
             'message' => $newEnabled ? 'تم تفعيل توجيه النطاق المخصص.' : 'تم إيقاف توجيه النطاق المخصص بأمان دون مساس بالبيانات.',
             'custom_domain_enabled' => $newEnabled,
+        ]);
+    }
+
+    /**
+     * لوحة المشرف العام: قائمة جميع عمولات منصة وصلة ورش (Marketplace Commissions Queue)
+     */
+    public function adminListCommissions(Request $request): JsonResponse
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        $waslatService = app(\App\Services\WaslatWorshService::class);
+        $filters = $request->only(['status', 'payer_type', 'search', 'per_page']);
+        $commissions = $waslatService->adminListCommissions($filters);
+
+        return response()->json($commissions);
+    }
+
+    /**
+     * لوحة المشرف العام: تفاصيل عمولة معينة
+     */
+    public function adminShowCommission(Request $request, string $id): JsonResponse
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        $waslatService = app(\App\Services\WaslatWorshService::class);
+        try {
+            $commission = $waslatService->getCommission($id, '', true);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return response()->json(['message' => $e->getMessage()], $e->getStatusCode());
+        }
+
+        return response()->json(['commission' => $commission]);
+    }
+
+    /**
+     * لوحة المشرف العام: معاينة أو تنزيل إيصال سداد العمولة
+     */
+    public function adminCommissionReceipt(Request $request, string $id)
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        $waslatService = app(\App\Services\WaslatWorshService::class);
+        try {
+            $fileData = $waslatService->getCommissionReceiptForDownload($id, '', true);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return response()->json(['message' => $e->getMessage()], $e->getStatusCode());
+        }
+
+        return \Illuminate\Support\Facades\Storage::disk('local')->response(
+            $fileData['storage_path'],
+            $fileData['filename'],
+            ['Content-Type' => $fileData['mime_type']],
+            'inline'
+        );
+    }
+
+    /**
+     * لوحة المشرف العام: اعتماد وتأكيد استلام تحويل إنستاباي يدوياً
+     */
+    public function adminApproveCommission(Request $request, string $id): JsonResponse
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        $validated = $request->validate([
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $waslatService = app(\App\Services\WaslatWorshService::class);
+        try {
+            $commission = $waslatService->adminApproveCommission($id, $admin->id, $validated['notes'] ?? null);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 500);
+        }
+
+        return response()->json([
+            'message' => 'تم تأكيد استلام تحويل إنستاباي واعتماد العمولة بنجاح.',
+            'commission' => $commission,
+        ]);
+    }
+
+    /**
+     * لوحة المشرف العام: رفض إثبات سداد العمولة مع إلزامية السبب
+     */
+    public function adminRejectCommission(Request $request, string $id): JsonResponse
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        $validated = $request->validate([
+            'rejection_reason' => 'required|string|min:5|max:500',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $waslatService = app(\App\Services\WaslatWorshService::class);
+        try {
+            $commission = $waslatService->adminRejectCommission($id, $admin->id, $validated['rejection_reason'], $validated['notes'] ?? null);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 500);
+        }
+
+        return response()->json([
+            'message' => 'تم رفض إثبات سداد العمولة مع حفظ السبب وإتاحته للمستأجر لتعديله.',
+            'commission' => $commission,
+        ]);
+    }
+
+    /**
+     * لوحة المشرف العام: إعفاء العمولة بقرار إداري
+     */
+    public function adminWaiveCommission(Request $request, string $id): JsonResponse
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        $validated = $request->validate([
+            'waive_reason' => 'required|string|min:5|max:500',
+        ]);
+
+        $waslatService = app(\App\Services\WaslatWorshService::class);
+        try {
+            $commission = $waslatService->adminWaiveCommission($id, $admin->id, $validated['waive_reason']);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 500);
+        }
+
+        return response()->json([
+            'message' => 'تم إعفاء العمولة بنجاح وتسجيل القرار في سجل التدقيق.',
+            'commission' => $commission,
+        ]);
+    }
+
+    /**
+     * لوحة المشرف العام: منح تمديد استثنائي لمهلة سداد العمولة
+     */
+    public function adminGrantCommissionExtension(Request $request, string $id): JsonResponse
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        $validated = $request->validate([
+            'new_due_date' => 'required|date|after:today',
+            'reason' => 'required|string|min:5|max:500',
+        ]);
+
+        $waslatService = app(\App\Services\WaslatWorshService::class);
+        try {
+            $commission = $waslatService->adminGrantExtension($id, $admin->id, $validated['new_due_date'], $validated['reason']);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 500);
+        }
+
+        return response()->json([
+            'message' => 'تم تمديد مهلة سداد العمولة بنجاح وتسجيل السبب في سجل التدقيق.',
+            'commission' => $commission,
+        ]);
+    }
+
+    /**
+     * لوحة المشرف العام: تشغيل دورة الفحص وتصعيد الإنذارات للمتأخرات يدوياً
+     */
+    public function adminEnforceCommissions(Request $request): JsonResponse
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        $waslatService = app(\App\Services\WaslatWorshService::class);
+        try {
+            $results = $waslatService->checkAndEnforceOverdueCommissions();
+        } catch (\Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 500);
+        }
+
+        return response()->json([
+            'message' => 'تم تنفيذ دورة فحص وتصعيد متأخرات العمولات بنجاح.',
+            'results' => $results,
         ]);
     }
 }

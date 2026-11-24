@@ -109,6 +109,7 @@ class AccountingService
             ['code' => '4010', 'name' => 'إيراد مبيعات الملابس والإنتاج التام', 'name_en' => 'Finished Goods Sales Revenue', 'type' => 'revenue', 'category' => 'sales_revenue', 'level' => 2, 'normal_balance' => 'credit', 'is_control_account' => false, 'is_postable' => true, 'parent_code' => '4'],
             ['code' => '4012', 'name' => 'إيراد مبيعات استوكات وتصفيات', 'name_en' => 'Stock Clearance Revenue', 'type' => 'revenue', 'category' => 'sales_revenue', 'level' => 2, 'normal_balance' => 'credit', 'is_control_account' => false, 'is_postable' => true, 'parent_code' => '4'],
             ['code' => '4020', 'name' => 'إيراد خدمات التشغيل والقص للغير (CMT)', 'name_en' => 'CMT Service Revenue', 'type' => 'revenue', 'category' => 'sales_revenue', 'level' => 2, 'normal_balance' => 'credit', 'is_control_account' => false, 'is_postable' => true, 'parent_code' => '4'],
+            ['code' => '4050', 'name' => 'إيرادات عمولات منصة وصلة ورش', 'name_en' => 'Waslat Worsh Commission Revenue', 'type' => 'revenue', 'category' => 'other_revenue', 'level' => 2, 'normal_balance' => 'credit', 'is_control_account' => false, 'is_postable' => true, 'parent_code' => '4'],
             ['code' => '4040', 'name' => 'أرباح فروق الجرد والتسويات المخزنية', 'name_en' => 'Inventory Count Gains', 'type' => 'revenue', 'category' => 'other_revenue', 'level' => 2, 'normal_balance' => 'credit', 'is_control_account' => false, 'is_postable' => true, 'parent_code' => '4'],
 
             // 5: تكاليف الإنتاج المباشرة

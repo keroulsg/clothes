@@ -94,10 +94,26 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
   // Navigation tab (P6: Sidebar Navigation Sections)
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'ww_packages' | 'ww_payments' | 'ww_rfqs' | 'ww_workshops' | 'tenants' | 'erp_subscriptions' | 'domains' | 'audit' | 'subscriptions' | 'saas_features' | 'invoices' | 'payment_settings'
+    'overview' | 'ww_packages' | 'ww_payments' | 'ww_commissions' | 'ww_rfqs' | 'ww_workshops' | 'tenants' | 'erp_subscriptions' | 'domains' | 'audit' | 'subscriptions' | 'saas_features' | 'invoices' | 'payment_settings'
   >('overview');
   const [isSidebarOpenMobile, setIsSidebarOpenMobile] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+
+  // Waslat Worsh Marketplace Commissions Admin State
+  const [adminCommissions, setAdminCommissions] = useState<any[]>([]);
+  const [isAdminCommissionsLoading, setIsAdminCommissionsLoading] = useState(false);
+  const [adminCommStatusFilter, setAdminCommStatusFilter] = useState<'all' | 'provisional' | 'payment_submitted' | 'pending' | 'paid' | 'rejected' | 'waived'>('all');
+  const [adminCommPayerFilter, setAdminCommPayerFilter] = useState<'all' | 'requester' | 'provider'>('all');
+  const [adminCommSearch, setAdminCommSearch] = useState('');
+  const [adminCommPagination, setAdminCommPagination] = useState<{ total: number; current_page: number; last_page: number }>({ total: 0, current_page: 1, last_page: 1 });
+  const [selectedCommForReview, setSelectedCommForReview] = useState<any | null>(null);
+  const [isApproveCommModalOpen, setIsApproveCommModalOpen] = useState(false);
+  const [isRejectCommModalOpen, setIsRejectCommModalOpen] = useState(false);
+  const [isWaiveCommModalOpen, setIsWaiveCommModalOpen] = useState(false);
+  const [commAdminNotes, setCommAdminNotes] = useState('');
+  const [commRejectionReason, setCommRejectionReason] = useState('');
+  const [isProcessingCommAction, setIsProcessingCommAction] = useState(false);
+  const [commActionMsg, setCommActionMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Unified SaaS Packages State (P2 / Unified SaaS)
   const [packages, setPackages] = useState<any[]>([]);
@@ -1147,6 +1163,133 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
     }
   };
 
+  // Waslat Worsh Marketplace Commissions Management Handlers
+  const loadAdminCommissions = async (page = 1) => {
+    setIsAdminCommissionsLoading(true);
+    try {
+      const res = await api.adminSubscriptions.getMarketplaceCommissions({
+        status: adminCommStatusFilter,
+        payer_type: adminCommPayerFilter,
+        search: adminCommSearch,
+        page,
+        per_page: 15,
+      });
+      setAdminCommissions(res.data || []);
+      setAdminCommPagination({
+        total: res.total || 0,
+        current_page: res.current_page || 1,
+        last_page: res.last_page || 1,
+      });
+    } catch (err: any) {
+      console.error('Failed to load marketplace commissions:', err);
+    } finally {
+      setIsAdminCommissionsLoading(false);
+    }
+  };
+
+  const handleOpenApproveCommModal = (comm: any) => {
+    setSelectedCommForReview(comm);
+    setCommAdminNotes('');
+    setCommActionMsg(null);
+    setIsApproveCommModalOpen(true);
+  };
+
+  const handleOpenRejectCommModal = (comm: any) => {
+    setSelectedCommForReview(comm);
+    setCommRejectionReason('');
+    setCommAdminNotes('');
+    setCommActionMsg(null);
+    setIsRejectCommModalOpen(true);
+  };
+
+  const handleOpenWaiveCommModal = (comm: any) => {
+    setSelectedCommForReview(comm);
+    setCommAdminNotes('');
+    setCommActionMsg(null);
+    setIsWaiveCommModalOpen(true);
+  };
+
+  const handleApproveCommission = async () => {
+    if (!selectedCommForReview) return;
+    setIsProcessingCommAction(true);
+    setCommActionMsg(null);
+    try {
+      const res = await api.adminSubscriptions.approveMarketplaceCommission(
+        selectedCommForReview.id,
+        commAdminNotes.trim() || undefined
+      );
+      setCommActionMsg({ type: 'success', text: res.message || (isAr ? 'تم اعتماد العمولة وإنشاء القيد المحاسبي بنجاح.' : 'Commission approved & journal entry posted.') });
+      setTimeout(() => {
+        setIsApproveCommModalOpen(false);
+        loadAdminCommissions(adminCommPagination.current_page);
+      }, 1200);
+    } catch (err: any) {
+      setCommActionMsg({ type: 'error', text: err?.message || (isAr ? 'فشل اعتماد السداد' : 'Approval failed') });
+    } finally {
+      setIsProcessingCommAction(false);
+    }
+  };
+
+  const handleRejectCommission = async () => {
+    if (!selectedCommForReview) return;
+    if (!commRejectionReason.trim()) {
+      setCommActionMsg({ type: 'error', text: isAr ? 'يرجى كتابة سبب الرفض الإلزامي' : 'Rejection reason is required' });
+      return;
+    }
+    setIsProcessingCommAction(true);
+    setCommActionMsg(null);
+    try {
+      const res = await api.adminSubscriptions.rejectMarketplaceCommission(
+        selectedCommForReview.id,
+        commRejectionReason.trim(),
+        commAdminNotes.trim() || undefined
+      );
+      setCommActionMsg({ type: 'success', text: res.message || (isAr ? 'تم رفض إثبات السداد وحفظ السبب بنجاح.' : 'Proof rejected.') });
+      setTimeout(() => {
+        setIsRejectCommModalOpen(false);
+        loadAdminCommissions(adminCommPagination.current_page);
+      }, 1200);
+    } catch (err: any) {
+      setCommActionMsg({ type: 'error', text: err?.message || (isAr ? 'فشل رفض الإثبات' : 'Rejection failed') });
+    } finally {
+      setIsProcessingCommAction(false);
+    }
+  };
+
+  const handleWaiveCommission = async () => {
+    if (!selectedCommForReview) return;
+    if (!commAdminNotes.trim()) {
+      setCommActionMsg({ type: 'error', text: isAr ? 'يرجى كتابة سبب ومبرر الإعفاء الإداري' : 'Waiver justification is required' });
+      return;
+    }
+    setIsProcessingCommAction(true);
+    setCommActionMsg(null);
+    try {
+      const res = await api.adminSubscriptions.waiveMarketplaceCommission(
+        selectedCommForReview.id,
+        commAdminNotes.trim()
+      );
+      setCommActionMsg({ type: 'success', text: res.message || (isAr ? 'تم إعفاء العمولة بنجاح.' : 'Commission waived.') });
+      setTimeout(() => {
+        setIsWaiveCommModalOpen(false);
+        loadAdminCommissions(adminCommPagination.current_page);
+      }, 1200);
+    } catch (err: any) {
+      setCommActionMsg({ type: 'error', text: err?.message || (isAr ? 'فشل إعفاء العمولة' : 'Waiver failed') });
+    } finally {
+      setIsProcessingCommAction(false);
+    }
+  };
+
+  const handleViewAdminCommReceipt = async (commId: string) => {
+    try {
+      const url = await api.adminSubscriptions.getAdminCommissionReceiptBlobUrl(commId);
+      window.open(url, '_blank');
+    } catch (err: any) {
+      alert(err?.message || (isAr ? 'تعذر فتح ملف الإيصال' : 'Could not open receipt'));
+    }
+  };
+
   useEffect(() => {
     loadOverview();
   }, []);
@@ -1171,8 +1314,10 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
       loadAdminPaymentSettings();
     } else if (activeTab === 'invoices') {
       loadAdminInvoices(1);
+    } else if (activeTab === 'ww_commissions') {
+      loadAdminCommissions(1);
     }
-  }, [activeTab, tenantStatusFilter, tenantPlanFilter, paymentRequestStatusFilter, paymentRequestProductFilter, pkgCategoryFilter, featureCategoryFilter]);
+  }, [activeTab, tenantStatusFilter, tenantPlanFilter, paymentRequestStatusFilter, paymentRequestProductFilter, pkgCategoryFilter, featureCategoryFilter, adminCommStatusFilter, adminCommPayerFilter]);
 
   // Domain Handlers
   const handleOpenSubdomainModal = (tenant: any) => {
@@ -1716,6 +1861,35 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                     </div>
                     <span className="truncate">{isAr ? 'سجل الفواتير والإيصالات' : 'Invoices & Receipts'}</span>
                   </div>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setActiveTab('ww_commissions');
+                    setIsSidebarOpenMobile(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-xs font-bold transition-all text-start cursor-pointer relative overflow-hidden group ${
+                    activeTab === 'ww_commissions'
+                      ? 'bg-gradient-to-r from-indigo-600 via-indigo-600 to-rose-600/90 text-white shadow-lg shadow-indigo-600/30 ring-1 ring-white/20 font-black'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
+                  }`}
+                >
+                  {activeTab === 'ww_commissions' && (
+                    <span className="absolute right-0 rtl:right-0 rtl:left-auto top-2 bottom-2 w-1 rounded-full bg-white shadow-sm" />
+                  )}
+                  <div className="flex items-center gap-2.5 truncate">
+                    <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-110 ${
+                      activeTab === 'ww_commissions' ? 'bg-white/20 text-white' : 'bg-rose-500/15 text-rose-400 border border-rose-500/25'
+                    }`}>
+                      <ShieldCheck className="w-4 h-4" />
+                    </div>
+                    <span className="truncate">{isAr ? 'عمولات سوق وصلة ورش' : 'Marketplace Commissions'}</span>
+                  </div>
+                  {adminCommPagination.total > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-rose-500/20 text-rose-300 border border-rose-500/40">
+                      {adminCommPagination.total}
+                    </span>
+                  )}
                 </button>
 
                 <button
@@ -4422,6 +4596,256 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
           </div>
         )}
 
+        {/* TAB: WASLAT WORSH MARKETPLACE COMMISSIONS (SUPER ADMIN QUEUE) */}
+        {activeTab === 'ww_commissions' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-rose-500/15 text-rose-500 flex items-center justify-center shrink-0 border border-rose-500/20">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <h1 className={`text-xl sm:text-2xl font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                    {isAr ? 'طابور تدقيق واعتماد عمولات سوق وصلة ورش' : 'Marketplace Commissions Audit Queue'}
+                  </h1>
+                  <p className={`text-xs mt-1.5 font-bold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                    {isAr
+                      ? 'مراجعة وتدقيق إيصالات سداد إنستاباي لعمولات الصفقات المبرمة (3% لطالب التشغيل و3% لمنفذ التشغيل) والاعتماد اليدوي الصارم مع القيد المحاسبي المزدوج.'
+                      : 'Audit and approve manual InstaPay commission payments (3% requester + 3% provider) with double-entry ledger posting.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => loadAdminCommissions(adminCommPagination.current_page)}
+                  disabled={isAdminCommissionsLoading}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition-all cursor-pointer shadow-sm"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isAdminCommissionsLoading ? 'animate-spin' : ''}`} />
+                  <span>{isAr ? 'تحديث' : 'Refresh'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Filter and Search Bar */}
+            <CCard className={`rounded-2xl border shadow-sm ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200'}`}>
+              <CCardBody className="p-4">
+                <CRow className="g-3">
+                  <CCol xs={12} sm={4}>
+                    <div className="relative">
+                      <Search className="w-4 h-4 absolute top-3 start-3 text-slate-400" />
+                      <input
+                        type="text"
+                        value={adminCommSearch}
+                        onChange={(e) => setAdminCommSearch(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && loadAdminCommissions(1)}
+                        placeholder={isAr ? 'بحث برقم المعاملة، اسم المصنع، كود الطلب...' : 'Search ref, tenant, RFQ...'}
+                        className={`w-full ps-9 pe-3 py-2 text-xs rounded-xl border ${
+                          isDark ? 'bg-slate-800/90 border-slate-700 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-300 text-slate-900'
+                        }`}
+                      />
+                    </div>
+                  </CCol>
+                  <CCol xs={6} sm={4}>
+                    <CFormSelect
+                      size="sm"
+                      value={adminCommStatusFilter}
+                      onChange={(e) => setAdminCommStatusFilter(e.target.value as any)}
+                      className={`text-xs rounded-xl ${isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-slate-50 border-slate-300'}`}
+                    >
+                      <option value="all">{isAr ? 'جميع الحالات' : 'All Statuses'}</option>
+                      <option value="provisional">{isAr ? 'مشروطة (بانتظار إتمام واستلام الطلب)' : 'Provisional (Pending Completion)'}</option>
+                      <option value="payment_submitted">{isAr ? 'تم تقديم الإثبات (قيد المراجعة)' : 'Payment Submitted (Reviewing)'}</option>
+                      <option value="pending">{isAr ? 'معلق (بانتظار السداد)' : 'Pending Payment'}</option>
+                      <option value="paid">{isAr ? 'معتمد ومسدد' : 'Approved & Paid'}</option>
+                      <option value="rejected">{isAr ? 'مرفوض' : 'Rejected'}</option>
+                      <option value="waived">{isAr ? 'معفى بقرار إداري' : 'Waived'}</option>
+                    </CFormSelect>
+                  </CCol>
+                  <CCol xs={6} sm={4}>
+                    <CFormSelect
+                      size="sm"
+                      value={adminCommPayerFilter}
+                      onChange={(e) => setAdminCommPayerFilter(e.target.value as any)}
+                      className={`text-xs rounded-xl ${isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-slate-50 border-slate-300'}`}
+                    >
+                      <option value="all">{isAr ? 'كافة جهات الالتزام' : 'All Payers'}</option>
+                      <option value="requester">{isAr ? 'طالب التشغيل (3%)' : 'Requester (3%)'}</option>
+                      <option value="provider">{isAr ? 'ورشة التشغيل (3%)' : 'Workshop (3%)'}</option>
+                    </CFormSelect>
+                  </CCol>
+                </CRow>
+              </CCardBody>
+            </CCard>
+
+            {/* Commissions Table */}
+            <CCard className={`rounded-2xl border shadow-sm ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200'}`}>
+              <CCardBody className="p-0">
+                {isAdminCommissionsLoading ? (
+                  <div className="py-20 text-center text-slate-400">
+                    <CSpinner size="sm" color="danger" />
+                    <span className="ms-2 text-xs">{isAr ? 'جارِ جلب سجلات العمولات...' : 'Loading commissions...'}</span>
+                  </div>
+                ) : adminCommissions.length === 0 ? (
+                  <div className="py-20 text-center text-slate-400">
+                    <ShieldCheck className="w-12 h-12 mx-auto mb-3 opacity-30 text-rose-500" />
+                    <p className="text-sm font-bold">{isAr ? 'لا توجد عمولات مطابقة للتصفية الحالية' : 'No commission records found'}</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <CTable hover align="middle" className="mb-0 text-xs">
+                      <CTableHead className={isDark ? 'bg-slate-800/60 text-slate-300' : 'bg-slate-50 text-slate-700'}>
+                        <CTableRow>
+                          <CTableHeaderCell className="py-3 px-4">{isAr ? 'الشركة / المصنع' : 'Tenant'}</CTableHeaderCell>
+                          <CTableHeaderCell className="py-3 px-4">{isAr ? 'طلب التشغيل' : 'RFQ'}</CTableHeaderCell>
+                          <CTableHeaderCell className="py-3 px-4">{isAr ? 'جهة الالتزام' : 'Payer'}</CTableHeaderCell>
+                          <CTableHeaderCell className="py-3 px-4">{isAr ? 'قيمة الصفقة' : 'Gross Value'}</CTableHeaderCell>
+                          <CTableHeaderCell className="py-3 px-4">{isAr ? 'العمولة المستحقة (3%)' : 'Commission (3%)'}</CTableHeaderCell>
+                          <CTableHeaderCell className="py-3 px-4">{isAr ? 'الحالة' : 'Status'}</CTableHeaderCell>
+                          <CTableHeaderCell className="py-3 px-4">{isAr ? 'بيانات التحويل' : 'Payment Proof'}</CTableHeaderCell>
+                          <CTableHeaderCell className="py-3 px-4 text-center">{isAr ? 'الإجراءات' : 'Actions'}</CTableHeaderCell>
+                        </CTableRow>
+                      </CTableHead>
+                      <CTableBody>
+                        {adminCommissions.map((comm) => {
+                          const isPaid = comm.status === 'paid';
+                          const isSubmitted = comm.status === 'payment_submitted' || comm.status === 'under_review';
+                          const isRejected = comm.status === 'rejected';
+                          const isPending = comm.status === 'pending';
+                          const isWaived = comm.status === 'waived';
+                          const latestSub = comm.latest_submission || (comm.submissions && comm.submissions[0]);
+
+                          return (
+                            <CTableRow key={comm.id} className={isDark ? 'border-b border-slate-800' : 'border-b border-slate-100'}>
+                              <CTableDataCell className="py-3 px-4">
+                                <div className="font-bold text-slate-900 dark:text-white">{comm.tenant?.name || 'شركة غير معرفة'}</div>
+                                <div className="text-[10px] text-slate-400 font-mono">{comm.tenant?.subdomain || comm.tenant_id}</div>
+                              </CTableDataCell>
+                              <CTableDataCell className="py-3 px-4">
+                                <div className="font-semibold text-slate-800 dark:text-slate-200">{comm.rfq?.title || 'طلب قص وتشغيل'}</div>
+                                <div className="text-[10px] text-slate-400 font-mono">{comm.rfq?.rfq_number || comm.rfq_id}</div>
+                              </CTableDataCell>
+                              <CTableDataCell className="py-3 px-4">
+                                <CBadge color={comm.payer_type === 'requester' ? 'info' : 'secondary'} className="text-[10px] font-bold">
+                                  {comm.payer_type === 'requester' ? (isAr ? 'طالب تشغيل' : 'Requester') : (isAr ? 'ورشة تشغيل' : 'Workshop')}
+                                </CBadge>
+                              </CTableDataCell>
+                              <CTableDataCell className="py-3 px-4 font-mono font-semibold">
+                                {Number(comm.gross_amount).toLocaleString()} ج.م
+                              </CTableDataCell>
+                              <CTableDataCell className="py-3 px-4 font-mono font-black text-rose-500">
+                                {Number(comm.commission_amount).toLocaleString()} ج.م
+                              </CTableDataCell>
+                              <CTableDataCell className="py-3 px-4">
+                                {comm.status === 'provisional' && (
+                                  <CBadge color="secondary" className="text-[10px] font-bold">
+                                    {isAr ? 'مشروطة بإتمام الطلب' : 'Provisional'}
+                                  </CBadge>
+                                )}
+                                {isPaid && (
+                                  <CBadge color="success" className="text-[10px] font-bold">
+                                    {isAr ? 'معتمد ومسدد' : 'Approved & Paid'}
+                                  </CBadge>
+                                )}
+                                {isSubmitted && (
+                                  <CBadge color="warning" className="text-[10px] font-bold animate-pulse">
+                                    {isAr ? 'قيد المراجعة' : 'Under Review'}
+                                  </CBadge>
+                                )}
+                                {isRejected && (
+                                  <CBadge color="danger" className="text-[10px] font-bold">
+                                    {isAr ? 'مرفوض' : 'Rejected'}
+                                  </CBadge>
+                                )}
+                                {isPending && (
+                                  <CBadge color="secondary" className="text-[10px] font-bold">
+                                    {isAr ? 'معلق' : 'Pending'}
+                                  </CBadge>
+                                )}
+                                {isWaived && (
+                                  <CBadge color="dark" className="text-[10px] font-bold">
+                                    {isAr ? 'معفى' : 'Waived'}
+                                  </CBadge>
+                                )}
+                              </CTableDataCell>
+                              <CTableDataCell className="py-3 px-4">
+                                {latestSub ? (
+                                  <div className="space-y-0.5">
+                                    <div className="font-mono font-bold text-slate-700 dark:text-slate-300 text-[11px]">{latestSub.transfer_reference}</div>
+                                    <div className="text-[10px] text-slate-400 font-mono">{Number(latestSub.transfer_amount).toLocaleString()} ج.م</div>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleViewAdminCommReceipt(comm.id)}
+                                      className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-400 hover:text-indigo-300 underline"
+                                    >
+                                      <Eye className="w-3 h-3" />
+                                      <span>{isAr ? 'معاينة الإيصال' : 'View Receipt'}</span>
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span className="text-[10px] text-slate-400">{isAr ? 'لم يرفع إثبات بعد' : 'No proof yet'}</span>
+                                )}
+                              </CTableDataCell>
+                              <CTableDataCell className="py-3 px-4 text-center">
+                                <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                                  {isSubmitted && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenApproveCommModal(comm)}
+                                        className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-all cursor-pointer shadow-xs"
+                                      >
+                                        {isAr ? 'اعتماد السداد' : 'Approve'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenRejectCommModal(comm)}
+                                        className="px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition-all cursor-pointer shadow-xs"
+                                      >
+                                        {isAr ? 'رفض' : 'Reject'}
+                                      </button>
+                                    </>
+                                  )}
+                                  {isRejected && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenApproveCommModal(comm)}
+                                      className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-all cursor-pointer"
+                                    >
+                                      {isAr ? 'اعتماد استثنائي' : 'Force Approve'}
+                                    </button>
+                                  )}
+                                  {isPending && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenWaiveCommModal(comm)}
+                                      className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-700 hover:bg-slate-600 text-slate-200 transition-all cursor-pointer"
+                                    >
+                                      {isAr ? 'إعفاء' : 'Waive'}
+                                    </button>
+                                  )}
+                                  {isPaid && (
+                                    <span className="text-[10px] font-bold text-emerald-500 flex items-center gap-1">
+                                      <CheckCircle2 className="w-3.5 h-3.5" />
+                                      <span>{isAr ? 'معتمد' : 'Verified'}</span>
+                                    </span>
+                                  )}
+                                </div>
+                              </CTableDataCell>
+                            </CTableRow>
+                          );
+                        })}
+                      </CTableBody>
+                    </CTable>
+                  </div>
+                )}
+              </CCardBody>
+            </CCard>
+          </div>
+        )}
+
         {/* TAB: PAYMENT SETTINGS (CONTROL PANEL FOR PAYMENT CHANNELS & NUMBERS) */}
         {activeTab === 'payment_settings' && (
           <div className="space-y-6">
@@ -6593,6 +7017,207 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             }}
           >
             {isAr ? 'إغلاق' : 'Close'}
+          </CButton>
+        </CModalFooter>
+      </CModal>
+
+      {/* MODAL: APPROVE MARKETPLACE COMMISSION PAYMENT */}
+      <CModal
+        visible={isApproveCommModalOpen}
+        onClose={() => setIsApproveCommModalOpen(false)}
+        alignment="center"
+      >
+        <CModalHeader className={`${isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'} border-b`}>
+          <CModalTitle className="text-sm font-bold flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+            <span>{isAr ? 'تأكيد اعتماد سداد العمولة وإنشاء القيد' : 'Approve Commission Payment'}</span>
+          </CModalTitle>
+        </CModalHeader>
+        <CModalBody className={`${isDark ? 'bg-slate-950 text-slate-300' : 'bg-white text-slate-700'} p-5 text-xs space-y-4`}>
+          {selectedCommForReview && (
+            <>
+              <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 space-y-1">
+                <div className="font-bold">{isAr ? 'تنبيه تدقيق المشرف العام:' : 'Auditor Notice:'}</div>
+                <div>
+                  {isAr
+                    ? 'بالضغط على تأكيد الاعتماد، فإنك تقر بأنك راجعت تطبيق إنستاباي وتحققت من وصول المبلغ لحساب المنصة. سيتم تحويل حالة العمولة إلى مدفوعة ونشر قيد محاسبي مزدوج تلقائي.'
+                    : 'Confirming means you verified the deposit in the InstaPay application. A double-entry accounting entry will be posted automatically.'}
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-900 space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">{isAr ? 'المصنع / الشركة:' : 'Tenant:'}</span>
+                  <span className="font-bold">{selectedCommForReview.tenant?.name}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">{isAr ? 'مبلغ العمولة:' : 'Commission:'}</span>
+                  <span className="font-mono font-black text-rose-500">{Number(selectedCommForReview.commission_amount).toLocaleString()} ج.م</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">{isAr ? 'الرقم المرجعي:' : 'Transfer Ref:'}</span>
+                  <span className="font-mono font-bold">{selectedCommForReview.latest_submission?.transfer_reference || '-'}</span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {isAr ? 'ملاحظات المشرف العام (اختياري)' : 'Admin Notes (Optional)'}
+                </label>
+                <CFormTextarea
+                  rows={2}
+                  value={commAdminNotes}
+                  onChange={(e) => setCommAdminNotes(e.target.value)}
+                  placeholder={isAr ? 'مثال: تم تدقيق كشف حساب البنك الأهلي والمطابقة...' : 'Audit notes...'}
+                  className="text-xs"
+                />
+              </div>
+
+              {commActionMsg && (
+                <div className={`p-2.5 rounded-lg text-xs font-semibold ${commActionMsg.type === 'success' ? 'bg-emerald-500/10 text-emerald-600' : 'bg-rose-500/10 text-rose-600'}`}>
+                  {commActionMsg.text}
+                </div>
+              )}
+            </>
+          )}
+        </CModalBody>
+        <CModalFooter className={`${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'} border-t`}>
+          <CButton color="secondary" size="sm" variant="ghost" onClick={() => setIsApproveCommModalOpen(false)} disabled={isProcessingCommAction}>
+            {isAr ? 'إلغاء' : 'Cancel'}
+          </CButton>
+          <CButton color="success" size="sm" onClick={handleApproveCommission} disabled={isProcessingCommAction} className="font-bold text-white">
+            {isProcessingCommAction ? (isAr ? 'جارِ الاعتماد...' : 'Approving...') : (isAr ? 'تأكيد الاعتماد' : 'Confirm Approval')}
+          </CButton>
+        </CModalFooter>
+      </CModal>
+
+      {/* MODAL: REJECT MARKETPLACE COMMISSION PAYMENT */}
+      <CModal
+        visible={isRejectCommModalOpen}
+        onClose={() => setIsRejectCommModalOpen(false)}
+        alignment="center"
+      >
+        <CModalHeader className={`${isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'} border-b`}>
+          <CModalTitle className="text-sm font-bold flex items-center gap-2">
+            <XCircle className="w-4 h-4 text-rose-500" />
+            <span>{isAr ? 'رفض إثبات سداد العمولة' : 'Reject Commission Payment'}</span>
+          </CModalTitle>
+        </CModalHeader>
+        <CModalBody className={`${isDark ? 'bg-slate-950 text-slate-300' : 'bg-white text-slate-700'} p-5 text-xs space-y-4`}>
+          {selectedCommForReview && (
+            <>
+              <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-300">
+                {isAr
+                  ? 'سيتم إشعار المصنع برفض الإيصال مع بيان سبب الرفض وإتاحة إعادة رفع إيصال سليم دون فقدان سجل المحاولة السابقة.'
+                  : 'The tenant will be notified with the rejection reason and allowed to resubmit without losing audit history.'}
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {isAr ? 'سبب الرفض الإلزامي *' : 'Mandatory Rejection Reason *'}
+                </label>
+                <CFormTextarea
+                  rows={3}
+                  value={commRejectionReason}
+                  onChange={(e) => setCommRejectionReason(e.target.value)}
+                  placeholder={isAr ? 'مثال: رقم العملية غير ظاهر بالإيصال، أو المبلغ المحول غير مطابق لقيمة العمولة...' : 'e.g. Unclear receipt or amount mismatch...'}
+                  className="text-xs"
+                  required
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                <span className="text-[10px] text-slate-400 w-full">{isAr ? 'أسباب شائعة جاهزة:' : 'Quick reasons:'}</span>
+                <button
+                  type="button"
+                  onClick={() => setCommRejectionReason(isAr ? 'صورة الإيصال غير واضحة ورقم المعاملة غير مقروء.' : 'Receipt image is unclear and reference is illegible.')}
+                  className="px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300 hover:bg-slate-700"
+                >
+                  {isAr ? 'صورة غير واضحة' : 'Unclear image'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCommRejectionReason(isAr ? 'المبلغ المحول بالإيصال لا يطابق قيمة العمولة المستحقة بدقة.' : 'Transferred amount does not match the exact commission.')}
+                  className="px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300 hover:bg-slate-700"
+                >
+                  {isAr ? 'المبلغ غير مطابق' : 'Amount mismatch'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCommRejectionReason(isAr ? 'رقم العملية غير موجود أو لم ينعكس بحساب المنصة حتى الآن.' : 'Reference not found in bank statement yet.')}
+                  className="px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300 hover:bg-slate-700"
+                >
+                  {isAr ? 'لم ينعكس بالحساب' : 'Not received'}
+                </button>
+              </div>
+
+              {commActionMsg && (
+                <div className={`p-2.5 rounded-lg text-xs font-semibold ${commActionMsg.type === 'success' ? 'bg-emerald-500/10 text-emerald-600' : 'bg-rose-500/10 text-rose-600'}`}>
+                  {commActionMsg.text}
+                </div>
+              )}
+            </>
+          )}
+        </CModalBody>
+        <CModalFooter className={`${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'} border-t`}>
+          <CButton color="secondary" size="sm" variant="ghost" onClick={() => setIsRejectCommModalOpen(false)} disabled={isProcessingCommAction}>
+            {isAr ? 'إلغاء' : 'Cancel'}
+          </CButton>
+          <CButton color="danger" size="sm" onClick={handleRejectCommission} disabled={isProcessingCommAction} className="font-bold text-white">
+            {isProcessingCommAction ? (isAr ? 'جارِ الرفض...' : 'Rejecting...') : (isAr ? 'تأكيد الرفض' : 'Confirm Rejection')}
+          </CButton>
+        </CModalFooter>
+      </CModal>
+
+      {/* MODAL: WAIVE MARKETPLACE COMMISSION */}
+      <CModal
+        visible={isWaiveCommModalOpen}
+        onClose={() => setIsWaiveCommModalOpen(false)}
+        alignment="center"
+      >
+        <CModalHeader className={`${isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'} border-b`}>
+          <CModalTitle className="text-sm font-bold flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-amber-500" />
+            <span>{isAr ? 'إعفاء عمولة بقرار إداري' : 'Waive Commission'}</span>
+          </CModalTitle>
+        </CModalHeader>
+        <CModalBody className={`${isDark ? 'bg-slate-950 text-slate-300' : 'bg-white text-slate-700'} p-5 text-xs space-y-4`}>
+          {selectedCommForReview && (
+            <>
+              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300">
+                {isAr
+                  ? 'سيتم إسقاط الالتزام المالي عن هذا المستأجر وتعيين الحالة "معفى". يتطلب ذلك كتابة المبرر الإداري الرسمي.'
+                  : 'This financial obligation will be waived and status set to "waived". Official justification is required.'}
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {isAr ? 'مبرر الإعفاء الإداري *' : 'Waiver Justification *'}
+                </label>
+                <CFormTextarea
+                  rows={3}
+                  value={commAdminNotes}
+                  onChange={(e) => setCommAdminNotes(e.target.value)}
+                  placeholder={isAr ? 'مثال: تسوية نزاع أو إلغاء الصفقة بالتراضي بين الطرفين...' : 'Justification...'}
+                  className="text-xs"
+                  required
+                />
+              </div>
+
+              {commActionMsg && (
+                <div className={`p-2.5 rounded-lg text-xs font-semibold ${commActionMsg.type === 'success' ? 'bg-emerald-500/10 text-emerald-600' : 'bg-rose-500/10 text-rose-600'}`}>
+                  {commActionMsg.text}
+                </div>
+              )}
+            </>
+          )}
+        </CModalBody>
+        <CModalFooter className={`${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'} border-t`}>
+          <CButton color="secondary" size="sm" variant="ghost" onClick={() => setIsWaiveCommModalOpen(false)} disabled={isProcessingCommAction}>
+            {isAr ? 'إلغاء' : 'Cancel'}
+          </CButton>
+          <CButton color="warning" size="sm" onClick={handleWaiveCommission} disabled={isProcessingCommAction} className="font-bold text-white">
+            {isProcessingCommAction ? (isAr ? 'جارِ الإعفاء...' : 'Waiving...') : (isAr ? 'تأكيد الإعفاء' : 'Confirm Waiver')}
           </CButton>
         </CModalFooter>
       </CModal>

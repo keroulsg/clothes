@@ -17,6 +17,7 @@ class BackupDatabaseCommand extends Command
                             {--retention=7 : Number of days of local backups to retain}
                             {--encrypt : Encrypt the backup dump using AES-256-CBC}
                             {--password= : Passphrase for AES-256 encryption}
+                            {--skip-media : Skip archiving customer media and uploaded files}
                             {--dry-run : Validate and simulate backup execution without writing}';
 
     protected $description = 'Generate an audited, checksummed production database backup with metadata and retention policy';
@@ -109,6 +110,13 @@ class BackupDatabaseCommand extends Command
                 // If tables do not exist yet in empty database
             }
 
+            // Step 4.5: Archive Customer Media & Uploaded Files
+            $mediaInfo = null;
+            if (!$this->option('skip-media') && class_exists('ZipArchive')) {
+                $this->comment("Archiving customer media and uploaded files...");
+                $mediaInfo = $this->archiveMediaFiles($backupId, $backupDir);
+            }
+
             // Step 5: Generate machine-readable JSON metadata manifest
             $manifest = [
                 'backup_id' => $backupId,
@@ -120,6 +128,7 @@ class BackupDatabaseCommand extends Command
                 'sha256' => $sha256Checksum,
                 'is_encrypted' => $isEncrypted,
                 'schema_version' => $this->getSchemaVersion(),
+                'media_archive' => $mediaInfo,
                 'integrity_snapshot' => [
                     'tenants_count' => $tenantCount,
                     'sales_orders_count' => $salesOrderCount,
@@ -365,6 +374,95 @@ class BackupDatabaseCommand extends Command
 
         if ($deletedCount > 0) {
             $this->info("Retention cleanup: Pruned {$deletedCount} backup artifact(s) older than {$retentionDays} day(s).");
+        }
+    }
+
+    private function archiveMediaFiles(string $backupId, string $backupDir): ?array
+    {
+        $zipFileName = "{$backupId}.media.zip";
+        $zipPath = "{$backupDir}/{$zipFileName}";
+        $partZipPath = "{$backupDir}/{$zipFileName}.part";
+
+        $publicStorage = storage_path('app/public');
+        $privateReceipts = storage_path('app/private/marketplace_receipts');
+
+        $zip = new \ZipArchive();
+        if ($zip->open($partZipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            $this->warn("Unable to create media zip archive at {$partZipPath}");
+            return null;
+        }
+
+        $fileCount = 0;
+        $uncompressedBytes = 0;
+
+        $directories = [
+            'public' => $publicStorage,
+            'private/marketplace_receipts' => $privateReceipts,
+        ];
+
+        foreach ($directories as $prefix => $dir) {
+            if (!is_dir($dir)) {
+                continue;
+            }
+            $iterator = new \RecursiveIteratorIterator(
+                new \RecursiveDirectoryIterator($dir, \RecursiveDirectoryIterator::SKIP_DOTS),
+                \RecursiveIteratorIterator::SELF_FIRST
+            );
+
+            foreach ($iterator as $item) {
+                if ($item->isFile()) {
+                    $filePath = $item->getRealPath();
+                    $relativePath = $prefix . '/' . ltrim(str_replace('\\', '/', substr($filePath, strlen($dir))), '/');
+                    $zip->addFile($filePath, $relativePath);
+                    $fileCount++;
+                    $uncompressedBytes += $item->getSize();
+                }
+            }
+        }
+
+        $zip->close();
+
+        if (!file_exists($partZipPath) || !rename($partZipPath, $zipPath)) {
+            $this->warn("Failed to finalize media zip archive at {$zipPath}");
+            return null;
+        }
+
+        $zipSize = filesize($zipPath);
+        $zipSha256 = hash_file('sha256', $zipPath);
+
+        $this->info("✓ Customer media archived: {$zipFileName} (" . number_format($zipSize / 1024, 2) . " KB, {$fileCount} files)");
+        $this->info("✓ Media SHA-256: {$zipSha256}");
+
+        return [
+            'file' => $zipFileName,
+            'file_size_bytes' => $zipSize,
+            'sha256' => $zipSha256,
+            'total_files_count' => $fileCount,
+            'uncompressed_bytes' => $uncompressedBytes,
+        ];
+    }
+
+    private function syncMediaToOffsiteStorage(string $mediaZipPath, string $mediaZipName): void
+    {
+        $this->comment("Uploading media archive to offsite S3-compatible storage...");
+        try {
+            $s3Disk = Storage::disk('s3');
+            $s3Prefix = 'backups/database/' . gmdate('Y/m');
+            $s3MediaPath = "{$s3Prefix}/{$mediaZipName}";
+
+            $mediaStream = fopen($mediaZipPath, 'r');
+            if ($mediaStream === false) {
+                throw new \RuntimeException("Unable to open media zip stream for S3 upload: {$mediaZipPath}");
+            }
+            $mediaUploaded = $s3Disk->put($s3MediaPath, $mediaStream);
+            if (is_resource($mediaStream)) {
+                fclose($mediaStream);
+            }
+            if ($mediaUploaded) {
+                $this->info("✓ Offsite media sync verified: s3://{$s3MediaPath}");
+            }
+        } catch (\Throwable $e) {
+            $this->warn("Offsite media sync failed: " . $e->getMessage());
         }
     }
 

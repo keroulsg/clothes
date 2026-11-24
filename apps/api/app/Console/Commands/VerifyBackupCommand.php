@@ -90,6 +90,25 @@ class VerifyBackupCommand extends Command
         $this->info("✓ SHA-256 Checksum Verified: {$actualSha}");
         $this->info("✓ Status: VERIFIED & INTEGRAL");
 
+        // Verify media archive if present in manifest
+        if (!empty($manifest['media_archive']) && is_array($manifest['media_archive'])) {
+            $mediaFileName = $manifest['media_archive']['file'] ?? '';
+            $mediaPath = dirname($manifestPath) . DIRECTORY_SEPARATOR . $mediaFileName;
+            if (file_exists($mediaPath)) {
+                $actualMediaSha = hash_file('sha256', $mediaPath);
+                $expectedMediaSha = $manifest['media_archive']['sha256'] ?? '';
+                if (hash_equals($expectedMediaSha, $actualMediaSha)) {
+                    $filesCount = $manifest['media_archive']['total_files_count'] ?? 0;
+                    $this->info("✓ Media Archive Verified: {$mediaFileName} ({$filesCount} files, SHA-256: {$actualMediaSha})");
+                } else {
+                    $this->error("FAILED: Media archive SHA-256 mismatch!");
+                    return Command::FAILURE;
+                }
+            } else {
+                $this->warn("Note: Media archive {$mediaFileName} not found locally.");
+            }
+        }
+
         if (!empty($manifest['integrity_snapshot'])) {
             $this->line("Snapshot details: " . json_encode($manifest['integrity_snapshot']));
         }

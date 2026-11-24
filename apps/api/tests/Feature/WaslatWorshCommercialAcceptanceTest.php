@@ -198,7 +198,7 @@ class WaslatWorshCommercialAcceptanceTest extends TestCase
         $this->assertEquals(100000.00, (float) $commission->gross_amount);
         $this->assertEquals(3.00, (float) $commission->commission_rate);
         $this->assertEquals(3000.00, (float) $commission->commission_amount);
-        $this->assertEquals('pending', $commission->status);
+        $this->assertEquals('provisional', $commission->status);
 
         // التحقق من ترابط السجلات: RFQ -> Bid -> JobOrder -> Commission
         $this->assertEquals($rfq->id, $commission->rfq_id);

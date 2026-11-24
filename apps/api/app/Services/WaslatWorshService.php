@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Customer;
 use App\Models\JobOrder;
 use App\Models\MarketplaceCommission;
+use App\Models\MarketplaceCommissionSubmission;
 use App\Models\Rfq;
 use App\Models\RfqBid;
 use App\Models\Tenant;
@@ -149,6 +150,8 @@ class WaslatWorshService
 
         // إذا كان الطلب سينشر فورياً
         if ($isPublished) {
+            $this->assertTenantNotRestricted($tenantId, 'create_rfq');
+
             $requesterSub = \App\Models\MarketplaceRequesterSubscription::where('tenant_id', $tenantId)
                 ->where('status', 'active')
                 ->first();
@@ -586,6 +589,9 @@ class WaslatWorshService
 
             $workshop = WorkshopProfile::findOrFail($workshopProfileId);
 
+            // التحقق من عدم وجود تقييد على المصنع بسبب تأخر سداد العمولات أكثر من 14 يوماً
+            $this->assertTenantNotRestricted($workshop->tenant_id, 'submit_bid');
+
             // التحقق الصارم من توثيق ملف الورشة (Stage C.6: Verified Workshop Requirement)
             if (!$workshop->is_verified) {
                 throw new \Symfony\Component\HttpKernel\Exception\HttpException(403, 'ملف ورشة التصنيع قيد المراجعة الإدارية وغير موثق حالياً (WorkshopNotVerified).');
@@ -741,31 +747,53 @@ class WaslatWorshService
             $commissionRate = 3.00;
             $commissionAmount = round(($grossAmount * $commissionRate) / 100, 4);
 
-            // عمولة طالب الخدمة (Requester Commission)
-            $commission = MarketplaceCommission::create([
-                'tenant_id' => $seekerTenantId,
-                'rfq_id' => $rfq->id,
-                'rfq_bid_id' => $bid->id,
-                'job_order_id' => $jobOrder->id,
-                'gross_amount' => $grossAmount,
-                'commission_rate' => $commissionRate,
-                'commission_amount' => $commissionAmount,
-                'status' => 'pending',
-            ]);
+            // عمولة طالب الخدمة (Requester Commission) - حماية ضد التكرار (Idempotent)
+            $commission = MarketplaceCommission::withoutGlobalScopes()
+                ->where('rfq_id', $rfq->id)
+                ->where('tenant_id', $seekerTenantId)
+                ->where('payer_type', 'requester')
+                ->first();
 
-            // عمولة مزود الخدمة (Provider Commission) إذا كانت الورشة تتبع مستأجراً مسجلاً
-            $providerCommission = null;
-            if (!empty($workshop->tenant_id)) {
-                $providerCommission = MarketplaceCommission::create([
-                    'tenant_id' => $workshop->tenant_id,
+            if (!$commission) {
+                $commission = MarketplaceCommission::withoutGlobalScopes()->create([
+                    'tenant_id' => $seekerTenantId,
                     'rfq_id' => $rfq->id,
                     'rfq_bid_id' => $bid->id,
                     'job_order_id' => $jobOrder->id,
                     'gross_amount' => $grossAmount,
                     'commission_rate' => $commissionRate,
                     'commission_amount' => $commissionAmount,
-                    'status' => 'pending',
+                    'status' => 'provisional',
+                    'due_date' => null,
+                    'escalation_level' => 'none',
+                    'payer_type' => 'requester',
                 ]);
+            }
+
+            // عمولة مزود الخدمة (Provider Commission) إذا كانت الورشة تتبع مستأجراً مسجلاً
+            $providerCommission = null;
+            if (!empty($workshop->tenant_id)) {
+                $providerCommission = MarketplaceCommission::withoutGlobalScopes()
+                    ->where('rfq_id', $rfq->id)
+                    ->where('tenant_id', $workshop->tenant_id)
+                    ->where('payer_type', 'provider')
+                    ->first();
+
+                if (!$providerCommission) {
+                    $providerCommission = MarketplaceCommission::withoutGlobalScopes()->create([
+                        'tenant_id' => $workshop->tenant_id,
+                        'rfq_id' => $rfq->id,
+                        'rfq_bid_id' => $bid->id,
+                        'job_order_id' => $jobOrder->id,
+                        'gross_amount' => $grossAmount,
+                        'commission_rate' => $commissionRate,
+                        'commission_amount' => $commissionAmount,
+                        'status' => 'provisional',
+                        'due_date' => null,
+                        'escalation_level' => 'none',
+                        'payer_type' => 'provider',
+                    ]);
+                }
             }
 
             return [
@@ -795,6 +823,9 @@ class WaslatWorshService
             if ($rfq->tenant_id === $providerTenantId) {
                 throw new \Symfony\Component\HttpKernel\Exception\HttpException(403, 'لا يمكنك قبول طلب مطروح من مصنعك الذاتي.');
             }
+
+            // التحقق من عدم وجود تقييد على المصنع بسبب متأخرات عمولات
+            $this->assertTenantNotRestricted($providerTenantId, 'direct_accept');
 
             // التحقق من أهلية باقة Enterprise
             $entitlement = $this->subscriptionService->hasFeatureEntitlement($providerTenantId, 'waslat_worsh_marketplace');
@@ -908,31 +939,51 @@ class WaslatWorshService
                 ]);
             }
 
-            // احتساب العمولات
+            // احتساب العمولات - حماية ضد التكرار (Idempotent)
             $commissionRate = 3.00;
             $commissionAmount = round(($grossAmount * $commissionRate) / 100, 4);
 
-            MarketplaceCommission::create([
-                'tenant_id' => $rfq->tenant_id,
-                'rfq_id' => $rfq->id,
-                'rfq_bid_id' => $bid->id,
-                'job_order_id' => $jobOrder->id,
-                'gross_amount' => $grossAmount,
-                'commission_rate' => $commissionRate,
-                'commission_amount' => $commissionAmount,
-                'status' => 'pending',
-            ]);
+            $seekerCommission = MarketplaceCommission::where('rfq_id', $rfq->id)
+                ->where('tenant_id', $rfq->tenant_id)
+                ->where('payer_type', 'requester')
+                ->first();
 
-            MarketplaceCommission::create([
-                'tenant_id' => $providerTenantId,
-                'rfq_id' => $rfq->id,
-                'rfq_bid_id' => $bid->id,
-                'job_order_id' => $jobOrder->id,
-                'gross_amount' => $grossAmount,
-                'commission_rate' => $commissionRate,
-                'commission_amount' => $commissionAmount,
-                'status' => 'pending',
-            ]);
+            if (!$seekerCommission) {
+                $seekerCommission = MarketplaceCommission::create([
+                    'tenant_id' => $rfq->tenant_id,
+                    'rfq_id' => $rfq->id,
+                    'rfq_bid_id' => $bid->id,
+                    'job_order_id' => $jobOrder->id,
+                    'gross_amount' => $grossAmount,
+                    'commission_rate' => $commissionRate,
+                    'commission_amount' => $commissionAmount,
+                    'status' => 'provisional',
+                    'due_date' => null,
+                    'escalation_level' => 'none',
+                    'payer_type' => 'requester',
+                ]);
+            }
+
+            $providerCommission = MarketplaceCommission::where('rfq_id', $rfq->id)
+                ->where('tenant_id', $providerTenantId)
+                ->where('payer_type', 'provider')
+                ->first();
+
+            if (!$providerCommission) {
+                $providerCommission = MarketplaceCommission::create([
+                    'tenant_id' => $providerTenantId,
+                    'rfq_id' => $rfq->id,
+                    'rfq_bid_id' => $bid->id,
+                    'job_order_id' => $jobOrder->id,
+                    'gross_amount' => $grossAmount,
+                    'commission_rate' => $commissionRate,
+                    'commission_amount' => $commissionAmount,
+                    'status' => 'provisional',
+                    'due_date' => null,
+                    'escalation_level' => 'none',
+                    'payer_type' => 'provider',
+                ]);
+            }
 
             return [
                 'rfq' => $rfq->fresh(['bids.workshop', 'awardedBid']),
@@ -1035,6 +1086,13 @@ class WaslatWorshService
             ];
             $rfq->logistics = $logistics;
             $rfq->save();
+
+            // عند اكتمال واستلام الطلب: تنشيط عمولات المنصة وتحويلها لمستحقة السداد (Pending) مع تحديد موعد الاستحقاق
+            if ($newStatus === 'completed') {
+                $this->activateCommissionsForCompletedRfq($rfq);
+            } elseif ($newStatus === 'cancelled') {
+                $this->cancelCommissionsForCancelledRfq($rfq, $notes);
+            }
 
             return [
                 'rfq_id' => $rfq->id,
@@ -1153,5 +1211,664 @@ class WaslatWorshService
                 ],
             ];
         })->toArray();
+    }
+
+    /**
+     * عرض قائمة عمولات المصنع أو الورشة الحالية مع إمكانية التصفية (Tenant Commission Obligations)
+     */
+    public function getMyCommissions(string $tenantId, array $filters = []): \Illuminate\Pagination\LengthAwarePaginator
+    {
+        $query = MarketplaceCommission::where('tenant_id', $tenantId)
+            ->with([
+                'rfq:id,rfq_number,title,target_quantity,expected_delivery_date',
+                'bid:id,unit_rate,promised_lead_days',
+                'jobOrder:id,order_number,status',
+                'latestSubmission',
+            ]);
+
+        if (!empty($filters['status']) && $filters['status'] !== 'all') {
+            $query->where('status', $filters['status']);
+        }
+
+        if (!empty($filters['payer_type']) && $filters['payer_type'] !== 'all') {
+            $query->where('payer_type', $filters['payer_type']);
+        }
+
+        $perPage = min(max((int) ($filters['per_page'] ?? 15), 5), 50);
+        $paginator = $query->latest()->paginate($perPage);
+        $paginator->getCollection()->transform(function (MarketplaceCommission $comm) {
+            $comm->is_overdue = $comm->isOverdue();
+            $comm->days_overdue = $comm->daysOverdue();
+            return $comm;
+        });
+        return $paginator;
+    }
+
+    /**
+     * تفاصيل عمولة معينة مع التحقق الصارم من العزل
+     */
+    public function getCommission(string $id, string $tenantId, bool $isPlatformAdmin = false): MarketplaceCommission
+    {
+        $query = $isPlatformAdmin 
+            ? MarketplaceCommission::withoutGlobalScopes() 
+            : MarketplaceCommission::where('tenant_id', $tenantId);
+
+        $commission = $query->with([
+            'tenant:id,name,subdomain',
+            'rfq',
+            'bid.workshop',
+            'jobOrder',
+            'submissions.submitter:id,name,email',
+            'submissions.reviewer:id,name,email',
+            'reviewer:id,name,email',
+        ])->findOrFail($id);
+
+        if (!$isPlatformAdmin && $commission->tenant_id !== $tenantId) {
+            throw new \Symfony\Component\HttpKernel\Exception\HttpException(403, 'غير مصرح بالوصول إلى سجل عمولة تابع لمستأجر آخر.');
+        }
+
+        return $commission;
+    }
+
+    /**
+     * تقديم إثبات سداد العمولة عبر إنستاباي من قبل صاحب الالتزام (Payer Payment Submission)
+     */
+    public function submitCommissionPayment(string $commissionId, string $tenantId, array $data, $uploadedFile, ?int $userId = null): MarketplaceCommission
+    {
+        return DB::transaction(function () use ($commissionId, $tenantId, $data, $uploadedFile, $userId) {
+            $commission = MarketplaceCommission::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->lockForUpdate()
+                ->findOrFail($commissionId);
+
+            if ($commission->status === 'paid') {
+                throw new InvalidArgumentException('تم سداد واعتماد هذه العمولة مسبقاً بنجاح.');
+            }
+
+            if ($commission->status === 'waived') {
+                throw new InvalidArgumentException('تم إعفاء هذه العمولة بقرار إداري ولا تتطلب سداداً.');
+            }
+
+            if ($commission->status === 'provisional') {
+                throw new InvalidArgumentException('العمولة ما زالت مشروطة بإتمام واستلام عملية التشغيل (Provisional) ولا تستحق السداد إلا بعد إنجاز الطلب.');
+            }
+
+            if ($commission->status === 'cancelled') {
+                throw new InvalidArgumentException('هذه العمولة ملغاة لإلغاء أمر التشغيل ولا تتطلب سداداً.');
+            }
+
+            // التحقق من صحة المبلغ المسدد ومطابقته لقيمة العمولة (هامش تقريب 0.05 ج.م)
+            $submittedAmount = round((float) $data['transfer_amount'], 4);
+            $requiredAmount = (float) $commission->commission_amount;
+            if (abs($submittedAmount - $requiredAmount) > 0.05) {
+                throw new InvalidArgumentException("المبلغ المحول ({$submittedAmount} ج.م) يجب أن يطابق تماماً قيمة العمولة المستحقة ({$requiredAmount} ج.م).");
+            }
+
+            // حفظ ملف إثبات السداد بشكل خاص ومحمي (Private Storage)
+            $extension = strtolower($uploadedFile->getClientOriginalExtension());
+            $randomToken = strtoupper(substr(bin2hex(random_bytes(6)), 0, 10));
+            $safeFileName = "comm_receipt_{$commission->id}_{$randomToken}.{$extension}";
+            $storageDir = "marketplace_receipts/{$tenantId}";
+            $filePath = $uploadedFile->storeAs($storageDir, $safeFileName, 'local');
+
+            if (!$filePath) {
+                throw new \RuntimeException('تعذر حفظ ملف الإيصال على السيرفر.');
+            }
+
+            // إنشاء سجل تقديم الإثبات في سجل التقديمات غير القابل للحذف
+            $submission = MarketplaceCommissionSubmission::create([
+                'commission_id' => $commission->id,
+                'tenant_id' => $tenantId,
+                'submitted_by' => $userId,
+                'transfer_reference' => trim((string) $data['transfer_reference']),
+                'transfer_date' => $data['transfer_date'],
+                'transfer_amount' => $submittedAmount,
+                'receipt_file_path' => $filePath,
+                'receipt_original_name' => $uploadedFile->getClientOriginalName(),
+                'receipt_mime_type' => $uploadedFile->getClientMimeType() ?: 'application/octet-stream',
+                'receipt_file_size' => $uploadedFile->getSize(),
+                'notes' => $data['notes'] ?? null,
+                'status' => 'pending_review',
+            ]);
+
+            // تحديث حالة العمولة إلى قيد المراجعة وتعيين تاريخ التقديم
+            $commission->status = 'payment_submitted';
+            $commission->payment_submitted_at = now();
+            $commission->payment_notes = $data['notes'] ?? null;
+            $commission->rejection_reason = null; // تصفير سبب الرفض القديم إن وجد
+            $commission->save();
+
+            \App\Models\AuditLog::withoutGlobalScopes()->create([
+                'tenant_id' => $tenantId,
+                'user_id' => $userId,
+                'action' => 'marketplace_commission_payment_submitted',
+                'auditable_type' => MarketplaceCommission::class,
+                'auditable_id' => $commission->id,
+                'new_values' => [
+                    'submission_id' => $submission->id,
+                    'transfer_reference' => $data['transfer_reference'],
+                    'transfer_amount' => $submittedAmount,
+                ],
+                'ip_address' => request()->ip(),
+            ]);
+
+            return $commission->fresh(['submissions', 'latestSubmission']);
+        });
+    }
+
+    /**
+     * تنزيل أو معاينة إيصال سداد العمولة مع التحقق الصارم من الأذونات
+     */
+    public function getCommissionReceiptForDownload(string $commissionId, string $tenantId, bool $isPlatformAdmin = false): array
+    {
+        $query = $isPlatformAdmin
+            ? MarketplaceCommission::withoutGlobalScopes()
+            : MarketplaceCommission::withoutGlobalScopes()->where('tenant_id', $tenantId);
+
+        $commission = $query->with('latestSubmission')->findOrFail($commissionId);
+
+        if (!$isPlatformAdmin && $commission->tenant_id !== $tenantId) {
+            throw new \Symfony\Component\HttpKernel\Exception\HttpException(403, 'غير مصرح بتنزيل إيصال عمولة تابع لمستأجر آخر.');
+        }
+
+        $submission = $commission->latestSubmission;
+        if (!$submission || !Storage::disk('local')->exists($submission->receipt_file_path)) {
+            throw new \Symfony\Component\HttpKernel\Exception\HttpException(404, 'ملف إيصال السداد غير موجود على السيرفر.');
+        }
+
+        return [
+            'storage_path' => $submission->receipt_file_path,
+            'filename' => $submission->receipt_original_name,
+            'mime_type' => $submission->receipt_mime_type,
+        ];
+    }
+
+    /**
+     * لوحة المشرف العام: استعراض جميع عمولات السوق مع التصفية والبحث
+     */
+    public function adminListCommissions(array $filters = []): \Illuminate\Pagination\LengthAwarePaginator
+    {
+        $query = MarketplaceCommission::withoutGlobalScopes()
+            ->with([
+                'tenant:id,name,subdomain',
+                'rfq:id,rfq_number,title,target_quantity',
+                'jobOrder:id,order_number,status',
+                'latestSubmission.submitter:id,name,email',
+                'reviewer:id,name,email',
+            ]);
+
+        if (!empty($filters['status']) && $filters['status'] !== 'all') {
+            $query->where('status', $filters['status']);
+        }
+
+        if (!empty($filters['payer_type']) && $filters['payer_type'] !== 'all') {
+            $query->where('payer_type', $filters['payer_type']);
+        }
+
+        if (!empty($filters['search'])) {
+            $term = trim($filters['search']);
+            $query->where(function ($q) use ($term) {
+                $q->whereHas('rfq', fn ($sub) => $sub->where('rfq_number', 'like', "%{$term}%")->orWhere('title', 'like', "%{$term}%"))
+                  ->orWhereHas('tenant', fn ($sub) => $sub->where('name', 'like', "%{$term}%"))
+                  ->orWhereHas('latestSubmission', fn ($sub) => $sub->where('transfer_reference', 'like', "%{$term}%"));
+            });
+        }
+
+        $perPage = min(max((int) ($filters['per_page'] ?? 15), 5), 50);
+        return $query->latest('created_at')->paginate($perPage);
+    }
+
+    /**
+     * لوحة المشرف العام: اعتماد وتأكيد استلام تحويل إنستاباي يدوياً وإثبات القيد المالي
+     */
+    public function adminApproveCommission(string $commissionId, int $adminId, ?string $notes = null): MarketplaceCommission
+    {
+        return DB::transaction(function () use ($commissionId, $adminId, $notes) {
+            $commission = MarketplaceCommission::withoutGlobalScopes()
+                ->lockForUpdate()
+                ->findOrFail($commissionId);
+
+            if ($commission->status === 'paid') {
+                return $commission; // الحماية ضد التكرار
+            }
+
+            if (!in_array($commission->status, ['payment_submitted', 'pending', 'under_review', 'rejected'], true)) {
+                throw new InvalidArgumentException("لا يمكن اعتماد عمولة بحالتها الحالية [{$commission->status}].");
+            }
+
+            $commission->status = 'paid';
+            $commission->paid_at = now();
+            $commission->paid_amount = $commission->commission_amount;
+            $commission->reviewed_by = $adminId;
+            $commission->reviewed_at = now();
+            $commission->admin_notes = $notes;
+            $commission->save();
+
+            // تحديث حالة آخر تقديم إثبات إلى approved
+            $latestSubmission = $commission->submissions()->withoutGlobalScopes()->latest('created_at')->first();
+            if ($latestSubmission) {
+                $latestSubmission->status = 'approved';
+                $latestSubmission->reviewed_by = $adminId;
+                $latestSubmission->reviewed_at = now();
+                $latestSubmission->admin_notes = $notes;
+                $latestSubmission->save();
+            }
+
+            // إثبات القيد المحاسبي في دفتر اليومية للمستأجر (Double-entry accounting integration)
+            try {
+                if (app()->bound(\App\Services\AccountingService::class)) {
+                    $accService = app(\App\Services\AccountingService::class);
+                    $existingEntry = \App\Models\JournalEntry::where('tenant_id', $commission->tenant_id)
+                        ->where('reference_type', 'MarketplaceCommission')
+                        ->where('reference_id', $commission->id)
+                        ->first();
+
+                    if (!$existingEntry) {
+                        $accService->initializeDefaultChartOfAccounts($commission->tenant_id);
+
+                        // 1. حساب النقدية والبنك المستلم (Cash/Bank Asset - Debit increases)
+                        $accCashBank = \App\Models\ChartOfAccount::where('tenant_id', $commission->tenant_id)
+                            ->whereIn('code', ['1021', '1022', '1011'])
+                            ->where('is_postable', true)
+                            ->first();
+
+                        if (!$accCashBank) {
+                            $accCashBank = \App\Models\ChartOfAccount::where('tenant_id', $commission->tenant_id)
+                                ->where('is_cash_bank', true)
+                                ->where('is_postable', true)
+                                ->first() ?? \App\Models\ChartOfAccount::where('tenant_id', $commission->tenant_id)->where('code', '1010')->first();
+                        }
+
+                        // 2. حساب إيراد عمولة المنصة (Commission Revenue - Credit increases)
+                        $accRevenue = \App\Models\ChartOfAccount::where('tenant_id', $commission->tenant_id)
+                            ->where('code', '4050')
+                            ->first();
+
+                        if (!$accRevenue) {
+                            $accRevenue = \App\Models\ChartOfAccount::where('tenant_id', $commission->tenant_id)
+                                ->where('code', '4020') // CMT Service Revenue
+                                ->first();
+                        }
+
+                        if (!$accRevenue) {
+                            $accRevenue = \App\Models\ChartOfAccount::where('tenant_id', $commission->tenant_id)
+                                ->where('type', 'revenue')
+                                ->where('is_postable', true)
+                                ->first();
+                        }
+
+                        if ($accCashBank && $accRevenue) {
+                            $accService->createJournalEntry([
+                                'tenant_id' => $commission->tenant_id,
+                                'reference_type' => 'MarketplaceCommission',
+                                'reference_id' => $commission->id,
+                                'entry_number' => 'JV-COMM-' . strtoupper(substr(uniqid(), -6)),
+                                'entry_date' => now()->toDateString(),
+                                'description' => "تحصيل إيراد عمولة منصة وصلة ورش (3%) عبر إنستاباي - طلب #{$commission->rfq?->rfq_number}",
+                                'lines' => [
+                                    [
+                                        'account_id' => $accCashBank->id,
+                                        'debit' => (float) $commission->commission_amount,
+                                        'credit' => 0.00,
+                                        'description' => 'إيداع نقدي / بنكي عبر إنستاباي (زيادة الأصول)',
+                                    ],
+                                    [
+                                        'account_id' => $accRevenue->id,
+                                        'debit' => 0.00,
+                                        'credit' => (float) $commission->commission_amount,
+                                        'description' => 'إيراد عمولة منصة وصلة ورش 3% (إثبات الإيراد)',
+                                    ],
+                                ],
+                            ]);
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("Accounting journal entry skipped for commission {$commission->id}: " . $e->getMessage());
+            }
+
+            \App\Models\AuditLog::withoutGlobalScopes()->create([
+                'tenant_id' => $commission->tenant_id,
+                'user_id' => $adminId,
+                'action' => 'marketplace_commission_approved',
+                'auditable_type' => MarketplaceCommission::class,
+                'auditable_id' => $commission->id,
+                'new_values' => [
+                    'status' => 'paid',
+                    'paid_amount' => $commission->commission_amount,
+                    'admin_notes' => $notes,
+                ],
+                'ip_address' => request()->ip(),
+            ]);
+
+            return $commission->fresh(['submissions', 'latestSubmission']);
+        });
+    }
+
+    /**
+     * لوحة المشرف العام: رفض إثبات سداد مع إلزامية توضيح السبب
+     */
+    public function adminRejectCommission(string $commissionId, int $adminId, string $rejectionReason, ?string $notes = null): MarketplaceCommission
+    {
+        return DB::transaction(function () use ($commissionId, $adminId, $rejectionReason, $notes) {
+            $commission = MarketplaceCommission::withoutGlobalScopes()
+                ->lockForUpdate()
+                ->findOrFail($commissionId);
+
+            if ($commission->status === 'paid') {
+                throw new InvalidArgumentException('لا يمكن رفض عمولة تم اعتماد سدادها مسبقاً.');
+            }
+
+            $commission->status = 'rejected';
+            $commission->reviewed_by = $adminId;
+            $commission->reviewed_at = now();
+            $commission->rejection_reason = $rejectionReason;
+            $commission->admin_notes = $notes;
+            $commission->save();
+
+            // تحديث سجل التقديم الأخير
+            $latestSubmission = $commission->submissions()->withoutGlobalScopes()->latest('created_at')->first();
+            if ($latestSubmission) {
+                $latestSubmission->status = 'rejected';
+                $latestSubmission->reviewed_by = $adminId;
+                $latestSubmission->reviewed_at = now();
+                $latestSubmission->rejection_reason = $rejectionReason;
+                $latestSubmission->admin_notes = $notes;
+                $latestSubmission->save();
+            }
+
+            \App\Models\AuditLog::withoutGlobalScopes()->create([
+                'tenant_id' => $commission->tenant_id,
+                'user_id' => $adminId,
+                'action' => 'marketplace_commission_rejected',
+                'auditable_type' => MarketplaceCommission::class,
+                'auditable_id' => $commission->id,
+                'new_values' => [
+                    'status' => 'rejected',
+                    'rejection_reason' => $rejectionReason,
+                ],
+                'ip_address' => request()->ip(),
+            ]);
+
+            return $commission->fresh(['submissions', 'latestSubmission']);
+        });
+    }
+
+    /**
+     * لوحة المشرف العام: إعفاء العمولة بقرار إداري
+     */
+    public function adminWaiveCommission(string $commissionId, int $adminId, string $waiveReason): MarketplaceCommission
+    {
+        return DB::transaction(function () use ($commissionId, $adminId, $waiveReason) {
+            $commission = MarketplaceCommission::withoutGlobalScopes()
+                ->lockForUpdate()
+                ->findOrFail($commissionId);
+
+            if ($commission->status === 'paid') {
+                throw new InvalidArgumentException('لا يمكن إعفاء عمولة تم سدادها بالفعل.');
+            }
+
+            $commission->status = 'waived';
+            $commission->reviewed_by = $adminId;
+            $commission->reviewed_at = now();
+            $commission->admin_notes = "تم الإعفاء الإداري: {$waiveReason}";
+            $commission->save();
+
+            \App\Models\AuditLog::withoutGlobalScopes()->create([
+                'tenant_id' => $commission->tenant_id,
+                'user_id' => $adminId,
+                'action' => 'marketplace_commission_waived',
+                'auditable_type' => MarketplaceCommission::class,
+                'auditable_id' => $commission->id,
+                'new_values' => [
+                    'status' => 'waived',
+                    'waive_reason' => $waiveReason,
+                ],
+                'ip_address' => request()->ip(),
+            ]);
+
+            return $commission->fresh();
+        });
+    }
+
+    /**
+     * تنشيط العمولات المشروطة بعد اكتمال واستلام أمر التشغيل رسمياً
+     */
+    public function activateCommissionsForCompletedRfq(Rfq $rfq, int $dueDays = 7): array
+    {
+        $commissions = MarketplaceCommission::withoutGlobalScopes()
+            ->where('rfq_id', $rfq->id)
+            ->whereIn('status', ['provisional', 'pending'])
+            ->get();
+
+        $activated = [];
+        foreach ($commissions as $comm) {
+            if ($comm->status === 'provisional' || empty($comm->due_date)) {
+                $comm->status = 'pending';
+                $comm->activated_at = now();
+                $comm->due_date = now()->addDays($dueDays);
+                $comm->escalation_level = 'none';
+                $comm->save();
+
+                \App\Models\AuditLog::withoutGlobalScopes()->create([
+                    'tenant_id' => $comm->tenant_id,
+                    'action' => 'marketplace_commission_activated',
+                    'auditable_type' => MarketplaceCommission::class,
+                    'auditable_id' => $comm->id,
+                    'new_values' => [
+                        'status' => 'pending',
+                        'due_date' => $comm->due_date?->toIso8601String(),
+                        'activated_at' => $comm->activated_at?->toIso8601String(),
+                    ],
+                    'ip_address' => request()->ip() ?? '127.0.0.1',
+                ]);
+
+                $activated[] = $comm;
+            }
+        }
+
+        return $activated;
+    }
+
+    /**
+     * إلغاء العمولات المشروطة عند إلغاء طلب القص قبل الاستلام والتسليم
+     */
+    public function cancelCommissionsForCancelledRfq(Rfq $rfq, ?string $reason = null): void
+    {
+        $provisionalCommissions = MarketplaceCommission::withoutGlobalScopes()
+            ->where('rfq_id', $rfq->id)
+            ->where('status', 'provisional')
+            ->get();
+
+        foreach ($provisionalCommissions as $comm) {
+            $comm->status = 'cancelled';
+            $comm->admin_notes = "ألغيت العمولة المشروطة لإلغاء طلب التشغيل قبل الاستلام. " . ($reason ?? '');
+            $comm->save();
+
+            \App\Models\AuditLog::withoutGlobalScopes()->create([
+                'tenant_id' => $comm->tenant_id,
+                'action' => 'marketplace_commission_cancelled',
+                'auditable_type' => MarketplaceCommission::class,
+                'auditable_id' => $comm->id,
+                'new_values' => ['status' => 'cancelled'],
+                'ip_address' => request()->ip() ?? '127.0.0.1',
+            ]);
+        }
+    }
+
+    /**
+     * فحص ما إذا كان المستأجر مقيداً عن تقديم عروض أو طلبات جديدة لتجاوزه مهلة الـ 14 يوماً
+     */
+    public function isTenantBiddingRestricted(?string $tenantId): bool
+    {
+        if (!$tenantId) {
+            return false;
+        }
+
+        return MarketplaceCommission::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->whereIn('status', ['pending', 'rejected'])
+            ->whereNotNull('due_date')
+            ->where(function ($q) {
+                $q->whereIn('escalation_level', ['restricted', 'admin_review'])
+                  ->orWhere('due_date', '<', now()->subDays(14));
+            })
+            ->exists();
+    }
+
+    /**
+     * التحقق الصارم من عدم وجود تقييد على المستأجر قبل بدء أي عملية تنافسية جديدة
+     * (ملاحظة معمارية: أوامر التشغيل القائمة تظل تعمل بشكل طبيعي وتام دون أي تعطيل للإنتاج)
+     */
+    public function assertTenantNotRestricted(?string $tenantId, string $actionType = 'bid'): void
+    {
+        if ($this->isTenantBiddingRestricted($tenantId)) {
+            $actionDesc = match ($actionType) {
+                'create_rfq' => 'إنشاء طلبات تصنيع جديدة',
+                'direct_accept' => 'قبول طلبات تشغيل جديدة',
+                default => 'تقديم عروض أسعار جديدة',
+            };
+            throw new \Symfony\Component\HttpKernel\Exception\HttpException(
+                403,
+                "تم تقييد {$actionDesc} لتجاوز مهلة سداد عمولة المنصة المستحقة 14 يوماً. تبقى أوامر التشغيل الجارية قيد التنفيذ كالمعتاد لحين تسوية الالتزام."
+            );
+        }
+    }
+
+    /**
+     * دورة الفحص وتصعيد الإنذارات المتدرجة للمتأخرات المالية للعمولات:
+     * - استحقاق السداد: ظهور الالتزام وإرشادات السداد
+     * - تأخر 3 أيام: إرسال تذكير بالسداد (Reminder)
+     * - تأخر 7 أيام: إرسال إنذار رسمي (Warning)
+     * - تأخر 14 يوماً: تقييد المزايدة وقبول العمل الجديد (مع بقاء أوامر التشغيل القائمة نشطة)
+     * - تأخر 30 يوماً: إحالة للمراجعة الإدارية للمشرف العام بدون إيقاف تلقائي (Super Admin Review)
+     */
+    public function checkAndEnforceOverdueCommissions(): array
+    {
+        $overdueCommissions = MarketplaceCommission::withoutGlobalScopes()
+            ->whereIn('status', ['pending', 'rejected', 'payment_submitted', 'under_review'])
+            ->whereNotNull('due_date')
+            ->where('due_date', '<', now())
+            ->get();
+
+        $summary = [
+            'total_overdue' => $overdueCommissions->count(),
+            'reminders' => 0,
+            'warnings' => 0,
+            'restricted' => 0,
+            'admin_review' => 0,
+            'paused_under_review' => 0,
+        ];
+
+        foreach ($overdueCommissions as $comm) {
+            // تعليق التصعيد في حالة تقديم إثبات سداد قيد المراجعة
+            if (in_array($comm->status, ['payment_submitted', 'under_review'], true)) {
+                $summary['paused_under_review']++;
+                continue;
+            }
+
+            $effectiveDueDate = $comm->extended_due_date ?? $comm->due_date;
+            if (now()->lte($effectiveDueDate)) {
+                continue;
+            }
+
+            $daysOverdue = (int) $effectiveDueDate->diffInDays(now());
+            $previousLevel = $comm->escalation_level ?? 'none';
+            $newLevel = 'none';
+
+            if ($daysOverdue >= 30) {
+                $newLevel = 'admin_review';
+                $summary['admin_review']++;
+            } elseif ($daysOverdue >= 14) {
+                $newLevel = 'restricted';
+                $summary['restricted']++;
+            } elseif ($daysOverdue >= 7) {
+                $newLevel = 'warning';
+                $summary['warnings']++;
+            } elseif ($daysOverdue >= 3) {
+                $newLevel = 'reminder';
+                $summary['reminders']++;
+            }
+
+            if ($newLevel !== $previousLevel) {
+                $comm->escalation_level = $newLevel;
+                $comm->last_escalated_at = now();
+                $comm->save();
+
+                \App\Models\AuditLog::withoutGlobalScopes()->create([
+                    'tenant_id' => $comm->tenant_id,
+                    'action' => 'marketplace_commission_escalated',
+                    'auditable_type' => MarketplaceCommission::class,
+                    'auditable_id' => $comm->id,
+                    'new_values' => [
+                        'previous_level' => $previousLevel,
+                        'new_level' => $newLevel,
+                        'days_overdue' => $daysOverdue,
+                    ],
+                    'ip_address' => request()->ip() ?? '127.0.0.1',
+                ]);
+            }
+        }
+
+        return $summary;
+    }
+
+    /**
+     * منح تمديد استثنائي لمهلة سداد العمولة من قبل المشرف العام مع تسجيل السبب في سجل التدقيق
+     */
+    public function adminGrantExtension(string $commissionId, int $adminId, string $newDueDate, string $reason): MarketplaceCommission
+    {
+        return DB::transaction(function () use ($commissionId, $adminId, $newDueDate, $reason) {
+            $commission = MarketplaceCommission::withoutGlobalScopes()
+                ->lockForUpdate()
+                ->findOrFail($commissionId);
+
+            $parsedDate = Carbon::parse($newDueDate);
+            if ($parsedDate->isPast()) {
+                throw new InvalidArgumentException('تاريخ التمديد يجب أن يكون في المستقبل.');
+            }
+
+            $oldDueDate = $commission->due_date;
+            $commission->due_date = $parsedDate;
+            $commission->extended_due_date = $parsedDate;
+            $commission->extension_reason = $reason;
+            $commission->extended_by = $adminId;
+            $commission->escalation_level = 'none';
+            $commission->save();
+
+            \App\Models\AuditLog::withoutGlobalScopes()->create([
+                'tenant_id' => $commission->tenant_id,
+                'user_id' => $adminId,
+                'action' => 'marketplace_commission_extension_granted',
+                'auditable_type' => MarketplaceCommission::class,
+                'auditable_id' => $commission->id,
+                'new_values' => [
+                    'previous_due_date' => $oldDueDate?->toIso8601String(),
+                    'new_due_date' => $parsedDate->toIso8601String(),
+                    'reason' => $reason,
+                ],
+                'ip_address' => request()->ip() ?? '127.0.0.1',
+            ]);
+
+            return $commission->fresh();
+        });
+    }
+
+    /**
+     * إرشادات وبيانات حساب إنستاباي الرسمي للمنصة لتحصيل العمولات
+     */
+    public function getPublicInstaPayInstructions(): array
+    {
+        $settings = \App\Http\Controllers\Api\SubscriptionPaymentRequestController::getPlatformPaymentSettings();
+
+        return [
+            'instapay_identifier' => $settings['instapay_ipa_enabled'] ? $settings['instapay_ipa_address'] : ($settings['instapay_phone_number'] ?? 'waslatworsh@instapay'),
+            'instapay_account_name' => $settings['bank_account_name'] ?? 'منصة وصلة ورش الصناعية - GarmentOS',
+            'support_phone' => $settings['support_phone_number'] ?? '01220821706',
+            'instructions_ar' => 'يرجى فتح تطبيق إنستاباي وتحويل قيمة عمولة المنصة (3%) إلى المعرّف الموضح أعلاه، مع كتابة كود الطلب في خانة الملاحظات، ثم إرفاق صورة إيصال التحويل للاعتماد فوراً.',
+            'instructions_en' => 'Please open the InstaPay app and transfer the 3% platform commission to the identifier above, specifying the RFQ reference in the notes, then upload the receipt screenshot for verification.',
+            'commission_rate_percentage' => 3.00,
+            'currency' => 'EGP',
+        ];
     }
 }

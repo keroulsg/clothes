@@ -333,14 +333,14 @@ class WaslatWorshTimerAndFinancialAcceptanceTest extends TestCase
         $this->assertEquals($expectedGross, (float) $seekerComm->gross_amount);
         $this->assertEquals(3.00, (float) $seekerComm->commission_rate);
         $this->assertEquals($expectedCommission, (float) $seekerComm->commission_amount);
-        $this->assertEquals('pending', $seekerComm->status);
+        $this->assertEquals('provisional', $seekerComm->status);
 
         $providerComm = $allCommissions->where('tenant_id', $this->providerTenant->id)->first();
         $this->assertNotNull($providerComm);
         $this->assertEquals($expectedGross, (float) $providerComm->gross_amount);
         $this->assertEquals(3.00, (float) $providerComm->commission_rate);
         $this->assertEquals($expectedCommission, (float) $providerComm->commission_amount);
-        $this->assertEquals('pending', $providerComm->status);
+        $this->assertEquals('provisional', $providerComm->status);
 
         // Verify Tenant Isolation: Seeker query only sees seeker commission
         app()->instance('current_tenant_id', $this->seekerTenant->id);

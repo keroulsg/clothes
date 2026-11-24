@@ -2669,6 +2669,35 @@ class ApiClient {
 
       return response.blob();
     },
+    // العمولات المستحقة وسداد إنستاباي
+    getMyCommissions: async (params: { status?: string; page?: number } = {}): Promise<{ commissions: any[]; summary: any }> => {
+      const q = new URLSearchParams();
+      if (params.status) q.append('status', params.status);
+      if (params.page) q.append('page', String(params.page));
+      return this.request(`/waslat-worsh/commissions?${q.toString()}`);
+    },
+    getCommission: async (id: string): Promise<{ commission: any }> => {
+      return this.request(`/waslat-worsh/commissions/${id}`);
+    },
+    submitCommissionPayment: async (id: string, formData: FormData): Promise<{ message: string; commission: any }> => {
+      return this.request(`/waslat-worsh/commissions/${id}/payment`, {
+        method: 'POST',
+        body: formData,
+      });
+    },
+    downloadCommissionReceipt: async (id: string): Promise<Blob> => {
+      const headers: HeadersInit = { Accept: 'application/octet-stream' };
+      if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+      const response = await fetch(`${this.baseUrl}/waslat-worsh/commissions/${id}/receipt`, { headers });
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.message || 'فشل تحميل ملف الإيصال');
+      }
+      return response.blob();
+    },
+    getCommissionInstructions: async (): Promise<{ instructions: any }> => {
+      return this.request('/waslat-worsh/commission-instructions');
+    },
   };
 
   // --- Stage C.4 & P2: لوحة المشرف العام لمراجعة واعتماد طلبات السداد وإدارة الباقات ---
@@ -2743,6 +2772,55 @@ class ApiClient {
       if (params.page) q.append('page', String(params.page));
       if (params.per_page) q.append('per_page', String(params.per_page));
       return this.request(`/platform-admin/invoices?${q.toString()}`);
+    },
+    // مراجعة واعتماد عمولات سوق وصلة ورش
+    getMarketplaceCommissions: async (params: { status?: string; payer_type?: string; search?: string; page?: number; per_page?: number } = {}): Promise<any> => {
+      const q = new URLSearchParams();
+      if (params.status && params.status !== 'all') q.append('status', params.status);
+      if (params.payer_type && params.payer_type !== 'all') q.append('payer_type', params.payer_type);
+      if (params.search) q.append('search', params.search);
+      if (params.page) q.append('page', String(params.page));
+      if (params.per_page) q.append('per_page', String(params.per_page));
+      return this.request(`/platform-admin/marketplace-commissions?${q.toString()}`);
+    },
+    approveMarketplaceCommission: async (id: string, adminNotes?: string): Promise<{ message: string; commission: any }> => {
+      return this.request(`/platform-admin/marketplace-commissions/${id}/approve`, {
+        method: 'POST',
+        body: JSON.stringify({ admin_notes: adminNotes }),
+      });
+    },
+    rejectMarketplaceCommission: async (id: string, rejectionReason: string, adminNotes?: string): Promise<{ message: string; commission: any }> => {
+      return this.request(`/platform-admin/marketplace-commissions/${id}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ rejection_reason: rejectionReason, admin_notes: adminNotes }),
+      });
+    },
+    waiveMarketplaceCommission: async (id: string, adminNotes: string): Promise<{ message: string; commission: any }> => {
+      return this.request(`/platform-admin/marketplace-commissions/${id}/waive`, {
+        method: 'POST',
+        body: JSON.stringify({ admin_notes: adminNotes }),
+      });
+    },
+    extendMarketplaceCommission: async (id: string, newDueDate: string, reason: string): Promise<{ message: string; commission: any }> => {
+      return this.request(`/platform-admin/marketplace-commissions/${id}/extend`, {
+        method: 'POST',
+        body: JSON.stringify({ new_due_date: newDueDate, reason }),
+      });
+    },
+    enforceMarketplaceCommissions: async (): Promise<{ message: string; results: any }> => {
+      return this.request('/platform-admin/marketplace-commissions/enforce', {
+        method: 'POST',
+      });
+    },
+    getAdminCommissionReceiptBlobUrl: async (id: string): Promise<string> => {
+      const headers: HeadersInit = {};
+      if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+      const res = await fetch(`${this.baseUrl}/platform-admin/marketplace-commissions/${id}/receipt`, { headers });
+      if (!res.ok) {
+        throw new Error('فشل تحميل ملف إيصال العمولة');
+      }
+      const blob = await res.blob();
+      return URL.createObjectURL(blob);
     },
   };
 

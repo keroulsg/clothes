@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Customer;
 use App\Models\JobOrder;
 use App\Models\MarketplaceCommission;
 use App\Models\Rfq;
@@ -695,6 +696,47 @@ class WaslatWorshService
             $bid->save();
             $rfq->save();
 
+            // إذا كانت الورشة تتبع مصنعاً مسجلاً، إنشاء أمر تشغيل وارد له أيضاً في قسم التشغيل للغير CMT
+            if (!empty($workshop->tenant_id) && $workshop->tenant_id !== $seekerTenantId) {
+                $seekerTenant = Tenant::withoutGlobalScopes()->find($seekerTenantId);
+                $seekerName = $seekerTenant ? $seekerTenant->name : 'عميل منصة وصلة ورش';
+
+                $providerCustomer = Customer::where('tenant_id', $workshop->tenant_id)
+                    ->where(function ($q) use ($seekerName, $rfq) {
+                        $q->where('name', $seekerName);
+                        if (!empty($rfq->phone)) {
+                            $q->orWhere('phone', $rfq->phone);
+                        }
+                    })->first();
+
+                if (!$providerCustomer) {
+                    $providerCustomer = Customer::create([
+                        'tenant_id' => $workshop->tenant_id,
+                        'code' => 'CUST-WW-' . strtoupper(substr(uniqid(), -5)),
+                        'name' => $seekerName,
+                        'contact_person' => $rfq->contact_person ?? $seekerName,
+                        'phone' => $rfq->phone ?? '01000000000',
+                        'address' => ($rfq->governorate ? $rfq->governorate . ' - ' : '') . ($rfq->city ?? 'وصلة ورش B2B'),
+                        'payment_terms' => 'cash',
+                        'notes' => "عميل وارد عبر منصة وصلة ورش (طلب رقم: {$rfq->rfq_number})",
+                        'is_active' => true,
+                    ]);
+                }
+
+                JobOrder::create([
+                    'tenant_id' => $workshop->tenant_id,
+                    'customer_id' => $providerCustomer ? $providerCustomer->id : null,
+                    'customer_name' => $seekerName,
+                    'order_number' => 'JOB-WW-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4)),
+                    'service_type' => $rfq->service_type === 'cutting' ? 'contract_cutting' : 'cmt',
+                    'total_target_quantity' => $rfq->target_quantity,
+                    'unit_rate' => $bid->unit_rate,
+                    'status' => 'pending_receipt',
+                    'target_delivery_date' => $rfq->expected_delivery_date,
+                    'notes' => "طلب تشغيل وارد من منصة وصلة ورش (طلب #{$rfq->rfq_number}) - المواصفات: {$rfq->title} - هاتف العميل: " . ($rfq->phone ?? 'غير متوفر'),
+                ]);
+            }
+
             // 2. احتساب عمولة المنصة لطالب الخدمة والمنفذ (Two-Sided Commission: 3% + 3%)
             $commissionRate = 3.00;
             $commissionAmount = round(($grossAmount * $commissionRate) / 100, 4);
@@ -803,24 +845,93 @@ class WaslatWorshService
                 ->where('id', '!=', $bid->id)
                 ->update(['status' => 'rejected']);
 
-            // تحويل العرض إلى أمر تشغيل رسمي JobOrder داخل نظام المصنع الباحث
+            // تحويل العرض إلى أمر تشغيل رسمي JobOrder داخل نظام المصنع المنفّذ القابل للطلب (Enterprise VIP)
             $grossAmount = round((float) $bid->unit_rate * (int) $rfq->target_quantity, 4);
 
+            $seekerTenant = Tenant::withoutGlobalScopes()->find($rfq->tenant_id);
+            $customerName = $seekerTenant ? $seekerTenant->name : (!empty($rfq->contact_person) ? $rfq->contact_person : 'عميل منصة وصلة ورش');
+
+            // ربط أو إنشاء العميل في مصنع المنفّذ لإدراجه تلقائياً في سجل عملاء التشغيل للغير
+            $customer = Customer::where('tenant_id', $providerTenantId)
+                ->where(function ($q) use ($customerName, $rfq) {
+                    $q->where('name', $customerName);
+                    if (!empty($rfq->phone)) {
+                        $q->orWhere('phone', $rfq->phone);
+                    }
+                })->first();
+
+            if (!$customer) {
+                $customer = Customer::create([
+                    'tenant_id' => $providerTenantId,
+                    'code' => 'CUST-WW-' . strtoupper(substr(uniqid(), -5)),
+                    'name' => $customerName,
+                    'contact_person' => $rfq->contact_person ?? $customerName,
+                    'phone' => $rfq->phone ?? '01000000000',
+                    'address' => ($rfq->governorate ? $rfq->governorate . ' - ' : '') . ($rfq->city ?? 'وصلة ورش B2B'),
+                    'payment_terms' => 'cash',
+                    'notes' => "عميل وارد عبر منصة وصلة ورش (طلب رقم: {$rfq->rfq_number})",
+                    'is_active' => true,
+                ]);
+            }
+
+            // إنشاء أمر التشغيل للغير داخل مصنع الـ Enterprise المنفذ
             $jobOrder = JobOrder::create([
-                'tenant_id' => $rfq->tenant_id,
+                'tenant_id' => $providerTenantId,
+                'customer_id' => $customer ? $customer->id : null,
+                'customer_name' => $customerName,
                 'order_number' => 'JOB-WW-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4)),
-                'customer_name' => $workshop->workshop_name,
                 'service_type' => $rfq->service_type === 'cutting' ? 'contract_cutting' : 'cmt',
                 'total_target_quantity' => $rfq->target_quantity,
                 'unit_rate' => $bid->unit_rate,
-                'status' => 'in_progress',
+                'status' => 'pending_receipt',
                 'target_delivery_date' => $rfq->expected_delivery_date,
-                'notes' => "قبول مباشر عبر وصلة ورش لمصنع: " . ($providerTenant ? $providerTenant->name : $workshop->workshop_name) . " (Enterprise VIP).",
+                'notes' => "طلب تشغيل وارد من منصة وصلة ورش (طلب #{$rfq->rfq_number}) - المواصفات: {$rfq->title} - هاتف العميل: " . ($rfq->phone ?? 'غير متوفر') . " - قبول مباشر Enterprise VIP لمصنع: " . ($providerTenant ? $providerTenant->name : $workshop->workshop_name),
             ]);
 
             $bid->converted_job_order_id = $jobOrder->id;
             $bid->save();
             $rfq->save();
+
+            // إذا كانت الورشة تتبع مصنعاً مسجلاً، إنشاء أمر تشغيل وارد له أيضاً في قسم التشغيل للغير CMT
+            if (!empty($workshop->tenant_id) && $workshop->tenant_id !== $seekerTenantId) {
+                $seekerTenant = Tenant::withoutGlobalScopes()->find($seekerTenantId);
+                $seekerName = $seekerTenant ? $seekerTenant->name : 'عميل منصة وصلة ورش';
+
+                $providerCustomer = Customer::where('tenant_id', $workshop->tenant_id)
+                    ->where(function ($q) use ($seekerName, $rfq) {
+                        $q->where('name', $seekerName);
+                        if (!empty($rfq->phone)) {
+                            $q->orWhere('phone', $rfq->phone);
+                        }
+                    })->first();
+
+                if (!$providerCustomer) {
+                    $providerCustomer = Customer::create([
+                        'tenant_id' => $workshop->tenant_id,
+                        'code' => 'CUST-WW-' . strtoupper(substr(uniqid(), -5)),
+                        'name' => $seekerName,
+                        'contact_person' => $rfq->contact_person ?? $seekerName,
+                        'phone' => $rfq->phone ?? '01000000000',
+                        'address' => ($rfq->governorate ? $rfq->governorate . ' - ' : '') . ($rfq->city ?? 'وصلة ورش B2B'),
+                        'payment_terms' => 'cash',
+                        'notes' => "عميل وارد عبر منصة وصلة ورش (طلب رقم: {$rfq->rfq_number})",
+                        'is_active' => true,
+                    ]);
+                }
+
+                JobOrder::create([
+                    'tenant_id' => $workshop->tenant_id,
+                    'customer_id' => $providerCustomer ? $providerCustomer->id : null,
+                    'customer_name' => $seekerName,
+                    'order_number' => 'JOB-WW-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4)),
+                    'service_type' => $rfq->service_type === 'cutting' ? 'contract_cutting' : 'cmt',
+                    'total_target_quantity' => $rfq->target_quantity,
+                    'unit_rate' => $bid->unit_rate,
+                    'status' => 'pending_receipt',
+                    'target_delivery_date' => $rfq->expected_delivery_date,
+                    'notes' => "طلب تشغيل وارد من منصة وصلة ورش (طلب #{$rfq->rfq_number}) - المواصفات: {$rfq->title} - هاتف العميل: " . ($rfq->phone ?? 'غير متوفر'),
+                ]);
+            }
 
             // احتساب العمولات
             $commissionRate = 3.00;

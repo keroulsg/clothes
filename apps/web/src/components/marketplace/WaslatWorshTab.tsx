@@ -24,6 +24,7 @@ import {
   XCircle,
   FolderKanban,
   Check,
+  ExternalLink,
 } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -38,9 +39,16 @@ import { formatArabicDate } from '../../utils/dateUtils';
 interface WaslatWorshTabProps {
   isAr?: boolean;
   onNavigateToSubscription?: () => void;
+  onNavigateToSubcontracting?: () => void;
+  onNavigateToCutting?: () => void;
 }
 
-export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({ isAr = true, onNavigateToSubscription }) => {
+export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({
+  isAr = true,
+  onNavigateToSubscription,
+  onNavigateToSubcontracting,
+  onNavigateToCutting,
+}) => {
   const [activeSubTab, setActiveSubTab] = useState<'rfqs' | 'my_rfqs' | 'my_bids' | 'my_operations' | 'workshops'>('rfqs');
   const [rfqs, setRfqs] = useState<Rfq[]>([]);
   const [myRfqs, setMyRfqs] = useState<Rfq[]>([]);
@@ -183,8 +191,8 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({ isAr = true, onN
       setStatusMsg({
         type: 'success',
         text: isAr 
-          ? `تهانينا! تم قبول وتشغيل طلب القص [${rfq.rfq_number || rfq.title}] بنجاح، وتم تحويله إلى أوامر التشغيل وحجبه من السوق العام للمصانع الأخرى.`
-          : 'Cutting request successfully accepted and assigned to your factory!'
+          ? `تهانينا! تم قبول وتشغيل طلب القص [${rfq.rfq_number || rfq.title}] بنجاح، وتم تحويله تلقائياً إلى أمر تشغيل رسمي (Job Order) في قسم [التشغيل للغير CMT] وحجبه من السوق العام.`
+          : 'Cutting request successfully accepted and converted to Job Order in CMT Subcontracting!'
       });
       setRfqs(prev => prev.filter(r => r.id !== rfq.id));
       await Promise.all([loadMyOperations(), loadData(true)]);
@@ -760,14 +768,41 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({ isAr = true, onN
 
       {statusMsg && (
         <div
-          className={`p-4 rounded-xl text-xs flex items-center gap-2 border ${
+          className={`p-4 rounded-2xl text-xs flex flex-wrap items-center justify-between gap-3 border shadow-xs ${
             statusMsg.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-700 dark:text-emerald-400'
-              : 'bg-rose-500/10 border-rose-500/20 text-rose-700 dark:text-rose-400'
+              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-800 dark:text-emerald-300'
+              : 'bg-rose-500/10 border-rose-500/25 text-rose-800 dark:text-rose-300'
           }`}
         >
-          {statusMsg.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
-          <span>{statusMsg.text}</span>
+          <div className="flex items-center gap-2.5">
+            {statusMsg.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" /> : <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />}
+            <span className="font-medium">{statusMsg.text}</span>
+          </div>
+
+          {statusMsg.type === 'success' && (
+            <div className="flex items-center gap-2">
+              {onNavigateToSubcontracting && (
+                <button
+                  type="button"
+                  onClick={onNavigateToSubcontracting}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition"
+                >
+                  <span>{isAr ? 'الانتقال للتشغيل للغير CMT' : 'Go to Subcontracting CMT'}</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {onNavigateToCutting && (
+                <button
+                  type="button"
+                  onClick={onNavigateToCutting}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition"
+                >
+                  <Scissors className="w-3.5 h-3.5" />
+                  <span>{isAr ? 'صالة القص' : 'Cutting Floor'}</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 

@@ -2430,7 +2430,12 @@ export function App() {
           {/* Phase G: Waslat Worsh Integrated B2B Marketplace */}
           {activeTab === 'waslat_worsh' && (
             <Suspense fallback={<TabLoadingFallback isAr={isAr} />}>
-              <WaslatWorshTab isAr={lang === 'ar'} onNavigateToSubscription={() => setActiveTab('subscription')} />
+              <WaslatWorshTab
+                isAr={lang === 'ar'}
+                onNavigateToSubscription={() => setActiveTab('subscription')}
+                onNavigateToSubcontracting={() => setActiveTab('subcontracting')}
+                onNavigateToCutting={() => setActiveTab('cutting')}
+              />
             </Suspense>
           )}
 

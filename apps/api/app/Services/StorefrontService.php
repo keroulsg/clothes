@@ -311,9 +311,7 @@ class StorefrontService
                     $productPayload['is_wholesale'] = false;
                     $productPayload['is_wholesale_eligible'] = $hasWholesale;
                     $productPayload['price'] = $retailPrice;
-                    $productPayload['wholesale_price'] = null; // لا يتم كشف أسعار الجملة للزوار العاديين
                     $productPayload['moq'] = 1;
-                    $productPayload['wholesale_tiers'] = [];
                 }
 
                 return $productPayload;

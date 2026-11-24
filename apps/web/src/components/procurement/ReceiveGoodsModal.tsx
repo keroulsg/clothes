@@ -20,9 +20,7 @@ export const ReceiveGoodsModal: React.FC<ReceiveGoodsModalProps> = ({
   onSuccess,
   isAr = true,
 }) => {
-  if (!purchaseOrder) return null;
-
-  const firstItem = purchaseOrder.items?.[0];
+  const firstItem = purchaseOrder?.items?.[0];
   const remainingMax = firstItem ? Number(firstItem.remaining_quantity) : 0;
 
   const [deliveredQuantity, setDeliveredQuantity] = useState<number>(remainingMax || 1);
@@ -50,6 +48,8 @@ export const ReceiveGoodsModal: React.FC<ReceiveGoodsModalProps> = ({
       setErrorMsg('');
     }
   }, [purchaseOrder, isOpen]);
+
+  if (!isOpen || !purchaseOrder) return null;
 
   const handleDeliveredChange = (val: number) => {
     setDeliveredQuantity(val);

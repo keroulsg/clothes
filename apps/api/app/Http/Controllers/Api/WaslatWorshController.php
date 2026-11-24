@@ -403,7 +403,7 @@ class WaslatWorshController extends Controller
         $tenantId = app('current_tenant_id');
 
         try {
-            $result = $this->waslatService->acceptBid($id, $bidId, $tenantId, false);
+            $result = $this->waslatService->acceptBid($id, $bidId, $tenantId, true);
         } catch (InvalidArgumentException $e) {
             return response()->json([
                 'message' => $e->getMessage(),

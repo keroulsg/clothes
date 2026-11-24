@@ -48,7 +48,7 @@ class Batch0And1IndependentVerificationTest extends TestCase
         $this->assertNotEmpty($tenantId);
 
         // 1. التحقق من وجود السجلات الإلزامية الأساسية فقط
-        $this->assertDatabaseHas('tenants', ['id' => $tenantId, 'status' => 'trial']);
+        $this->assertDatabaseHas('tenants', ['id' => $tenantId, 'status' => 'pending_payment']);
         $this->assertDatabaseHas('users', ['tenant_id' => $tenantId, 'email' => 'ahmed.radwan@alamal-apparel.com', 'role' => 'company_owner']);
         $this->assertDatabaseHas('branches', ['tenant_id' => $tenantId, 'code' => 'HQ-01', 'is_main' => 1]);
 
@@ -397,6 +397,18 @@ class Batch0And1IndependentVerificationTest extends TestCase
             'Authorization' => "Bearer {$token}",
             'X-Tenant-Id' => $tenantId,
         ];
+
+        // تفعيل اشتراك المصنع المسجل لتجاوز مرحلة pending_payment ومحاكاة العميل التجاري المعتمد
+        $tenant = Tenant::withoutGlobalScopes()->find($tenantId);
+        $settings = $tenant->settings ?? [];
+        $subscription = $settings['subscription'] ?? [];
+        $subscription['status'] = 'active';
+        $subscription['is_paid'] = true;
+        $subscription['plan_tier'] = 'professional';
+        $tenant->settings = array_merge($settings, ['subscription' => $subscription]);
+        $tenant->status = 'active';
+        $tenant->is_paid = true;
+        $tenant->save();
 
         // 2. إنشاء تصنيف رئيسي
         $catRes = $this->postJson('/api/v1/clothing-categories', [

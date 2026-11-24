@@ -30,8 +30,6 @@ export const PosReceiptModal: React.FC<PosReceiptModalProps> = ({
 }) => {
   const isAr = propIsAr !== undefined ? propIsAr : lang === 'ar';
 
-  if (!invoice) return null;
-
   const handlePrint = () => {
     const printContent = document.getElementById('pos-thermal-receipt-print');
     if (!printContent) {
@@ -67,7 +65,7 @@ export const PosReceiptModal: React.FC<PosReceiptModalProps> = ({
           <html dir="${isAr ? 'rtl' : 'ltr'}" lang="${isAr ? 'ar' : 'en'}">
           <head>
             <meta charset="utf-8">
-            <title>${invoice.invoice_number}</title>
+            <title>${invoice?.invoice_number || 'Receipt'}</title>
             <style>
               * {
                 box-sizing: border-box;
@@ -151,6 +149,8 @@ export const PosReceiptModal: React.FC<PosReceiptModalProps> = ({
       return () => clearTimeout(timer);
     }
   }, [isOpen, autoPrint]);
+
+  if (!isOpen || !invoice) return null;
 
   const storedTenant = api.auth.getStoredTenant();
   const effectiveFactoryName =

@@ -19,8 +19,6 @@ export const PrintCreditNoteModal: React.FC<PrintCreditNoteModalProps> = ({
   isAr = true,
   autoPrint = false,
 }) => {
-  if (!isOpen || !salesReturn) return null;
-
   const storedTenant = api.auth.getStoredTenant();
   const factoryName =
     storedTenant?.name ||
@@ -38,21 +36,21 @@ export const PrintCreditNoteModal: React.FC<PrintCreditNoteModalProps> = ({
   const factoryPhone = storedTenant?.settings?.phone || (storedTenant as any)?.phone || '+20 100 234 5678';
   const factoryAddress = storedTenant?.settings?.address || (storedTenant as any)?.address || (isAr ? 'المنطقة الصناعية - العاشر من رمضان' : 'Industrial Zone');
 
-  const docNumber = salesReturn.return_number || 'SRT-2026';
-  const returnDate = formatCleanDate(salesReturn.return_date || salesReturn.created_at || new Date().toISOString());
+  const docNumber = salesReturn?.return_number || 'SRT-2026';
+  const returnDate = formatCleanDate(salesReturn?.return_date || salesReturn?.created_at || new Date().toISOString());
 
-  const customer = salesReturn.customer;
+  const customer = salesReturn?.customer;
   const customerName =
     customer?.name ||
     (salesReturn as any)?.customer_name ||
     (isAr ? 'عميل معتمد' : 'Customer');
 
-  const items = salesReturn.items || [];
-  const totalAmount = Number(salesReturn.total_amount) || 0;
+  const items = salesReturn?.items || [];
+  const totalAmount = Number(salesReturn?.total_amount) || 0;
   const totalPieces = items.reduce((sum, item: any) => sum + (Number(item.quantity) || 0), 0);
 
-  const isRestocked = salesReturn.is_restocked;
-  const refundStatus = salesReturn.refund_status;
+  const isRestocked = salesReturn?.is_restocked;
+  const refundStatus = salesReturn?.refund_status;
 
   const handlePrint = () => {
     const printContent = document.getElementById('credit-note-print-sheet');
@@ -218,6 +216,8 @@ export const PrintCreditNoteModal: React.FC<PrintCreditNoteModalProps> = ({
       return () => clearTimeout(timer);
     }
   }, [isOpen, autoPrint]);
+
+  if (!isOpen || !salesReturn) return null;
 
   return (
     <div className="print-modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 print:p-0 print:bg-white print:static">

@@ -23,9 +23,7 @@ export const SupplierInvoiceModal: React.FC<SupplierInvoiceModalProps> = ({
   onSuccess,
   isAr = true,
 }) => {
-  if (!purchaseOrder) return null;
-
-  const expectedSubtotal = Number(purchaseOrder.subtotal || purchaseOrder.total_amount || 0);
+  const expectedSubtotal = Number(purchaseOrder?.subtotal || purchaseOrder?.total_amount || 0);
   // Supplier invoice numbers must come from the supplier's original document; never fabricate one.
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().split('T')[0]);
@@ -52,6 +50,8 @@ export const SupplierInvoiceModal: React.FC<SupplierInvoiceModalProps> = ({
   const priceDifference = numSubtotal - expectedSubtotal;
   const hasVariance = Math.abs(priceDifference) > 0.5;
   const matchingStatus: 'matched' | 'price_variance' = hasVariance ? 'price_variance' : 'matched';
+
+  if (!isOpen || !purchaseOrder) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -54,15 +54,13 @@ export const CmtBundleTransferModal: React.FC<CmtBundleTransferModalProps> = ({
   onTransferSuccess,
   isAr = true,
 }) => {
-  if (!bundle) return null;
-
   const [targetStage, setTargetStage] = useState<'cutting' | 'sewing' | 'external_op' | 'finishing' | 'packing' | 'completed'>('sewing');
   const [selectedEmpId, setSelectedEmpId] = useState<string>('');
   const [operatorName, setOperatorName] = useState<string>('');
-  const [acceptedQty, setAcceptedQty] = useState<number>(bundle.quantity || 20);
+  const [acceptedQty, setAcceptedQty] = useState<number>(bundle?.quantity || 20);
   const [rejectedQty, setRejectedQty] = useState<number>(0);
   const [reworkQty, setReworkQty] = useState<number>(0);
-  const [unitRate, setUnitRate] = useState<number>(bundle.unit_rate || 10.0);
+  const [unitRate, setUnitRate] = useState<number>(bundle?.unit_rate || 10.0);
   const [workLine, setWorkLine] = useState<string>('خط التشغيل الرئيسي (CMT)');
   const [notes, setNotes] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -95,6 +93,8 @@ export const CmtBundleTransferModal: React.FC<CmtBundleTransferModalProps> = ({
       }
     }
   }, [bundle, employees]);
+
+  if (!isOpen || !bundle) return null;
 
   const handleEmployeeChange = (eId: string) => {
     setSelectedEmpId(eId);

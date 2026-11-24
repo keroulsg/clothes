@@ -18,8 +18,6 @@ export const PrintDeliveryNoteModal: React.FC<PrintDeliveryNoteModalProps> = ({
   isAr = true,
   autoPrint = false,
 }) => {
-  if (!isOpen || !deliveryNote) return null;
-
   const storedTenant = api.auth.getStoredTenant();
   const factoryName =
     storedTenant?.name ||
@@ -196,6 +194,8 @@ export const PrintDeliveryNoteModal: React.FC<PrintDeliveryNoteModalProps> = ({
       return () => clearTimeout(timer);
     }
   }, [isOpen, autoPrint]);
+
+  if (!isOpen || !deliveryNote) return null;
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 print:p-0 print:bg-white print:fixed print:inset-0">

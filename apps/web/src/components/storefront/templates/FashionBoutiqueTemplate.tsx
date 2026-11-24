@@ -687,19 +687,33 @@ export const FashionBoutiqueTemplate: React.FC<StorefrontTemplateProps> = ({
 
                   <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                     <div>
-                      <span className="text-xs text-slate-400 block">
-                        {v.is_wholesale
-                          ? isAr
-                            ? 'سعر الجملة'
-                            : 'Wholesale Price'
-                          : isAr
-                          ? 'سعر القطعة'
-                          : 'Price'}
-                      </span>
-                      <span className="text-lg font-black" style={{ color: primaryColor }}>
-                        {Number(v.price).toFixed(2)}{' '}
-                        <span className="text-xs font-bold text-slate-500">{storeSettings?.currency || 'EGP'}</span>
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs text-slate-400 block font-medium">
+                          {v.is_wholesale
+                            ? isAr
+                              ? 'سعر الجملة للقطعة'
+                              : 'Wholesale Price'
+                            : isAr
+                            ? 'سعر القطعة'
+                            : 'Price'}
+                        </span>
+                        {v.is_wholesale && (
+                          <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300">
+                            {isAr ? 'جملة' : 'B2B'}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-baseline gap-1.5 mt-0.5">
+                        <span className="text-lg font-black" style={{ color: primaryColor }}>
+                          {Number(v.price).toFixed(2)}{' '}
+                          <span className="text-xs font-bold text-slate-500">{storeSettings?.currency || 'EGP'}</span>
+                        </span>
+                        {v.is_wholesale && v.retail_price && v.retail_price > v.price && (
+                          <span className="text-xs text-slate-400 line-through">
+                            {Number(v.retail_price).toFixed(0)} {storeSettings?.currency || 'EGP'}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <button

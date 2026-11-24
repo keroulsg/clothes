@@ -190,6 +190,40 @@ class StorefrontService
             ->first();
         $firstWarehouseId = $stockWarehouse?->id;
 
+        // تحسين الأداء الفائق: جلب كافة أرصدة المخزون التام بدفعة استعلام واحدة وبناء خريطة سريعة في الذاكرة (O(1))
+        $inventoryRows = InventoryItem::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('is_customer_owned', false)
+            ->get(['variant_id', 'sku', 'code', 'warehouse_id', 'current_balance', 'reserved_balance']);
+
+        $stockMapByWarehouse = [];
+        $stockMapOverall = [];
+
+        foreach ($inventoryRows as $row) {
+            $net = max(0, (float) $row->current_balance - (float) $row->reserved_balance);
+            if ($row->warehouse_id) {
+                if ($row->variant_id) {
+                    $stockMapByWarehouse[$row->warehouse_id]['vid_' . $row->variant_id] = ($stockMapByWarehouse[$row->warehouse_id]['vid_' . $row->variant_id] ?? 0) + $net;
+                }
+                if ($row->sku) {
+                    $stockMapByWarehouse[$row->warehouse_id]['sku_' . $row->sku] = ($stockMapByWarehouse[$row->warehouse_id]['sku_' . $row->sku] ?? 0) + $net;
+                }
+                if ($row->code) {
+                    $stockMapByWarehouse[$row->warehouse_id]['code_' . $row->code] = ($stockMapByWarehouse[$row->warehouse_id]['code_' . $row->code] ?? 0) + $net;
+                }
+            }
+
+            if ($row->variant_id) {
+                $stockMapOverall['vid_' . $row->variant_id] = ($stockMapOverall['vid_' . $row->variant_id] ?? 0) + $net;
+            }
+            if ($row->sku) {
+                $stockMapOverall['sku_' . $row->sku] = ($stockMapOverall['sku_' . $row->sku] ?? 0) + $net;
+            }
+            if ($row->code) {
+                $stockMapOverall['code_' . $row->code] = ($stockMapOverall['code_' . $row->code] ?? 0) + $net;
+            }
+        }
+
         $variants = ProductVariant::withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
             ->with(['garmentModel', 'size', 'color', 'product', 'wholesaleTiers'])
@@ -213,32 +247,18 @@ class StorefrontService
 
                 return $retailPrice > 0;
             })
-            ->map(function ($variant) use ($tenantId, $firstWarehouseId, $isApprovedWholesale) {
-                $availableStock = $firstWarehouseId
-                    ? (float) InventoryItem::withoutGlobalScopes()
-                        ->where('tenant_id', $tenantId)
-                        ->where(function ($q) use ($variant) {
-                            $q->where('variant_id', $variant->id)
-                              ->orWhere('sku', $variant->sku)
-                              ->orWhere('code', 'FG-' . str_replace('VAR-', '', $variant->sku));
-                        })
-                        ->where('warehouse_id', $firstWarehouseId)
-                        ->where('is_customer_owned', false)
-                        ->get(['current_balance', 'reserved_balance'])
-                        ->sum(fn ($stockRow) => max(0, (float) $stockRow->current_balance - (float) $stockRow->reserved_balance))
-                    : 0.0;
+            ->map(function ($variant) use ($firstWarehouseId, $isApprovedWholesale, $stockMapByWarehouse, $stockMapOverall) {
+                $vidKey = 'vid_' . $variant->id;
+                $skuKey = 'sku_' . $variant->sku;
+                $codeKey = 'code_FG-' . str_replace('VAR-', '', $variant->sku);
 
+                $availableStock = 0.0;
+                if ($firstWarehouseId && isset($stockMapByWarehouse[$firstWarehouseId])) {
+                    $wMap = $stockMapByWarehouse[$firstWarehouseId];
+                    $availableStock = (float) ($wMap[$vidKey] ?? $wMap[$skuKey] ?? $wMap[$codeKey] ?? 0.0);
+                }
                 if ($availableStock <= 0) {
-                    $availableStock = (float) InventoryItem::withoutGlobalScopes()
-                        ->where('tenant_id', $tenantId)
-                        ->where(function ($q) use ($variant) {
-                            $q->where('variant_id', $variant->id)
-                              ->orWhere('sku', $variant->sku)
-                              ->orWhere('code', 'FG-' . str_replace('VAR-', '', $variant->sku));
-                        })
-                        ->where('is_customer_owned', false)
-                        ->get(['current_balance', 'reserved_balance'])
-                        ->sum(fn ($stockRow) => max(0, (float) $stockRow->current_balance - (float) $stockRow->reserved_balance));
+                    $availableStock = (float) ($stockMapOverall[$vidKey] ?? $stockMapOverall[$skuKey] ?? $stockMapOverall[$codeKey] ?? 0.0);
                 }
 
                 // سعر البيع المعتمد للمتجر الإلكتروني (Website Price)
@@ -247,6 +267,13 @@ class StorefrontService
                         ? $variant->product->selling_price
                         : ($variant->retail_price ?? 0)
                 );
+
+                $wholesalePrice = (float) $variant->wholesale_price;
+                if ($wholesalePrice <= 0 && $variant->wholesaleTiers->isNotEmpty()) {
+                    $wholesalePrice = (float) $variant->wholesaleTiers->first()->unit_price;
+                }
+
+                $hasWholesale = ($wholesalePrice > 0 && $wholesalePrice < $retailPrice) || $variant->wholesaleTiers->isNotEmpty();
 
                 $productPayload = [
                     'id' => $variant->id,
@@ -262,14 +289,17 @@ class StorefrontService
                     'gallery' => $variant->product?->gallery ?? [],
                     'size' => $variant->size?->name ?? '',
                     'color' => $variant->color?->name ?? '',
-                    'price' => $retailPrice,
+                    'retail_price' => $retailPrice,
                     'in_stock' => $availableStock,
                 ];
 
-                // حماية أمنية صارمة: لا تخرج أسعار أو شرائح الجملة إلا لعميل جملة موثق ومعتمد
+                // حماية أمنية وتمييز تجاري صارم بين الجملة والتجزئة:
                 if ($isApprovedWholesale) {
+                    $effectiveWholesalePrice = $wholesalePrice > 0 ? $wholesalePrice : $retailPrice;
+                    $productPayload['is_wholesale'] = true;
                     $productPayload['is_wholesale_eligible'] = true;
-                    $productPayload['wholesale_price'] = (float) $variant->wholesale_price;
+                    $productPayload['price'] = $effectiveWholesalePrice;
+                    $productPayload['wholesale_price'] = $effectiveWholesalePrice;
                     $productPayload['moq'] = (int) ($variant->moq ?: 1);
                     $productPayload['wholesale_tiers'] = $variant->wholesaleTiers->map(fn ($tier) => [
                         'id' => $tier->id,
@@ -277,6 +307,13 @@ class StorefrontService
                         'max_quantity' => $tier->max_quantity !== null ? (int) $tier->max_quantity : null,
                         'unit_price' => (float) $tier->unit_price,
                     ])->values();
+                } else {
+                    $productPayload['is_wholesale'] = false;
+                    $productPayload['is_wholesale_eligible'] = $hasWholesale;
+                    $productPayload['price'] = $retailPrice;
+                    $productPayload['wholesale_price'] = null; // لا يتم كشف أسعار الجملة للزوار العاديين
+                    $productPayload['moq'] = 1;
+                    $productPayload['wholesale_tiers'] = [];
                 }
 
                 return $productPayload;
@@ -329,6 +366,16 @@ class StorefrontService
                 'id' => $wholesaleCustomer->id,
                 'company_name' => $wholesaleCustomer->company_name,
                 'contact_person' => $wholesaleCustomer->contact_person,
+                'email' => $wholesaleCustomer->email,
+                'phone' => $wholesaleCustomer->phone,
+                'is_approved' => true,
+            ] : null,
+            'customer' => $isApprovedWholesale ? [
+                'id' => $wholesaleCustomer->id,
+                'company_name' => $wholesaleCustomer->company_name,
+                'contact_person' => $wholesaleCustomer->contact_person,
+                'email' => $wholesaleCustomer->email,
+                'phone' => $wholesaleCustomer->phone,
                 'is_approved' => true,
             ] : null,
         ];

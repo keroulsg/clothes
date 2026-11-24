@@ -273,11 +273,35 @@ export const StorefrontTab: React.FC<StorefrontTabProps> = ({ lang = 'ar', isAr:
   const handleUpdateOrderStatus = async (orderId: string, nextStatus: StoreOrder['status']) => {
     try {
       const res = await api.storefront.updateOrderStatus(orderId, nextStatus);
+      const targetOrder = orders.find((o) => o.id === orderId);
       if (res?.order) {
         setOrders((prev) => prev.map((o) => (o.id === orderId ? res.order : o)));
       } else {
         setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: nextStatus } : o)));
       }
+
+      // بث التحديث اللحظي الفوري لصفحات تتبع العميل بدون الحاجة لإعادة تحميل الصفحة
+      try {
+        const orderNumber = res?.order?.order_number || targetOrder?.order_number;
+        if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+          const bc = new BroadcastChannel('garmentos_order_tracking_channel');
+          bc.postMessage({
+            type: 'ORDER_STATUS_UPDATED',
+            orderId,
+            orderNumber,
+            status: nextStatus,
+            timestamp: Date.now(),
+          });
+          bc.close();
+        }
+        localStorage.setItem('garmentos_last_order_update', JSON.stringify({
+          orderId,
+          orderNumber,
+          status: nextStatus,
+          timestamp: Date.now(),
+        }));
+      } catch {}
+
       const statusLabels: Record<string, string> = {
         confirmed: isAr ? 'مؤكد وموافق عليه' : 'Confirmed',
         preparing: isAr ? 'جاري التجهيز والتعبئة' : 'Preparing',

@@ -372,6 +372,8 @@ export const PublicStorefrontView: React.FC<PublicStorefrontViewProps> = ({
         fetchStoreData(token);
       }}
       onWholesaleLogout={handleLogoutWholesale}
+      isWholesaleModalOpen={isWholesaleModalOpen}
+      setIsWholesaleModalOpen={setIsWholesaleModalOpen}
     >
       <StorefrontMainContent
         isPreview={isPreview}
@@ -458,7 +460,15 @@ const StorefrontMainContent: React.FC<StorefrontMainContentProps> = ({
     isDark,
     wholesaleUser,
     logoutWholesale,
+    isWholesaleModalOpen: contextModalOpen,
+    setIsWholesaleModalOpen: contextSetModalOpen,
   } = useStorefrontCommerce();
+
+  const isModalOpen = Boolean(isWholesaleModalOpen || contextModalOpen);
+  const setModalOpen = (open: boolean) => {
+    setIsWholesaleModalOpen(open);
+    if (contextSetModalOpen) contextSetModalOpen(open);
+  };
 
   const themeId = storeSettings?.theme_id || 'fashion_boutique';
   const normalizedTheme =
@@ -582,10 +592,10 @@ const StorefrontMainContent: React.FC<StorefrontMainContentProps> = ({
       <StorefrontFooter />
 
       {/* 7. Wholesale B2B Login / Registration Modal */}
-      {isWholesaleModalOpen && (
+      {isModalOpen && (
         <Modal
-          isOpen={isWholesaleModalOpen}
-          onClose={() => setIsWholesaleModalOpen(false)}
+          isOpen={isModalOpen}
+          onClose={() => setModalOpen(false)}
           title={isAr ? 'بوابة عملاء وتجار الجملة (B2B)' : 'Wholesale B2B Customer Portal'}
           maxWidth="md"
         >

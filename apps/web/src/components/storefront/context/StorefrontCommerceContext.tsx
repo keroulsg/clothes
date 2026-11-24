@@ -142,6 +142,8 @@ interface StorefrontCommerceProviderProps {
   wholesaleUser: WholesaleUser | null;
   onWholesaleLogin: (token: string, user: WholesaleUser) => void;
   onWholesaleLogout: () => void;
+  isWholesaleModalOpen?: boolean;
+  setIsWholesaleModalOpen?: (open: boolean) => void;
 }
 
 export const StorefrontCommerceProvider: React.FC<StorefrontCommerceProviderProps> = ({
@@ -159,6 +161,8 @@ export const StorefrontCommerceProvider: React.FC<StorefrontCommerceProviderProp
   wholesaleUser,
   onWholesaleLogin,
   onWholesaleLogout,
+  isWholesaleModalOpen: propIsWholesaleModalOpen,
+  setIsWholesaleModalOpen: propSetIsWholesaleModalOpen,
 }) => {
   const isAr = lang === 'ar';
   const currency = storeSettings?.currency || 'EGP';
@@ -296,7 +300,9 @@ export const StorefrontCommerceProvider: React.FC<StorefrontCommerceProviderProp
   const [discountAmount, setDiscountAmount] = useState<number>(0);
 
   // Modal State
-  const [isWholesaleModalOpen, setIsWholesaleModalOpen] = useState<boolean>(false);
+  const [internalWholesaleModalOpen, setInternalWholesaleModalOpen] = useState<boolean>(false);
+  const isWholesaleModalOpen = propIsWholesaleModalOpen !== undefined ? propIsWholesaleModalOpen : internalWholesaleModalOpen;
+  const setIsWholesaleModalOpen = propSetIsWholesaleModalOpen || setInternalWholesaleModalOpen;
 
   // Wishlist State (persisted in localStorage)
   const [wishlist, setWishlist] = useState<string[]>(() => {

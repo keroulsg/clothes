@@ -51,10 +51,22 @@ The technical team has completed the forensic repository audit. To transition fr
 
 ---
 
-## Decision 5: Factory Trial & Registration Policy
+## Decision 6: Immediate GitHub Synchronization Authorization
 
-- **Context:** Initial prototypes had a 14-day free trial (`status: 'trial'`). Subsequent hardening updated the registration to `status: 'pending_payment'` so no factory can access the system without choosing a plan and submitting payment proof.
+- **Context:** Local branch `kerouls-revision` is currently 31 commits ahead of `origin/kerouls-revision`. All 601 tests pass, Vite and TypeScript compile cleanly with 0 errors, and Oxlint reports 0 errors. All commits have been audited and contain zero secrets or database dumps.
 - **Decision Required:**  
-  What is the onboarding policy for new factories?
-  - [ ] **Option A (Recommended):** **Mandatory Prepayment (`pending_payment`)** with manual or automated activation upon payment review. (Protects SaaS from free abuse).
-  - [ ] **Option B:** **14-Day Free Trial** with auto-expiration after 14 days unless upgraded.
+  Do you approve pushing `kerouls-revision` to GitHub remote (`origin/kerouls-revision`)?
+  - [ ] **Option A (Recommended):** **Yes, approve push to `origin/kerouls-revision`.** (Does not touch `main`).
+  - [ ] **Option B:** Defer push until staging server environment is provisioned.
+
+---
+
+## Decision 7: Local Disk Cleanup Strategy
+
+- **Context:** The owner's machine requires disk space recovery. Total local project footprint is ~438.2 MB.
+- **Decision Required:**  
+  Which cleanup level do you authorize?
+  - [ ] **Option A (Conservative Pruning — ~31 MB recovered):** Delete `scratch/`, `apps/web/dist/`, and runtime logs. Project remains runnable immediately.
+  - [ ] **Option B (Dependency Pruning — ~281 MB recovered):** Delete `apps/web/node_modules/` and `apps/api/vendor/`. Rebuildable anytime with `npm install` and `composer install`.
+  - [ ] **Option C (Full Local Clone Removal — ~438 MB recovered):** Remove `C:\Users\HP\Downloads\clothes` completely ONLY AFTER remote GitHub synchronization is 100% verified.
+  - [ ] **Option D:** Do not delete anything locally at this time.

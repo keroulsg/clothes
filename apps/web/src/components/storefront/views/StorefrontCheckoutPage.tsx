@@ -158,6 +158,17 @@ export const StorefrontCheckoutPage: React.FC = () => {
       const res = await api.storefront.placePublicOrder(payload, tenantInfo?.id);
       const order = res?.order || res;
 
+      try {
+        if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+          const bc = new BroadcastChannel('garmentos_notifications_channel');
+          bc.postMessage({
+            type: 'NEW_STORE_ORDER',
+            order,
+          });
+          bc.close();
+        }
+      } catch {}
+
       setCreatedOrder(order);
       clearCart();
       addToast(

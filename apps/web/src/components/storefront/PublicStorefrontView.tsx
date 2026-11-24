@@ -270,6 +270,17 @@ export const PublicStorefrontView: React.FC<PublicStorefrontViewProps> = ({
     try {
       const res = await api.storefront.registerWholesale(wholesaleRegForm, tenantIdentifier);
       if (res?.success || res?.customer) {
+        try {
+          if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+            const bc = new BroadcastChannel('garmentos_notifications_channel');
+            bc.postMessage({
+              type: 'NEW_WHOLESALE_APPLICATION',
+              company_name: wholesaleRegForm.company_name,
+            });
+            bc.close();
+          }
+        } catch {}
+
         setWholesaleAuthSuccess(
           res.message ||
             (isAr

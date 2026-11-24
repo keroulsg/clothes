@@ -1576,6 +1576,9 @@ export function App() {
         onSwitchToPublic={() => navigateToRoute('public')}
         onSwitchToAdmin={() => navigateToRoute('admin')}
         isDataLoading={isDataLoading}
+        inventoryItems={inventoryItems}
+        productionOrders={productionOrders}
+        tenantProfile={storedTenant}
       >
       {/* Real Live API Status & Sync Notifications */}
       {syncError && (

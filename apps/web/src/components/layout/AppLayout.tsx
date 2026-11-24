@@ -28,6 +28,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Button } from '../ui/Button';
+import { SmartNotificationCenter } from '../notifications/SmartNotificationCenter';
 import type { Language, Direction } from '../../types';
 
 interface NavItem {
@@ -68,6 +69,9 @@ interface AppLayoutProps {
   onSwitchToPublic?: () => void;
   onSwitchToAdmin?: () => void;
   isDataLoading?: boolean;
+  inventoryItems?: any[];
+  productionOrders?: any[];
+  tenantProfile?: any;
 }
 
 export const AppLayout: React.FC<AppLayoutProps> = ({
@@ -91,6 +95,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   onSwitchToPublic,
   onSwitchToAdmin,
   isDataLoading = false,
+  inventoryItems = [],
+  productionOrders = [],
+  tenantProfile,
 }) => {
   const dir: Direction = lang === 'ar' ? 'rtl' : 'ltr';
   const isAr = lang === 'ar';
@@ -433,6 +440,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             <Globe className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             <span className="hidden sm:inline">{isAr ? 'متجر المصنع' : 'Store'}</span>
           </button>
+
+          {/* Smart In-App Real-Time Notification Center */}
+          <SmartNotificationCenter
+            isAr={isAr}
+            inventoryItems={inventoryItems}
+            productionOrders={productionOrders}
+            tenantProfile={tenantProfile}
+            onTabChange={onTabChange}
+          />
 
           {/* Theme Orb */}
           {onToggleTheme && (

@@ -361,6 +361,9 @@ class BusinessModulesPhases7to10Test extends TestCase
 
         $this->assertInstanceOf(PieceWorkLog::class, $workLog);
         $this->assertEquals(1400, $workLog->total_amount); // 400 * 3.50
+        // Manual piece logs start pending: payroll must only pay logs a supervisor approved.
+        $this->assertEquals('pending', $workLog->status);
+        $workLog->update(['status' => 'approved']);
 
         // استخراج مسير الرواتب للشهر الحالي
         $payroll = $payrollService->generatePayroll(

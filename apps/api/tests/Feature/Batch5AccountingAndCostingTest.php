@@ -530,14 +530,38 @@ class Batch5AccountingAndCostingTest extends TestCase
             'status' => 'completed',
         ]);
 
+        // Direct labour is no longer client-supplied: actual labour comes from approved
+        // piece-work recorded against the production order.
+        $worker = \App\Models\Employee::create([
+            'tenant_id' => $this->tenantA->id,
+            'employee_code' => 'EMP-COST-01',
+            'name' => 'عامل تكلفة',
+            'department' => 'sewing',
+            'job_title' => 'سوّاء',
+            'pay_type' => 'piece_rate',
+            'base_salary' => 0,
+            'is_active' => true,
+        ]);
+
+        PieceWorkLog::create([
+            'tenant_id' => $this->tenantA->id,
+            'employee_id' => $worker->id,
+            'production_order_id' => $order->id,
+            'work_date' => now()->toDateString(),
+            'completed_quantity' => 100,
+            'unit_rate' => 15,
+            'total_amount' => 1500,
+            'status' => 'approved',
+        ]);
+
         // حساب التكلفة بتكاليف خامات وأجور وتكاليف غير مباشرة بنسبة أجور
         $costResp = $this->withHeader('Authorization', 'Bearer ' . $this->tokenA)
             ->postJson("/api/v1/accounting/cost-sheets/{$order->id}/calculate", [
-                'direct_materials_cost' => 0,
-                'direct_labor_cost' => 1500,
                 'applied_overhead_rate' => 0.20, // 20% أجور = 300
                 'overhead_allocation_method' => 'direct_labor_cost_pct',
                 'planned_total_cost' => 1500,
+                // Any direct_labor_cost sent by the client must be ignored.
+                'direct_labor_cost' => 999999,
             ]);
 
         $costResp->assertStatus(200);

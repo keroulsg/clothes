@@ -1549,6 +1549,23 @@ class SalesService
             $invoice->cancellation_reason = $reason;
             $invoice->save();
 
+            // Reverse the ledger entry created when the invoice was posted (if any).
+            $postedEntry = \App\Models\JournalEntry::where('tenant_id', $tenantId)
+                ->where('reference_type', 'sales_invoice')
+                ->where(function ($q) use ($invoice) {
+                    $q->where('reference_key', (string) $invoice->id)->orWhere('reference_id', $invoice->id);
+                })
+                ->where('status', 'posted')
+                ->whereNull('reversed_entry_id')
+                ->first();
+            if ($postedEntry) {
+                app(AccountingService::class)->reverseJournalEntry(
+                    $postedEntry->id,
+                    "إلغاء فاتورة مبيعات {$invoice->invoice_number}: {$reason}",
+                    auth()->id() ? (string) auth()->id() : null
+                );
+            }
+
             AuditLog::create([
                 'tenant_id' => $tenantId,
                 'user_id' => auth()->id(),

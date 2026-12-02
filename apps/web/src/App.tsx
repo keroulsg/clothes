@@ -607,6 +607,8 @@ export function App() {
     subdomain: '',
     ownerName: '',
     email: '',
+    password: '',
+    confirmPassword: '',
     plan: 'professional',
   });
   const [isSubmittingCompany, setIsSubmittingCompany] = useState(false);
@@ -641,6 +643,14 @@ export function App() {
 
   const handleRegisterCompany = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (newCompanyForm.password.length < 8) {
+      alert(isAr ? 'كلمة المرور يجب أن تكون 8 أحرف على الأقل' : 'Password must be at least 8 characters');
+      return;
+    }
+    if (newCompanyForm.password !== newCompanyForm.confirmPassword) {
+      alert(isAr ? 'كلمتا المرور غير متطابقتين' : 'Passwords do not match');
+      return;
+    }
     setIsSubmittingCompany(true);
     setCompanySuccessMsg('');
     try {
@@ -648,7 +658,7 @@ export function App() {
         owner_name: newCompanyForm.ownerName,
         email: newCompanyForm.email,
         company_name: newCompanyForm.companyName,
-        password: 'Password@123',
+        password: newCompanyForm.password,
         subdomain: newCompanyForm.subdomain || newCompanyForm.companyName.toLowerCase().replace(/[^a-z0-9]/g, ''),
         plan_tier: newCompanyForm.plan,
       });
@@ -658,6 +668,7 @@ export function App() {
         setTenantSubdomain(res.tenant.subdomain);
       }
       setCompanySuccessMsg(isAr ? 'تم تسجيل الشركة بنجاح وعزل قاعدة بياناتها وسياقها!' : 'Company successfully registered with isolated tenant database and scope!');
+      setNewCompanyForm((prev) => ({ ...prev, password: '', confirmPassword: '' }));
       setTimeout(() => {
         setIsCompanyModalOpen(false);
         setCompanySuccessMsg('');
@@ -2512,6 +2523,38 @@ export function App() {
               value={newCompanyForm.email}
               onChange={(e) => setNewCompanyForm({ ...newCompanyForm, email: e.target.value })}
               placeholder="hossam@al-fayrouz.com"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs p-2.5 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[var(--brand-primary)] focus:ring-1 focus:ring-[var(--brand-primary)]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              {isAr ? 'كلمة مرور المالك (8 أحرف على الأقل)' : 'Owner Password (min 8 characters)'}
+            </label>
+            <input
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={newCompanyForm.password}
+              onChange={(e) => setNewCompanyForm({ ...newCompanyForm, password: e.target.value })}
+              placeholder="********"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs p-2.5 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[var(--brand-primary)] focus:ring-1 focus:ring-[var(--brand-primary)]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              {isAr ? 'تأكيد كلمة المرور' : 'Confirm Password'}
+            </label>
+            <input
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={newCompanyForm.confirmPassword}
+              onChange={(e) => setNewCompanyForm({ ...newCompanyForm, confirmPassword: e.target.value })}
+              placeholder="********"
               className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs p-2.5 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[var(--brand-primary)] focus:ring-1 focus:ring-[var(--brand-primary)]"
             />
           </div>

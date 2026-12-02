@@ -35,14 +35,17 @@ class SafeExceptionMessage
 
     public static function isUserFacing(\Throwable $e): bool
     {
-        // QueryException يمتد من PDOException، وهو بدوره RuntimeException، فيُستثنى صراحةً
-        if ($e instanceof \PDOException) {
+        // أخطاء قاعدة البيانات (SQL، أسماء الجداول) وأخطاء النموذج غير الموجود
+        // وأخطاء PHP الداخلية (Error/TypeError) لا تُعرض أبداً للمستخدم.
+        if ($e instanceof \PDOException
+            || $e instanceof \Illuminate\Database\QueryException
+            || $e instanceof \Illuminate\Database\Eloquent\ModelNotFoundException
+            || $e instanceof \Error) {
             return false;
         }
 
-        return $e instanceof \InvalidArgumentException
-            || $e instanceof IdempotencyCollisionException
-            || $e instanceof HttpExceptionInterface
-            || $e instanceof \RuntimeException;
+        // كود العمل يرمي \Exception (أو RuntimeException / InvalidArgumentException)
+        // برسائل مكتوبة للمستخدم، فتُعرض كما هي. أي استثناء آخر يُستبدل بالرسالة العامة.
+        return $e instanceof \Exception;
     }
 }

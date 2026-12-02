@@ -191,7 +191,7 @@ class WaslatWorshController extends Controller
             return response()->json([
                 'message' => \App\Support\SafeExceptionMessage::for($e),
                 'error' => 'UPDATE_FAILED',
-                'error_code' => str_contains(\App\Support\SafeExceptionMessage::for($e), 'بعد نشره') ? 'RFQ_NOT_EDITABLE' : 'INVALID_QUANTITY_BREAKDOWN',
+                'error_code' => str_contains($e->getMessage(), 'بعد نشره') ? 'RFQ_NOT_EDITABLE' : 'INVALID_QUANTITY_BREAKDOWN',
             ], 422);
         }
 
@@ -211,7 +211,7 @@ class WaslatWorshController extends Controller
         try {
             $rfq = $this->waslatService->publishRfq($id, $tenantId, $request->only(['terms_version']));
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
-            $errCode = str_contains(\App\Support\SafeExceptionMessage::for($e), 'WASLAT_WORSH_QUOTA_EXHAUSTED')
+            $errCode = str_contains($e->getMessage(), 'WASLAT_WORSH_QUOTA_EXHAUSTED')
                 ? 'MarketplaceQuotaExhausted'
                 : 'WASLAT_WORSH_SUBSCRIPTION_REQUIRED';
 
@@ -376,9 +376,9 @@ class WaslatWorshController extends Controller
             $bid = $this->waslatService->submitBid($id, $validated['workshop_profile_id'], $validated);
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
             $err = 'Forbidden';
-            if (str_contains(\App\Support\SafeExceptionMessage::for($e), 'WorkshopNotVerified')) {
+            if (str_contains($e->getMessage(), 'WorkshopNotVerified')) {
                 $err = 'WorkshopNotVerified';
-            } elseif (str_contains(\App\Support\SafeExceptionMessage::for($e), 'SelfBiddingForbidden')) {
+            } elseif (str_contains($e->getMessage(), 'SelfBiddingForbidden')) {
                 $err = 'SelfBiddingForbidden';
             }
             return response()->json([

@@ -339,7 +339,7 @@ class SubcontractingController extends Controller
                 'data' => $order,
             ], $statusCode);
         } catch (InvalidArgumentException $e) {
-            if (str_contains(\App\Support\SafeExceptionMessage::for($e), 'Idempotency')) {
+            if (str_contains($e->getMessage(), 'Idempotency')) {
                 return response()->json([
                     'success' => false,
                     'error' => 'IdempotencyConflict',
@@ -527,7 +527,7 @@ class SubcontractingController extends Controller
                 'data' => $receipt,
             ], $statusCode);
         } catch (InvalidArgumentException $e) {
-            if (str_contains(\App\Support\SafeExceptionMessage::for($e), 'Idempotency')) {
+            if (str_contains($e->getMessage(), 'Idempotency')) {
                 return response()->json([
                     'success' => false,
                     'error' => 'IdempotencyConflict',
@@ -690,7 +690,7 @@ class SubcontractingController extends Controller
                 'data' => $op,
             ], $statusCode);
         } catch (InvalidArgumentException $e) {
-            if (str_contains(\App\Support\SafeExceptionMessage::for($e), 'Idempotency')) {
+            if (str_contains($e->getMessage(), 'Idempotency')) {
                 return response()->json([
                     'success' => false,
                     'error' => 'IdempotencyConflict',
@@ -862,7 +862,7 @@ class SubcontractingController extends Controller
                 'data' => $note,
             ], $statusCode);
         } catch (InvalidArgumentException $e) {
-            if (str_contains(\App\Support\SafeExceptionMessage::for($e), 'Idempotency')) {
+            if (str_contains($e->getMessage(), 'Idempotency')) {
                 return response()->json([
                     'success' => false,
                     'error' => 'IdempotencyConflict',
@@ -946,7 +946,7 @@ class SubcontractingController extends Controller
                 'data' => $inv,
             ], $statusCode);
         } catch (InvalidArgumentException $e) {
-            if (str_contains(\App\Support\SafeExceptionMessage::for($e), 'Idempotency')) {
+            if (str_contains($e->getMessage(), 'Idempotency')) {
                 return response()->json([
                     'success' => false,
                     'error' => 'IdempotencyConflict',

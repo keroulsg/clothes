@@ -102,7 +102,7 @@ class GoodsReceiptController extends Controller
         try {
             $grn = $this->procurementService->receiveGoods($validated);
         } catch (\InvalidArgumentException $e) {
-            if (str_contains(\App\Support\SafeExceptionMessage::for($e), 'Idempotency')) {
+            if (str_contains($e->getMessage(), 'Idempotency')) {
                 return response()->json([
                     'error' => 'IdempotencyConflict',
                     'message' => \App\Support\SafeExceptionMessage::for($e),

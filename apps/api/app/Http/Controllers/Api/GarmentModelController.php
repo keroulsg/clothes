@@ -153,7 +153,8 @@ class GarmentModelController extends Controller
     {
         $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
         $driverCode = $e->errorInfo[1] ?? null;
-        $message = \App\Support\SafeExceptionMessage::for($e);
+        // internal matching only: never run the driver message through the user-facing filter
+        $message = $e->getMessage();
 
         // 1. PostgreSQL: SQLSTATE 23505 (unique_violation)
         if ($sqlState === '23505' || str_contains($message, 'duplicate key value violates unique constraint')) {

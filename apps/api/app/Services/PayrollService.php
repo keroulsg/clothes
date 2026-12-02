@@ -190,10 +190,7 @@ class PayrollService
             // احتساب ساعات العمل تلقائياً إذا توفرت طوابع الدخول والخروج
             if ($checkIn && $checkOut && $workingHours <= 0) {
                 try {
-                    $in = Carbon::parse($checkIn);
-                    $out = Carbon::parse($checkOut);
-                    $diffMinutes = abs($out->diffInMinutes($in, false));
-                    $totalHours = round($diffMinutes / 60, 2);
+                    [$totalHours] = $this->attendanceHours($checkIn, $checkOut);
                     // معيار الوردية الأساسية: 8 ساعات وما زاد يعتبر إضافي
                     if ($totalHours > 8) {
                         $workingHours = 8.0;
@@ -237,6 +234,29 @@ class PayrollService
     }
 
     /**
+     * ساعات الوردية من طابعي الدخول والخروج، مع معالجة الوردية الليلية:
+     * انصراف بعد منتصف الليل (أقل من وقت الدخول) يُحسب في اليوم التالي،
+     * وإلا صار الفرق 16 ساعة بدل 8 وأصبح نصفها ساعات إضافية وهمية.
+     *
+     * @return array{0: float, 1: float} [totalHours, crossesMidnight]
+     */
+    protected function attendanceHours(string $checkIn, string $checkOut): array
+    {
+        $in = Carbon::parse($checkIn);
+        $out = Carbon::parse($checkOut);
+        $crossesMidnight = false;
+
+        if ($out->lessThanOrEqualTo($in)) {
+            $out = $out->copy()->addDay();
+            $crossesMidnight = true;
+        }
+
+        $totalHours = round($in->diffInMinutes($out) / 60, 2);
+
+        return [$totalHours, $crossesMidnight];
+    }
+
+    /**
      * تصحيح سجل حضور وانصراف مع توثيق السبب والتدقيق
      */
     public function updateAttendance(string $id, array $data, int|string $userId): Attendance
@@ -258,10 +278,7 @@ class PayrollService
                 $attendance->working_hours = (float)$data['working_hours'];
             } elseif ($attendance->check_in && $attendance->check_out) {
                 try {
-                    $in = Carbon::parse($attendance->check_in);
-                    $out = Carbon::parse($attendance->check_out);
-                    $diffMinutes = abs($out->diffInMinutes($in, false));
-                    $totalHours = round($diffMinutes / 60, 2);
+                    [$totalHours] = $this->attendanceHours($attendance->check_in, $attendance->check_out);
                     if ($totalHours > 8) {
                         $attendance->working_hours = 8.0;
                         if (!isset($data['overtime_hours'])) {
@@ -697,10 +714,22 @@ class PayrollService
                     $payableDays = $attendances->where('is_payable', true)->where('status', '!=', 'absent')->count();
                     $dailyRate = (float) ($employee->daily_rate > 0 ? $employee->daily_rate : ($baseSalary / 26));
                     $dailyEarnings = round($payableDays * $dailyRate, 4);
+                    // الأجر الإضافي للعمالة اليومية: أجر الساعة من الأجر اليومي (8 ساعات) بمعامل 1.5
+                    $overtimeHours = (float) $attendances->where('is_payable', true)->sum('overtime_hours');
+                    if ($overtimeHours > 0) {
+                        $hourlyEquivalent = (float) ($employee->hourly_rate > 0 ? $employee->hourly_rate : ($dailyRate / 8));
+                        $overtimeEarnings = round($overtimeHours * $hourlyEquivalent * 1.5, 4);
+                    }
                 } elseif ($payType === 'shift_based') {
                     $payableDays = $attendances->where('is_payable', true)->where('status', '!=', 'absent')->count();
                     $shiftRate = (float) ($employee->shift_rate > 0 ? $employee->shift_rate : ($employee->daily_rate > 0 ? $employee->daily_rate : ($baseSalary / 26)));
                     $dailyEarnings = round($payableDays * $shiftRate, 4);
+                    // نفس القاعدة لعمالة الورديات: أجر الساعة من قيمة الوردية بمعامل 1.5
+                    $overtimeHours = (float) $attendances->where('is_payable', true)->sum('overtime_hours');
+                    if ($overtimeHours > 0) {
+                        $hourlyEquivalent = (float) ($employee->hourly_rate > 0 ? $employee->hourly_rate : ($shiftRate / 8));
+                        $overtimeEarnings = round($overtimeHours * $hourlyEquivalent * 1.5, 4);
+                    }
                 } elseif ($payType === 'weekly') {
                     $startC = Carbon::parse($startDate);
                     $endC = Carbon::parse($endDate);

@@ -12,6 +12,7 @@ use App\Models\GarmentModel;
 use App\Models\InventoryItem;
 use App\Models\JobDeliveryNote;
 use App\Models\JobInvoice;
+use App\Models\JournalEntry;
 use App\Models\JobOrder;
 use App\Models\ProductionOrder;
 use App\Models\Size;
@@ -340,10 +341,26 @@ class SubcontractingAndCmtTest extends TestCase
         $this->assertEquals(1140.0, (float)$invoice->total_amount);
         $this->assertEquals('issued', $invoice->status);
 
+        // الترحيل المحاسبي لفاتورة التشغيل للغير: ذمم مدينة مقابل إيراد وضريبة مخرجات
+        $invoiceEntries = JournalEntry::where('tenant_id', $this->tenantA->id)
+            ->where('reference_type', 'job_invoice')
+            ->where('reference_id', $invoice->id)
+            ->get();
+        $this->assertCount(1, $invoiceEntries, 'A job invoice must reach the general ledger exactly once.');
+        $this->assertEquals(1140.0, (float) $invoiceEntries->first()->total_debit);
+        $this->assertEquals(1140.0, (float) $invoiceEntries->first()->total_credit);
+
         // سداد الفاتورة
         $paidInv = $this->subService->recordInvoicePayment($invoice->id, 1140.0);
         $this->assertEquals('paid', $paidInv->status);
         $this->assertEquals(1140.0, (float)$paidInv->paid_amount);
+
+        $paymentEntries = JournalEntry::where('tenant_id', $this->tenantA->id)
+            ->where('reference_type', 'job_invoice_payment')
+            ->where('reference_id', $invoice->id)
+            ->get();
+        $this->assertCount(1, $paymentEntries, 'A job invoice payment must be posted to the ledger.');
+        $this->assertEquals(1140.0, (float) $paymentEntries->first()->total_debit);
     }
 
     /**

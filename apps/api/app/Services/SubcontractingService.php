@@ -29,7 +29,8 @@ use InvalidArgumentException;
 class SubcontractingService
 {
     public function __construct(
-        protected InventoryService $inventoryService
+        protected InventoryService $inventoryService,
+        protected AccountingService $accounting
     ) {}
 
     /**
@@ -971,14 +972,76 @@ class SubcontractingService
                 ]);
             }
 
+            // ترحيل الفاتورة إلى دفتر الأستاذ: مدين ذمم العملاء، دائن إيراد التشغيل للغير وضريبة المخرجات
+            $this->postJobInvoiceToLedger($invoice, $tenantId, $serviceAmount, $additionalCharges, $deductions, $taxAmount);
+
             return $invoice->load('items', 'jobOrder');
         });
     }
 
     /**
+     * قيد إثبات فاتورة خدمات التشغيل للغير في دفتر الأستاذ العام.
+     */
+    private function postJobInvoiceToLedger(JobInvoice $invoice, string $tenantId, float $serviceAmount, float $additionalCharges, float $deductions, float $taxAmount): void
+    {
+        $netService = round($serviceAmount + $additionalCharges - $deductions, 4);
+        $total = round($netService + $taxAmount, 4);
+
+        if ($total <= 0) {
+            return;
+        }
+
+        $lines = [];
+
+        $arAccount = $this->accounting->getMappedAccount($tenantId, 'ar_control');
+        $lines[] = [
+            'account_id' => $arAccount->id,
+            'debit' => $total,
+            'credit' => 0,
+            'description' => "مديونية العميل {$invoice->customer_name} عن فاتورة تشغيل للغير {$invoice->invoice_number}",
+            'party_type' => 'customer',
+            'party_id' => $invoice->customer_id,
+        ];
+
+        if ($netService > 0) {
+            $revenueAccount = $this->accounting->getMappedAccount($tenantId, 'cmt_revenue');
+            $lines[] = [
+                'account_id' => $revenueAccount->id,
+                'debit' => 0,
+                'credit' => $netService,
+                'description' => "إيراد خدمات التشغيل للغير لفاتورة {$invoice->invoice_number}",
+            ];
+        }
+
+        if ($taxAmount > 0) {
+            $taxAccount = $this->accounting->getMappedAccount($tenantId, 'sales_tax_payable');
+            $lines[] = [
+                'account_id' => $taxAccount->id,
+                'debit' => 0,
+                'credit' => $taxAmount,
+                'description' => "ضريبة مخرجات فاتورة التشغيل للغير {$invoice->invoice_number}",
+            ];
+        }
+
+        if (count($lines) < 2) {
+            return;
+        }
+
+        $this->accounting->createJournalEntry([
+            'tenant_id' => $tenantId,
+            'entry_number' => 'JE-JINV-' . $invoice->invoice_number,
+            'entry_date' => $invoice->invoice_date,
+            'reference_type' => 'job_invoice',
+            'reference_id' => $invoice->id,
+            'description' => "ترحيل فاتورة خدمات التشغيل للغير {$invoice->invoice_number}",
+            'lines' => $lines,
+        ]);
+    }
+
+    /**
      * 9. سداد فاتورة خدمات التشغيل
      */
-    public function recordInvoicePayment(string $invoiceId, float $paymentAmount): JobInvoice
+    public function recordInvoicePayment(string $invoiceId, float $paymentAmount, string $paymentMethod = 'cash'): JobInvoice
     {
         $tenantId = $this->getTenantId();
 
@@ -986,7 +1049,7 @@ class SubcontractingService
             throw new InvalidArgumentException('مبلغ السداد يجب أن يكون أكبر من الصفر.');
         }
 
-        return DB::transaction(function () use ($tenantId, $invoiceId, $paymentAmount) {
+        return DB::transaction(function () use ($tenantId, $invoiceId, $paymentAmount, $paymentMethod) {
             $invoice = JobInvoice::where('tenant_id', $tenantId)
                 ->where('id', $invoiceId)
                 ->lockForUpdate()
@@ -1004,6 +1067,36 @@ class SubcontractingService
             $invoice->paid_amount = $newPaid;
             $invoice->status = $newPaid >= (float)$invoice->total_amount ? 'paid' : 'partially_paid';
             $invoice->save();
+
+            // قيد التحصيل: مدين نقدية/بنك، دائن ذمم العملاء
+            $cashKey = in_array($paymentMethod, ['bank_transfer', 'cheque', 'instapay', 'bank'], true) ? 'default_bank' : 'default_cash';
+            $cashAccount = $this->accounting->getMappedAccount($tenantId, $cashKey);
+            $arAccount = $this->accounting->getMappedAccount($tenantId, 'ar_control');
+
+            $this->accounting->createJournalEntry([
+                'tenant_id' => $tenantId,
+                'entry_number' => DocumentNumber::next(null, 'subcontract_invoice_payment', 'JE-JINVPAY'),
+                'entry_date' => now()->toDateString(),
+                'reference_type' => 'job_invoice_payment',
+                'reference_id' => $invoice->id,
+                'description' => "تحصيل دفعة على فاتورة خدمات التشغيل للغير {$invoice->invoice_number}",
+                'lines' => [
+                    [
+                        'account_id' => $cashAccount->id,
+                        'debit' => $paymentAmount,
+                        'credit' => 0,
+                        'description' => "تحصيل من العميل {$invoice->customer_name} عن فاتورة {$invoice->invoice_number}",
+                    ],
+                    [
+                        'account_id' => $arAccount->id,
+                        'debit' => 0,
+                        'credit' => $paymentAmount,
+                        'description' => "تسوية مديونية فاتورة التشغيل للغير {$invoice->invoice_number}",
+                        'party_type' => 'customer',
+                        'party_id' => $invoice->customer_id,
+                    ],
+                ],
+            ]);
 
             return $invoice;
         });

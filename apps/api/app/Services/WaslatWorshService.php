@@ -718,13 +718,7 @@ class WaslatWorshService
                 $seekerTenant = Tenant::withoutGlobalScopes()->find($seekerTenantId);
                 $seekerName = $seekerTenant ? $seekerTenant->name : 'عميل منصة وصلة ورش';
 
-                $providerCustomer = Customer::where('tenant_id', $workshop->tenant_id)
-                    ->where(function ($q) use ($seekerName, $rfq) {
-                        $q->where('name', $seekerName);
-                        if (!empty($rfq->phone)) {
-                            $q->orWhere('phone', $rfq->phone);
-                        }
-                    })->first();
+                $providerCustomer = $this->matchMarketplaceCustomer($workshop->tenant_id, $seekerName, $rfq->phone);
 
                 if (!$providerCustomer) {
                     $providerCustomer = Customer::create([
@@ -815,6 +809,35 @@ class WaslatWorshService
                 'provider_commission' => $providerCommission,
             ];
         });
+    }
+
+    /**
+     * مطابقة عميل منصة وصلة ورش داخل مصنع المنفّذ.
+     * الهاتف هو المفتاح الموثوق؛ والاسم لا يكفي وحده إلا إذا كان العميل بلا هاتف،
+     * حتى لا تُربط طلبات شخصين مختلفين بنفس الاسم في سجل عميل واحد.
+     */
+    private function matchMarketplaceCustomer(string $providerTenantId, string $customerName, ?string $phone): ?Customer
+    {
+        $phone = $phone !== null ? trim($phone) : '';
+
+        if ($phone !== '') {
+            $byPhone = Customer::where('tenant_id', $providerTenantId)
+                ->where('phone', $phone)
+                ->first();
+            if ($byPhone) {
+                return $byPhone;
+            }
+        }
+
+        $query = Customer::where('tenant_id', $providerTenantId)->where('name', $customerName);
+
+        if ($phone !== '') {
+            $query->where(function ($q) {
+                $q->whereNull('phone')->orWhere('phone', '');
+            });
+        }
+
+        return $query->first();
     }
 
     /**
@@ -914,13 +937,7 @@ class WaslatWorshService
             $customerName = $seekerTenant ? $seekerTenant->name : (!empty($rfq->contact_person) ? $rfq->contact_person : 'عميل منصة وصلة ورش');
 
             // ربط أو إنشاء العميل في مصنع المنفّذ لإدراجه تلقائياً في سجل عملاء التشغيل للغير
-            $customer = Customer::where('tenant_id', $providerTenantId)
-                ->where(function ($q) use ($customerName, $rfq) {
-                    $q->where('name', $customerName);
-                    if (!empty($rfq->phone)) {
-                        $q->orWhere('phone', $rfq->phone);
-                    }
-                })->first();
+            $customer = $this->matchMarketplaceCustomer($providerTenantId, $customerName, $rfq->phone);
 
             if (!$customer) {
                 $customer = Customer::create([

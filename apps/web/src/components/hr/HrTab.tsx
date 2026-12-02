@@ -283,6 +283,25 @@ export const HrTab: React.FC<HrTabProps> = ({ lang }) => {
         const raw = modelsRes.value.data;
         setGarmentModels(Array.isArray(raw) ? raw : (raw.data || []));
       }
+
+      // أي قسم فشل جلبه كان يُبتلع بصمت ويظهر كأنه فارغ؛ نُسمّي الأقسام التي تعذّر تحميلها.
+      const failedSections = [
+        empRes.status === 'rejected' ? (isAr ? 'سجل العمال' : 'employees') : null,
+        prRes.status === 'rejected' ? (isAr ? 'أسعار القطع' : 'piece rates') : null,
+        logsRes.status === 'rejected' ? (isAr ? 'سجل الإنتاج بالقطعة' : 'piece work logs') : null,
+        payrollsRes.status === 'rejected' ? (isAr ? 'مسيرات الرواتب' : 'payrolls') : null,
+        defectsRes.status === 'rejected' ? (isAr ? 'تسويات العيوب' : 'defect adjustments') : null,
+        attRes.status === 'rejected' ? (isAr ? 'الحضور والانصراف' : 'attendance') : null,
+        adjRes.status === 'rejected' ? (isAr ? 'السلف والخصومات' : 'advances and deductions') : null,
+      ].filter(Boolean);
+
+      if (failedSections.length > 0) {
+        setErrorMsg(
+          isAr
+            ? `تعذر تحميل: ${failedSections.join('، ')}. أعد المحاولة بعد قليل.`
+            : `Could not load: ${failedSections.join(', ')}. Try again in a moment.`
+        );
+      }
     } catch (err: any) {
       setErrorMsg(err?.message || (isAr ? 'تعذر جلب بيانات الموارد البشرية' : 'Failed to load HR data'));
     } finally {

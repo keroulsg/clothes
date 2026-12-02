@@ -1172,6 +1172,15 @@ class ProductionService
             $reworkQty = (int) ($operationData['rework_quantity'] ?? 0);
             $scrapQty = (int) ($operationData['scrap_quantity'] ?? 0);
 
+            // Quantities come from the client: they can never exceed what the bundle holds,
+            // and none may be negative (otherwise a piece-rate payout could be inflated).
+            if ($inputQty <= 0 || $inputQty > (int) $bundle->quantity) {
+                throw new InvalidArgumentException("الكمية المستلمة ({$inputQty}) يجب أن تكون أكبر من صفر ولا تتجاوز كمية الحزمة ({$bundle->quantity}).");
+            }
+            if (min($acceptedQty, $rejectedQty, $reworkQty, $scrapQty) < 0) {
+                throw new InvalidArgumentException('لا يمكن إدخال كميات سالبة.');
+            }
+
             // التحقق من اتساق الكميات ومنع التلاعب (Reconciliation)
             if ($acceptedQty + $rejectedQty + $reworkQty + $scrapQty !== $inputQty) {
                 throw new InvalidArgumentException("مجموع الكميات (المقبول: {$acceptedQty} + المرفوض: {$rejectedQty} + إعادة التشغيل: {$reworkQty} + الهالك: {$scrapQty}) يجب أن يساوي الكمية المستلمة: {$inputQty}.");
@@ -1270,9 +1279,8 @@ class ProductionService
                     }
 
                     $rate = 0.0;
-                    if (!empty($operationData['unit_rate']) && (float)$operationData['unit_rate'] > 0) {
-                        $rate = (float)$operationData['unit_rate'];
-                    } elseif ($pieceRate) {
+                    // The rate is never taken from the request; it comes from the configured piece rate.
+                    if ($pieceRate) {
                         $rate = (float)$pieceRate->rate_per_piece;
                     } else {
                         $stageDefaults = [

@@ -691,7 +691,7 @@ class SubscriptionUsageService
                 'active_warehouses' => Warehouse::withoutGlobalScopes()->where('tenant_id', $tenantId)->count(),
                 'active_employees' => Employee::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('is_active', true)->count(),
                 'garment_models' => GarmentModel::withoutGlobalScopes()->where('tenant_id', $tenantId)->count(),
-                'storage_megabytes' => 12, // Default estimated size for database records
+                'storage_megabytes' => $this->measureTenantStorageMegabytes($tenantId),
                 default => 0,
             };
         }
@@ -1228,5 +1228,54 @@ class SubscriptionUsageService
             'feature' => $featureKey,
             'tenant_id' => $tenantId,
         ];
+    }
+
+    /**
+     * قياس استهلاك التخزين الفعلي للمستأجر بالكامل بالميجابايت:
+     * ملفات المنتجات والواجهة على القرص، وسندات التحويل المسجلة بأحجامها.
+     */
+    public function measureTenantStorageMegabytes(string $tenantId): int
+    {
+        return (int) ceil($this->measureTenantStorageBytes($tenantId) / 1048576);
+    }
+
+    private function measureTenantStorageBytes(string $tenantId): int
+    {
+        $bytes = 0;
+
+        $directories = [
+            storage_path("app/public/products/{$tenantId}"),
+            storage_path("app/public/storefront/{$tenantId}"),
+        ];
+
+        foreach ($directories as $dir) {
+            if (!is_dir($dir)) {
+                continue;
+            }
+            try {
+                $files = new \RecursiveIteratorIterator(
+                    new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS)
+                );
+                foreach ($files as $file) {
+                    if ($file->isFile()) {
+                        $bytes += (int) $file->getSize();
+                    }
+                }
+            } catch (\Throwable) {
+                // مجلد غير قابل للقراءة: لا نُسقط عدّاد الاستهلاك بسببه
+            }
+        }
+
+        $bytes += (int) \App\Models\PaymentSubmission::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->sum('receipt_file_size');
+        $bytes += (int) \App\Models\MarketplaceCommissionSubmission::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->sum('receipt_file_size');
+        $bytes += (int) \App\Models\SubscriptionPaymentRequest::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->sum('receipt_file_size');
+
+        return max(0, $bytes);
     }
 }

@@ -1109,11 +1109,9 @@ class AccountingController extends Controller
         $overrides = $request->only([
             'costing_method',
             'overhead_allocation_method',
-            'direct_materials_cost',
-            'direct_labor_cost',
-            'subcontracted_services_cost',
+            // Actual material, labour, subcontract and allocated overhead amounts are computed
+            // from production records on the server; clients may not override them.
             'applied_overhead_rate',
-            'allocated_overhead_cost',
             'planned_total_cost',
             'notes',
             'force_recalculate',

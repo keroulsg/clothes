@@ -198,8 +198,8 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({
 
   const handleDirectAccept = async (rfq: Rfq) => {
     if (!confirm(isAr 
-      ? `هل تريد تأكيد قبول وتشغيل طلب القص [${rfq.rfq_number || rfq.title}] فوراً وتخصيصه لمصنعك؟\nسيتم إسناد الطلب وحجبه من العرض العام في السوق للمصانع الأخرى.`
-      : `Accept and assign cutting order [${rfq.rfq_number || rfq.title}] directly to your factory?`)) {
+      ? `هل تريد تقديم قبولك المباشر لطلب القص [${rfq.rfq_number || rfq.title}]؟\nلن يُسند الطلب لمصنعك إلا بعد موافقة طالب الخدمة أيضاً.`
+      : `Submit your direct acceptance for cutting order [${rfq.rfq_number || rfq.title}]? It is only assigned once the requester also approves.`)) {
       return;
     }
 
@@ -210,12 +210,10 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({
       setStatusMsg({
         type: 'success',
         text: isAr 
-          ? `تهانينا! تم قبول وتشغيل طلب القص [${rfq.rfq_number || rfq.title}] بنجاح، وتم تحويله تلقائياً إلى أمر تشغيل رسمي (Job Order) في قسم [التشغيل للغير CMT] وحجبه من السوق العام.`
-          : 'Cutting request successfully accepted and converted to Job Order in CMT Subcontracting!'
+          ? `تم إرسال قبولك المباشر لطلب القص [${rfq.rfq_number || rfq.title}]. الطلب بانتظار موافقة طالب الخدمة، وبعدها فقط يتحول إلى أمر تشغيل ويُحجب من السوق.`
+          : 'Direct acceptance sent. The request is awaiting the requester\'s approval before it becomes a Job Order.'
       });
-      setRfqs(prev => prev.filter(r => r.id !== rfq.id));
       await Promise.all([loadMyOperations(), loadData(true)]);
-      setActiveSubTab('my_operations');
     } catch (err: any) {
       setStatusMsg({
         type: 'error',
@@ -1708,12 +1706,12 @@ export const WaslatWorshTab: React.FC<WaslatWorshTabProps> = ({
                                         disabled={isDirectAcceptingId === rfq.id}
                                         onClick={() => handleDirectAccept(rfq)}
                                         className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm"
-                                        title={isAr ? 'قبول الطلب فوراً وتخصيصه لمصنعك والبدء في التشغيل' : 'Accept immediately as VIP Enterprise'}
+                                        title={isAr ? 'تقديم قبول مباشر، ينتظر موافقة طالب الخدمة' : 'Accept immediately as VIP Enterprise'}
                                       >
                                         <Check className="w-3.5 h-3.5 me-1" />
                                         {isDirectAcceptingId === rfq.id
                                           ? (isAr ? 'جاري القبول...' : 'Accepting...')
-                                          : (isAr ? 'قبول وتشغيل فوراً (VIP)' : 'Accept Directly (VIP)')}
+                                          : (isAr ? 'قبول مباشر (VIP) بانتظار موافقة الطالب' : 'Accept Directly (VIP)')}
                                       </Button>
                                       <Button
                                         size="sm"

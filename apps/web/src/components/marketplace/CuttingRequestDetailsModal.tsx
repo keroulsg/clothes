@@ -704,7 +704,7 @@ export const CuttingRequestDetailsModal: React.FC<CuttingRequestDetailsModalProp
                       className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-md shadow-emerald-600/20"
                     >
                       <Check className="w-3.5 h-3.5 me-1.5" />
-                      {isAr ? 'قبول الطلب والتشغيل فوراً (VIP)' : 'Accept Order Directly (VIP)'}
+                      {isAr ? 'قبول مباشر (VIP) بانتظار موافقة الطالب' : 'Accept Order Directly (VIP)'}
                     </Button>
                   )}
                   {onOpenBidModal && (

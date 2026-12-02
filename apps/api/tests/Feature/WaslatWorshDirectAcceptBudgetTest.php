@@ -88,7 +88,7 @@ class WaslatWorshDirectAcceptBudgetTest extends TestCase
         $this->assertSame(0, JobOrder::withoutGlobalScopes()->where('tenant_id', $requesterTenant->id)->count());
     }
 
-    public function test_direct_accept_within_budget_still_awards_immediately(): void
+    public function test_direct_accept_within_budget_waits_for_the_seeker_then_awards(): void
     {
         [$requesterTenant, $enterpriseTenant, $enterpriseUser, $rfq] = $this->scenario(25.00);
 
@@ -100,8 +100,32 @@ class WaslatWorshDirectAcceptBudgetTest extends TestCase
             ]);
 
         $res->assertStatus(200);
+        $res->assertJsonPath('result.status', 'pending_seeker_approval');
+
+        $fresh = Rfq::withoutGlobalScopes()->find($rfq->id);
+        $this->assertSame('published', $fresh->status, 'Provider acceptance alone must not award the RFQ.');
+        $this->assertNull($fresh->awarded_bid_id);
+        $this->assertSame(0, JobOrder::withoutGlobalScopes()->where('tenant_id', $enterpriseTenant->id)->count());
+        $this->assertSame(0, JobOrder::withoutGlobalScopes()->where('tenant_id', $requesterTenant->id)->count());
+
+        $bidId = $res->json('result.bid.id');
+        $this->assertTrue((bool) \App\Models\RfqBid::find($bidId)->is_direct_offer);
+
+        app(\App\Services\SubscriptionUsageService::class)->upgradeSubscription($requesterTenant->id, 'enterprise');
+        $seeker = User::factory()->create([
+            'tenant_id' => $requesterTenant->id,
+            'role' => 'company_owner',
+            'is_active' => true,
+        ]);
+        $this->actingAs($seeker)
+            ->withHeader('X-Tenant-ID', $requesterTenant->id)
+            ->postJson("/api/v1/waslat-worsh/rfqs/{$rfq->id}/bids/{$bidId}/accept")
+            ->assertStatus(200);
+
         $fresh = Rfq::withoutGlobalScopes()->find($rfq->id);
         $this->assertSame('offer_selected', $fresh->status);
         $this->assertNotNull($fresh->awarded_bid_id);
+        $this->assertSame(1, JobOrder::withoutGlobalScopes()->where('tenant_id', $enterpriseTenant->id)->count());
+        $this->assertSame(1, JobOrder::withoutGlobalScopes()->where('tenant_id', $requesterTenant->id)->count());
     }
 }

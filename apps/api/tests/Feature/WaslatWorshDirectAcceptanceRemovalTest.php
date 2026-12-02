@@ -83,15 +83,32 @@ class WaslatWorshDirectAcceptanceRemovalTest extends TestCase
             ]);
 
         $acceptRes->assertStatus(200);
-        $acceptRes->assertJsonPath('result.rfq.status', 'offer_selected');
+        $acceptRes->assertJsonPath('result.status', 'pending_seeker_approval');
 
-        // 5. Verify the RFQ is NOW IMMEDIATELY REMOVED from the public website!
+        // 5. القبول المباشر وحده لا يرسّي الطلب: يبقى ظاهراً حتى يوافق طالب الخدمة
+        $pendingIds = collect($this->getJson('/api/v1/waslat-worsh/public/rfqs')->json('data'))->pluck('id')->all();
+        $this->assertContains($rfq->id, $pendingIds, 'Direct accept must wait for the seeker before removing the RFQ.');
+        $this->assertSame('published', Rfq::withoutGlobalScopes()->find($rfq->id)->status);
+
+        // 6. طالب الخدمة يوافق عبر مسار قبول العرض المعتاد
+        $subService->upgradeSubscription($requesterTenant->id, 'enterprise');
+        $requesterUser = User::factory()->create([
+            'tenant_id' => $requesterTenant->id,
+            'role' => 'company_owner',
+            'is_active' => true,
+        ]);
+        $bidId = $acceptRes->json('result.bid.id');
+        $this->actingAs($requesterUser)
+            ->withHeader('X-Tenant-ID', $requesterTenant->id)
+            ->postJson("/api/v1/waslat-worsh/rfqs/{$rfq->id}/bids/{$bidId}/accept")
+            ->assertStatus(200);
+
+        // 7. الآن فقط يُرفع من الموقع ويُرسّى
         $publicResAfter = $this->getJson('/api/v1/waslat-worsh/public/rfqs');
         $publicResAfter->assertStatus(200);
         $publicIdsAfter = collect($publicResAfter->json('data'))->pluck('id')->all();
-        $this->assertNotContains($rfq->id, $publicIdsAfter, 'Accepted RFQ must be immediately removed from the public website!');
+        $this->assertNotContains($rfq->id, $publicIdsAfter, 'Accepted RFQ must be removed after both parties approve.');
 
-        // 6. Verify RFQ status in DB is 'offer_selected' and awarded to the Enterprise factory
         $rfqFresh = Rfq::withoutGlobalScopes()->find($rfq->id);
         $this->assertEquals('offer_selected', $rfqFresh->status);
         $this->assertNotNull($rfqFresh->awarded_bid_id);

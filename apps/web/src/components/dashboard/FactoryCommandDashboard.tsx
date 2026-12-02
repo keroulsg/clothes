@@ -171,7 +171,7 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
 
   const handleDirectAcceptOpportunity = async (rfq: any) => {
     if (!confirm(isAr
-      ? `هل أنت متأكد من قبول وتشغيل طلب القص "${rfq.title}" لكمية ${Number(rfq.target_quantity).toLocaleString()} قطعة؟ سيتم حجز الطلب لمصنعك فورياً وتحويله لأمر تشغيل رسمي ورفعه تماماً من الويب سايت وسوق العروض.`
+      ? `هل تريد تقديم قبولك المباشر لطلب القص "${rfq.title}" لكمية ${Number(rfq.target_quantity).toLocaleString()} قطعة؟ لن يُسند الطلب ولن يتحول لأمر تشغيل إلا بعد موافقة طالب الخدمة أيضاً.`
       : `Accept cutting order "${rfq.title}" for ${Number(rfq.target_quantity).toLocaleString()} pcs?`)) {
       return;
     }
@@ -184,8 +184,8 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
       });
 
       showToast(isAr
-        ? 'تم قبول طلب التشغيل بنجاح! تم تحويله إلى أمر تشغيل رسمي في مصنعك وإزالته فورياً من الويب سايت وسوق العروض.'
-        : 'Opportunity accepted and converted to official JobOrder! Removed from marketplace.');
+        ? 'تم إرسال قبولك المباشر. الطلب بانتظار موافقة طالب الخدمة قبل أن يتحول لأمر تشغيل.'
+        : 'Direct acceptance sent. Awaiting the requester\'s approval before it becomes a Job Order.');
 
       // Remove from incoming RFQs list immediately so it disappears from UI
       setIncomingRfqs((prev) => prev.filter((item) => item.id !== rfq.id));
@@ -557,8 +557,8 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
                   <Check className="w-3.5 h-3.5 me-1.5" />
                   <span>
                     {isDirectAccepting === activeIncomingOpportunity.id
-                      ? (isAr ? 'جاري القبول والتشغيل...' : 'Accepting...')
-                      : (isAr ? 'قبول الطلب والتشغيل فوراً (VIP)' : 'Instant VIP Accept')}
+                      ? (isAr ? 'جاري إرسال القبول...' : 'Accepting...')
+                      : (isAr ? 'قبول مباشر (VIP) بانتظار موافقة الطالب' : 'Instant VIP Accept')}
                   </span>
                 </Button>
               ) : (

@@ -662,8 +662,15 @@ class WaslatWorshService
                 throw new InvalidArgumentException('تمت ترسية هذا الطلب بالفعل ولا يمكن إعادة قبوله.');
             }
 
+            $bid = RfqBid::where('rfq_id', $rfq->id)->lockForUpdate()->findOrFail($bidId);
+
+            if ($bid->status !== 'submitted') {
+                throw new InvalidArgumentException('لا يمكن قبول عرض غير متاح للترسية أو تمت معالجته مسبقاً.');
+            }
+
             // إنفاذ نافذة العروض الإجبارية (60 دقيقة من تاريخ النشر الرسمي حصراً published_at)
-            if ($enforceOfferWindow) {
+            // العرض المباشر (VIP) تعاقد ثنائي: موافقة طالب الخدمة نفسه عليه كافية دون انتظار نافذة المنافسة
+            if ($enforceOfferWindow && !$bid->is_direct_offer) {
                 if (empty($rfq->published_at)) {
                     throw new InvalidArgumentException('لا يمكن قبول العرض على طلب لم يتم نشره رسمياً أو تنقصه بيانات تاريخ النشر.');
                 }
@@ -672,12 +679,6 @@ class WaslatWorshService
                     $remainingSeconds = now()->diffInSeconds($publishedAt->copy()->addMinutes(60), false);
                     throw new InvalidArgumentException("نافذة استقبال العروض مستمرة لمدة 60 دقيقة من نشر الطلب لضمان تكافؤ الفرص وعدالة المنافسة. يتبقى {$remainingSeconds} ثانية قبل فتح باب الترسية.");
                 }
-            }
-
-            $bid = RfqBid::where('rfq_id', $rfq->id)->lockForUpdate()->findOrFail($bidId);
-
-            if ($bid->status !== 'submitted') {
-                throw new InvalidArgumentException('لا يمكن قبول عرض غير متاح للترسية أو تمت معالجته مسبقاً.');
             }
 
             $workshop = WorkshopProfile::findOrFail($bid->workshop_profile_id);
@@ -842,7 +843,7 @@ class WaslatWorshService
 
     /**
      * قبول مباشر للطلب من قبل مصنع Enterprise VIP (Direct Acceptance)
-     * يتم إسناد الطلب للمصنع وترسيته فورياً وتحويله لأمر تشغيل رسمي مع إزالته فورياً من الموقع وسوق العروض.
+     * يقدّم المصنع عرضاً مباشراً ينتظر موافقة طالب الخدمة؛ لا ترسية ولا أمر تشغيل قبل موافقة الطرفين.
      */
     public function directAcceptRfq(string $rfqId, string $providerTenantId, array $data = []): array
     {
@@ -910,133 +911,24 @@ class WaslatWorshService
                 throw new InvalidArgumentException('لديك عرض قائم بالفعل على هذا الطلب، ولا يمكن تقديم قبول مباشر جديد عليه.');
             }
 
+            // القبول المباشر لا يرسّي الطلب منفرداً: هو عرض من الطرفين يلزمه موافقة طالب الخدمة.
+            // المصنع (VIP) يقدّم عرضه الملتزم به هنا، ولا يُنشأ أمر تشغيل ولا عمولة ولا يُرفع الطلب
+            // من السوق إلا بعد موافقة طالب الخدمة عبر مسار قبول العرض المعتاد (acceptBid).
             $bid = RfqBid::create([
                 'rfq_id' => $rfq->id,
                 'workshop_profile_id' => $workshop->id,
                 'unit_rate' => $unitRate,
                 'promised_lead_days' => $leadDays,
-                'notes' => $data['notes'] ?? 'تم قبول وتثبيت الطلب مباشرة من قبل المصنع المشترك في باقة Enterprise VIP.',
-                'status' => 'accepted',
+                'notes' => $data['notes'] ?? 'عرض قبول مباشر من مصنع Enterprise VIP، بانتظار موافقة طالب الخدمة.',
+                'status' => 'submitted',
+                'is_direct_offer' => true,
             ]);
-
-            // ترسية الطلب وتغيير حالته فورياً لإخفائه من الويب سايت والسوق العام
-            $rfq->awarded_bid_id = $bid->id;
-            $rfq->status = 'offer_selected';
-            if (\Illuminate\Support\Facades\Schema::hasColumn('rfqs', 'selected_at')) {
-                $rfq->selected_at = now();
-            }
-
-            RfqBid::where('rfq_id', $rfq->id)
-                ->where('id', '!=', $bid->id)
-                ->update(['status' => 'rejected']);
-
-            // تحويل العرض إلى أمر تشغيل رسمي JobOrder داخل نظام المصنع المنفّذ القابل للطلب (Enterprise VIP)
-            $grossAmount = round((float) $bid->unit_rate * (int) $rfq->target_quantity, 4);
-
-            $seekerTenant = Tenant::withoutGlobalScopes()->find($rfq->tenant_id);
-            $customerName = $seekerTenant ? $seekerTenant->name : (!empty($rfq->contact_person) ? $rfq->contact_person : 'عميل منصة وصلة ورش');
-
-            // ربط أو إنشاء العميل في مصنع المنفّذ لإدراجه تلقائياً في سجل عملاء التشغيل للغير
-            $customer = $this->matchMarketplaceCustomer($providerTenantId, $customerName, $rfq->phone);
-
-            if (!$customer) {
-                $customer = Customer::create([
-                    'tenant_id' => $providerTenantId,
-                    'code' => 'CUST-WW-' . strtoupper(substr(uniqid(), -5)),
-                    'name' => $customerName,
-                    'contact_person' => $rfq->contact_person ?? $customerName,
-                    'phone' => $rfq->phone ?? '01000000000',
-                    'address' => ($rfq->governorate ? $rfq->governorate . ' - ' : '') . ($rfq->city ?? 'وصلة ورش B2B'),
-                    'payment_terms' => 'cash',
-                    'notes' => "عميل وارد عبر منصة وصلة ورش (طلب رقم: {$rfq->rfq_number})",
-                    'is_active' => true,
-                ]);
-            }
-
-            // إنشاء أمر التشغيل للغير داخل مصنع الـ Enterprise المنفذ
-            $jobOrder = JobOrder::create([
-                'tenant_id' => $providerTenantId,
-                'customer_id' => $customer ? $customer->id : null,
-                'customer_name' => $customerName,
-                'order_number' => DocumentNumber::next(null, 'marketplace_job_order', 'JOB-WW'),
-                'service_type' => $rfq->service_type === 'cutting' ? 'contract_cutting' : 'cmt',
-                'total_target_quantity' => $rfq->target_quantity,
-                'unit_rate' => $bid->unit_rate,
-                'status' => 'pending_receipt',
-                'target_delivery_date' => $rfq->expected_delivery_date,
-                'notes' => "طلب تشغيل وارد من منصة وصلة ورش (طلب #{$rfq->rfq_number}) - المواصفات: {$rfq->title} - هاتف العميل: " . ($rfq->phone ?? 'غير متوفر') . " - قبول مباشر Enterprise VIP لمصنع: " . ($providerTenant ? $providerTenant->name : $workshop->workshop_name),
-            ]);
-
-            $bid->converted_job_order_id = $jobOrder->id;
-            $bid->save();
-            $rfq->save();
-
-            // إذا كان طالب الخدمة مصنعاً مسجلاً، إنشاء أمر تشغيل خارجي لديه لمتابعة الإنتاج
-            $seekerTenantId = $rfq->tenant_id;
-            if (!empty($seekerTenantId) && $seekerTenantId !== $providerTenantId) {
-                JobOrder::create([
-                    'tenant_id' => $seekerTenantId,
-                    'order_number' => DocumentNumber::next(null, 'marketplace_job_order', 'JOB-WW'),
-                    'customer_name' => $workshop->workshop_name,
-                    'service_type' => $rfq->service_type === 'cutting' ? 'contract_cutting' : 'cmt',
-                    'total_target_quantity' => $rfq->target_quantity,
-                    'unit_rate' => $bid->unit_rate,
-                    'status' => 'pending_receipt',
-                    'target_delivery_date' => $rfq->expected_delivery_date,
-                    'notes' => "أمر تشغيل خارجي مرسى فورياً (VIP) عبر منصة وصلة ورش للمصنع المنفذ: " . ($providerTenant ? $providerTenant->name : $workshop->workshop_name) . " - ورشة: {$workshop->workshop_name}. هاتف: {$workshop->phone}. مدة التوريد المتعهد بها: {$leadDays} أيام.",
-                ]);
-            }
-
-            // احتساب العمولات - حماية ضد التكرار (Idempotent)
-            $commissionRate = 3.00;
-            $commissionAmount = round(($grossAmount * $commissionRate) / 100, 4);
-
-            $seekerCommission = MarketplaceCommission::where('rfq_id', $rfq->id)
-                ->where('tenant_id', $rfq->tenant_id)
-                ->where('payer_type', 'requester')
-                ->first();
-
-            if (!$seekerCommission) {
-                $seekerCommission = MarketplaceCommission::create([
-                    'tenant_id' => $rfq->tenant_id,
-                    'rfq_id' => $rfq->id,
-                    'rfq_bid_id' => $bid->id,
-                    'job_order_id' => $jobOrder->id,
-                    'gross_amount' => $grossAmount,
-                    'commission_rate' => $commissionRate,
-                    'commission_amount' => $commissionAmount,
-                    'status' => 'provisional',
-                    'due_date' => null,
-                    'escalation_level' => 'none',
-                    'payer_type' => 'requester',
-                ]);
-            }
-
-            $providerCommission = MarketplaceCommission::where('rfq_id', $rfq->id)
-                ->where('tenant_id', $providerTenantId)
-                ->where('payer_type', 'provider')
-                ->first();
-
-            if (!$providerCommission) {
-                $providerCommission = MarketplaceCommission::create([
-                    'tenant_id' => $providerTenantId,
-                    'rfq_id' => $rfq->id,
-                    'rfq_bid_id' => $bid->id,
-                    'job_order_id' => $jobOrder->id,
-                    'gross_amount' => $grossAmount,
-                    'commission_rate' => $commissionRate,
-                    'commission_amount' => $commissionAmount,
-                    'status' => 'provisional',
-                    'due_date' => null,
-                    'escalation_level' => 'none',
-                    'payer_type' => 'provider',
-                ]);
-            }
 
             return [
+                'status' => 'pending_seeker_approval',
                 'rfq' => $rfq->fresh(['bids.workshop', 'awardedBid']),
                 'bid' => $bid,
-                'job_order' => $jobOrder,
+                'job_order' => null,
             ];
         });
     }

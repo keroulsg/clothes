@@ -87,6 +87,11 @@ class SalesService
             }
 
             $discount = isset($data['discount_amount']) ? (float) $data['discount_amount'] : 0.0;
+            if ($discount < 0) {
+                throw new InvalidArgumentException('قيمة الخصم لا يمكن أن تكون سالبة.');
+            }
+            // الخصم لا يتجاوز قيمة البضاعة والضريبة، وإلا اختل توازن قيد اليومية
+            $discount = min($discount, round($subtotal + $taxTotal, 4));
             $total = max(0, round($subtotal + $taxTotal - $discount, 4));
 
             $quotation = Quotation::create([
@@ -772,24 +777,62 @@ class SalesService
                 ProductVariant::where('tenant_id', $tenantId)->findOrFail($item['variant_id']);
             }
 
-            // حساب الإجمالي بالاعتماد على أسعار الخادم الموثقة بالفاتورة/الأمر الأصلي لمنع التلاعب المالي
-            $totalAmount = 0;
-            foreach ($data['items'] as $item) {
+            // حساب الإجمالي بالاعتماد على أسعار الخادم الموثقة بالفاتورة/الأمر الأصلي لمنع التلاعب المالي.
+            // المرتجع يعكس أيضاً الضريبة المسجلة على بنود الفاتورة وحصة البند من خصم الفاتورة،
+            // وإلا رجع العميل مبلغاً أقل من الذي دفعه وبقيت الضريبة مستحقة بالكامل على بيع مرتجع.
+            $netSalesAmount = 0.0;
+            $taxAmount = 0.0;
+            $discountAmount = 0.0;
+            $returnLines = [];
+
+            foreach ($data['items'] as $index => $item) {
                 $unitPrice = (float) $item['unit_price'];
+                $taxRate = 0.0;
+
                 if ($invoice) {
                     $invLine = $invoiceItems->firstWhere('variant_id', $item['variant_id']);
                     if ($invLine) {
                         $unitPrice = (float) $invLine->unit_price;
+                        $taxRate = (float) ($invLine->tax_rate ?? 0);
                     }
                 } elseif (!empty($order)) {
                     $orderItem = $order->items()->where('variant_id', $item['variant_id'])->first();
                     if ($orderItem) {
                         $unitPrice = (float) $orderItem->unit_price;
+                        $taxRate = (float) ($orderItem->tax_rate ?? 0);
                     }
                 }
-                $totalAmount += round((float)$item['quantity'] * $unitPrice, 4);
+
+                $qty = (float) $item['quantity'];
+                $lineSubtotal = round($qty * $unitPrice, 4);
+                $lineTax = round($lineSubtotal * ($taxRate / 100), 4);
+
+                $lineDiscount = 0.0;
+                if ($invoice && (float) $invoice->subtotal > 0 && (float) $invoice->discount_amount > 0) {
+                    $lineDiscount = round((float) $invoice->discount_amount * ($lineSubtotal / (float) $invoice->subtotal), 4);
+                }
+
+                $netSalesAmount += $lineSubtotal;
+                $taxAmount += $lineTax;
+                $discountAmount += $lineDiscount;
+
+                $returnLines[$index] = [
+                    'quantity' => $qty,
+                    'unit_price' => $unitPrice,
+                    'tax_rate' => $taxRate,
+                    'line_subtotal' => $lineSubtotal,
+                    'line_tax' => $lineTax,
+                    'line_discount' => $lineDiscount,
+                ];
             }
-            $totalAmount = round($totalAmount, 4);
+
+            $netSalesAmount = round($netSalesAmount, 4);
+            $taxAmount = round($taxAmount, 4);
+            $discountAmount = round($discountAmount, 4);
+            // لا يجوز أن يتجاوز الخصم المعكوس صافي قيمة البضاعة المرتجعة
+            $discountAmount = min($discountAmount, $netSalesAmount);
+            $revenueReversal = round($netSalesAmount - $discountAmount, 4);
+            $totalAmount = round($revenueReversal + $taxAmount, 4);
 
             $salesReturn = SalesReturn::create([
                 'tenant_id' => $tenantId,
@@ -807,21 +850,11 @@ class SalesService
                 'is_restocked' => $isRestocked,
             ]);
 
-            foreach ($data['items'] as $item) {
-                $qty = (float)$item['quantity'];
-                $price = (float)$item['unit_price'];
-                if ($invoice) {
-                    $invLine = $invoiceItems->firstWhere('variant_id', $item['variant_id']);
-                    if ($invLine) {
-                        $price = (float) $invLine->unit_price;
-                    }
-                } elseif (!empty($order)) {
-                    $orderItem = $order->items()->where('variant_id', $item['variant_id'])->first();
-                    if ($orderItem) {
-                        $price = (float) $orderItem->unit_price;
-                    }
-                }
-                $lineTotal = round($qty * $price, 4);
+            foreach ($data['items'] as $index => $item) {
+                $line = $returnLines[$index];
+                $qty = $line['quantity'];
+                $price = $line['unit_price'];
+                $lineTotal = round($line['line_subtotal'] - $line['line_discount'], 4);
 
                 $returnItem = SalesReturnItem::create([
                     'tenant_id' => $tenantId,
@@ -945,16 +978,25 @@ class SalesService
                 }
 
                 $accountingService = app(AccountingService::class);
+                $returnLinesJournal = [
+                    ['account_id' => $salesAccount->id, 'debit' => $revenueReversal, 'credit' => 0],
+                ];
+
+                // عكس ضريبة القيمة المضافة المحملة على البند المرتجع
+                if ($taxAmount > 0) {
+                    $taxAccount = $accountingService->getMappedAccount($tenantId, 'sales_tax_payable');
+                    $returnLinesJournal[] = ['account_id' => $taxAccount->id, 'debit' => $taxAmount, 'credit' => 0];
+                }
+
+                $returnLinesJournal[] = ['account_id' => $arAccount->id, 'debit' => 0, 'credit' => $totalAmount];
+
                 $accountingService->createJournalEntry([
                     'entry_number' => 'JE-SRT-' . $salesReturn->return_number,
                     'entry_date' => $salesReturn->return_date ? $salesReturn->return_date->toDateString() : now()->toDateString(),
                     'description' => 'إثبات مرتجع مبيعات وإشعار دائن للفاتورة ' . ($invoice->invoice_number ?? $salesReturn->return_number),
                     'reference_type' => 'sales_returns',
                     'reference_id' => $salesReturn->id,
-                    'lines' => [
-                        ['account_id' => $salesAccount->id, 'debit' => $totalAmount, 'credit' => 0],
-                        ['account_id' => $arAccount->id, 'debit' => 0, 'credit' => $totalAmount],
-                    ],
+                    'lines' => $returnLinesJournal,
                 ]);
             }
 
@@ -990,8 +1032,8 @@ class SalesService
                 'customer_id' => $salesReturn->customer_id,
                 'sales_invoice_id' => $salesReturn->sales_invoice_id,
                 'sales_return_id' => $salesReturn->id,
-                'subtotal' => $totalAmount,
-                'tax_amount' => 0,
+                'subtotal' => $revenueReversal,
+                'tax_amount' => $taxAmount,
                 'total_amount' => $totalAmount,
                 'status' => 'issued',
                 'credit_note_date' => $salesReturn->return_date ? $salesReturn->return_date->toDateString() : now()->toDateString(),
@@ -1270,7 +1312,9 @@ class SalesService
                     ],
                     'ip_address' => request()?->ip(),
                 ]);
-            } catch (\Throwable) {}
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Refund audit log failed', ['sales_return_id' => $salesReturn->id, 'error' => $e->getMessage()]);
+            }
 
             return [
                 'payment_voucher' => $paymentVoucher,
@@ -1740,11 +1784,10 @@ class SalesService
             $deliveryNote->total_pieces = $totalPieces;
             $deliveryNote->save();
 
-            // إثبات قيد تكلفة البضاعة المباعة COGS محاسبياً
+            // إثبات قيد تكلفة البضاعة المباعة COGS محاسبياً.
+            // فشل الترحيل يوقف التسليم بالكامل: خروج مخزون بلا قيد تكلفة يفسد قائمة الدخل.
             if (!empty($totalCogs) && $totalCogs > 0) {
-                try {
-                    app(\App\Services\AccountingService::class)->postSalesDeliveryCOGS($tenantId, $deliveryNote, $totalCogs);
-                } catch (\Throwable) {}
+                app(\App\Services\AccountingService::class)->postSalesDeliveryCOGS($tenantId, $deliveryNote, $totalCogs);
             }
 
             // فحص حالة إكمال أمر البيع
@@ -1847,11 +1890,9 @@ class SalesService
             $deliveryNote->cancellation_reason = $reason;
             $deliveryNote->save();
 
-            // إثبات عكس قيد تكلفة المبيعات محاسبياً
+            // إثبات عكس قيد تكلفة المبيعات محاسبياً؛ فشله يلغي الإلغاء كله بدل ترك أرصدة معلقة
             if ($totalReversalCogs > 0) {
-                try {
-                    app(\App\Services\AccountingService::class)->postSalesDeliveryCOGSReversal($tenantId, $deliveryNote, $totalReversalCogs);
-                } catch (\Throwable) {}
+                app(\App\Services\AccountingService::class)->postSalesDeliveryCOGSReversal($tenantId, $deliveryNote, $totalReversalCogs, $reason);
             }
 
             AuditLog::create([

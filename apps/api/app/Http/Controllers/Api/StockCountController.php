@@ -11,6 +11,7 @@ use App\Services\InventoryService;
 use App\Services\AccountingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
 
 class StockCountController extends Controller
@@ -60,12 +61,13 @@ class StockCountController extends Controller
         $tenantId = app('current_tenant_id');
 
         $validated = $request->validate([
-            'warehouse_id' => 'required|exists:warehouses,id',
+            // وجود السجل لا يكفي: المخزن والأصناف يجب أن تكون من نفس الشركة
+            'warehouse_id' => ['required', Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)],
             'count_date' => 'nullable|date',
             'notes' => 'nullable|string',
             'category' => 'nullable|string',
             'item_ids' => 'nullable|array',
-            'item_ids.*' => 'exists:inventory_items,id',
+            'item_ids.*' => [Rule::exists('inventory_items', 'id')->where('tenant_id', $tenantId)],
         ]);
 
         $warehouse = Warehouse::where('tenant_id', $tenantId)->findOrFail($validated['warehouse_id']);

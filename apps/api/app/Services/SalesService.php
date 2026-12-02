@@ -422,6 +422,10 @@ class SalesService
             $order->status = 'fulfilled';
             $order->save();
 
+            // Credit invoices must hit the ledger (Dr receivables, Cr revenue and VAT).
+            // Runs inside this transaction: if posting fails, the fulfilment rolls back too.
+            app(AccountingService::class)->postSalesInvoice($invoice);
+
             return $invoice->load('items');
         });
     }

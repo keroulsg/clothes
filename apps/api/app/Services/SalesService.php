@@ -339,6 +339,48 @@ class SalesService
                 ->where('is_active', true)
                 ->firstOrFail();
 
+            // الفاتورة تُبنى من الكميات المسلَّمة فعلاً، لا من إجمالي أمر البيع:
+            // التسليم الجزئي كان يُفوتر بكامل قيمة الأمر.
+            $invoiceSubtotal = 0.0;
+            $invoiceTax = 0.0;
+            $fulfilLines = [];
+
+            foreach ($order->items as $item) {
+                $qtyToFulfill = (float) $item->ordered_quantity - (float) $item->fulfilled_quantity;
+                if ($qtyToFulfill <= 0) {
+                    continue;
+                }
+
+                $orderedQty = (float) $item->ordered_quantity;
+                $lineSubtotal = round($qtyToFulfill * (float) $item->unit_price, 4);
+                $lineTax = $orderedQty > 0
+                    ? round((float) $item->tax_amount * ($qtyToFulfill / $orderedQty), 4)
+                    : 0.0;
+
+                $invoiceSubtotal += $lineSubtotal;
+                $invoiceTax += $lineTax;
+
+                $fulfilLines[$item->id] = [
+                    'quantity' => $qtyToFulfill,
+                    'subtotal' => $lineSubtotal,
+                    'tax' => $lineTax,
+                ];
+            }
+
+            $invoiceSubtotal = round($invoiceSubtotal, 4);
+            $invoiceTax = round($invoiceTax, 4);
+
+            // حصة هذه الفاتورة من خصم أمر البيع بنسبة قيمتها
+            $invoiceDiscount = 0.0;
+            if ((float) $order->subtotal > 0 && (float) $order->discount_amount > 0) {
+                $invoiceDiscount = round((float) $order->discount_amount * ($invoiceSubtotal / (float) $order->subtotal), 4);
+            }
+            $invoiceTotal = round(max(0, $invoiceSubtotal + $invoiceTax - $invoiceDiscount), 4);
+
+            if (empty($fulfilLines)) {
+                throw new InvalidArgumentException('لا توجد كميات متبقية للتسليم في أمر البيع هذا.');
+            }
+
             // إنشاء فاتورة المبيعات
             $invoice = SalesInvoice::create([
                 'tenant_id' => $tenantId,
@@ -350,12 +392,12 @@ class SalesService
                 'invoice_type' => 'standard',
                 'status' => 'issued',
                 'payment_method' => 'credit',
-                'subtotal' => $order->subtotal,
-                'tax_amount' => $order->tax_amount,
-                'discount_amount' => $order->discount_amount,
-                'total_amount' => $order->total_amount,
+                'subtotal' => $invoiceSubtotal,
+                'tax_amount' => $invoiceTax,
+                'discount_amount' => $invoiceDiscount,
+                'total_amount' => $invoiceTotal,
                 'paid_amount' => 0,
-                'balance_due' => $order->total_amount,
+                'balance_due' => $invoiceTotal,
                 'invoice_date' => now()->toDateString(),
                 'due_date' => now()->addDays(30)->toDateString(),
             ]);
@@ -419,8 +461,8 @@ class SalesService
                     'quantity' => $qtyToFulfill,
                     'unit_price' => $item->unit_price,
                     'tax_rate' => $item->tax_rate,
-                    'tax_amount' => $item->tax_amount,
-                    'total_price' => $item->total_price,
+                    'tax_amount' => $fulfilLines[$item->id]['tax'],
+                    'total_price' => round($fulfilLines[$item->id]['subtotal'] + $fulfilLines[$item->id]['tax'], 4),
                 ]);
             }
 

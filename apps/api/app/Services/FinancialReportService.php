@@ -607,7 +607,11 @@ class FinancialReportService
         $totalVariance = 0.0;
 
         foreach ($orders as $order) {
-            $completedPieces = max(1, (int)($order->total_completed_quantity ?: ($order->total_planned_quantity ?: 1)));
+            // لا نخترع قطعة واحدة للطلبات التي لم تُنتج شيئاً: كانت max(1, ...) تعطي
+            // تكلفة قطعة وهمية وانحرافاً مضللاً لأمر لم يخرج منه أي منتج.
+            $completedPieces = (int) ($order->total_completed_quantity ?: 0);
+            $plannedPieces = (int) ($order->total_planned_quantity ?: 0);
+            $costedPieces = $completedPieces > 0 ? $completedPieces : $plannedPieces;
 
             // 1. حساب التكلفة المعيارية (Standard Cost from BOM or Target Cost)
             $standardCostPerPiece = 0.0;
@@ -633,7 +637,7 @@ class FinancialReportService
                 $standardSource = 'garment_model_target';
             }
 
-            $standardTotalCost = round($standardCostPerPiece * $completedPieces, 4);
+            $standardTotalCost = round($standardCostPerPiece * $costedPieces, 4);
 
             // 2. حساب التكلفة الفعلية (Actual Cost from Inventory & Production Records)
             $costSheet = ProductionCostSheet::where('tenant_id', $tenantId)
@@ -661,8 +665,10 @@ class FinancialReportService
                     ->sum(DB::raw('quantity * unit_cost'));
 
                 // فحص تكلفة أجور العمالة من سجلات إنتاجية القطعة الفعلية
+                // نفس فلتر الأجور المستخدم في بطاقة التكلفة والرواتب: المعتمد والمسوّى فقط
                 $actualLaborCost = (float) PieceWorkLog::where('tenant_id', $tenantId)
                     ->where('production_order_id', $order->id)
+                    ->whereIn('status', ['approved', 'settled'])
                     ->sum('total_amount');
 
                 $tenant = \App\Models\Tenant::find($tenantId);
@@ -673,6 +679,7 @@ class FinancialReportService
             // 3. فحص تبعية المرحلة 9 لأجور العمالة ومطابقة كميات التشغيل الفعلية
             $hasPieceWorkLogs = PieceWorkLog::where('tenant_id', $tenantId)
                 ->where('production_order_id', $order->id)
+                ->whereIn('status', ['approved', 'settled'])
                 ->exists();
 
             $laborStatus = 'verified';
@@ -684,7 +691,7 @@ class FinancialReportService
             } elseif ($completedPieces > 0) {
                 $loggedPieces = (int) PieceWorkLog::where('tenant_id', $tenantId)
                     ->where('production_order_id', $order->id)
-                    ->whereIn('status', ['verified', 'approved'])
+                    ->whereIn('status', ['approved', 'settled'])
                     ->sum('completed_quantity');
 
                 if ($loggedPieces < $completedPieces && $actualLaborCost > 0) {
@@ -704,7 +711,9 @@ class FinancialReportService
                 : 0.0;
 
             $varianceCategory = 'balanced';
-            if ($laborStatus === 'incomplete_dependency_phase_09') {
+            if ($completedPieces === 0) {
+                $varianceCategory = 'no_output';
+            } elseif ($laborStatus === 'incomplete_dependency_phase_09') {
                 $varianceCategory = 'incomplete_data';
             } elseif ($costVarianceAmount > 0) {
                 $varianceCategory = 'favorable'; // وفر في تكلفة التصنيع
@@ -725,6 +734,7 @@ class FinancialReportService
                     'name' => $order->garmentModel?->name,
                 ],
                 'completed_pieces' => $completedPieces,
+                'costed_pieces' => $costedPieces,
                 'standard_source' => $standardSource,
                 'standard_cost_per_piece' => $standardCostPerPiece,
                 'standard_total_cost' => $standardTotalCost,

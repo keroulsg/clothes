@@ -882,6 +882,21 @@ class AccountingController extends Controller
         return response()->json($reconciliation);
     }
 
+
+    /**
+     * المطابقة الآلية حساسة: مالك الشركة فقط وبسبب مكتوب.
+     */
+    protected function assertOwnerWithReason(Request $request): void
+    {
+        $user = $request->user();
+        if (!$user || $user->role !== 'company_owner') {
+            abort(response()->json([
+                'error' => 'Forbidden',
+                'message' => 'المطابقة الآلية متاحة لمالك الشركة فقط.',
+            ], 403));
+        }
+    }
+
     public function reconcileInventory(): JsonResponse
     {
         $tenantId = app('current_tenant_id');
@@ -893,11 +908,30 @@ class AccountingController extends Controller
     public function autoReconcileAR(Request $request): JsonResponse
     {
         $tenantId = app('current_tenant_id');
+        // المطابقة الآلية تُنشئ قيوداً حقيقية: مالك الشركة فقط، وبسبب مكتوب، وحساب مقابل من نفس الشركة.
+        $this->assertOwnerWithReason($request);
+
         $validated = $request->validate([
             'offset_account_id' => 'nullable|uuid',
+            'reason' => 'required|string|min:10|max:500',
         ]);
 
-        $res = $this->accountingService->autoReconcileAR($tenantId, $validated['offset_account_id'] ?? null);
+        $offsetAccountId = $validated['offset_account_id'] ?? null;
+        if ($offsetAccountId) {
+            ChartOfAccount::where('tenant_id', $tenantId)->whereKey($offsetAccountId)->firstOrFail();
+        }
+
+        $res = $this->accountingService->autoReconcileAR($tenantId, $offsetAccountId);
+
+        AuditLog::create([
+            'tenant_id' => $tenantId,
+            'user_id' => auth()->id(),
+            'action' => 'accounting.auto_reconcile.ar',
+            'auditable_type' => \App\Models\Tenant::class,
+            'auditable_id' => $tenantId,
+            'new_values' => ['reason' => $validated['reason'], 'offset_account_id' => $offsetAccountId],
+            'ip_address' => $request->ip(),
+        ]);
 
         return response()->json($res);
     }
@@ -905,11 +939,30 @@ class AccountingController extends Controller
     public function autoReconcileAP(Request $request): JsonResponse
     {
         $tenantId = app('current_tenant_id');
+        // المطابقة الآلية تُنشئ قيوداً حقيقية: مالك الشركة فقط، وبسبب مكتوب، وحساب مقابل من نفس الشركة.
+        $this->assertOwnerWithReason($request);
+
         $validated = $request->validate([
             'offset_account_id' => 'nullable|uuid',
+            'reason' => 'required|string|min:10|max:500',
         ]);
 
-        $res = $this->accountingService->autoReconcileAP($tenantId, $validated['offset_account_id'] ?? null);
+        $offsetAccountId = $validated['offset_account_id'] ?? null;
+        if ($offsetAccountId) {
+            ChartOfAccount::where('tenant_id', $tenantId)->whereKey($offsetAccountId)->firstOrFail();
+        }
+
+        $res = $this->accountingService->autoReconcileAP($tenantId, $offsetAccountId);
+
+        AuditLog::create([
+            'tenant_id' => $tenantId,
+            'user_id' => auth()->id(),
+            'action' => 'accounting.auto_reconcile.ap',
+            'auditable_type' => \App\Models\Tenant::class,
+            'auditable_id' => $tenantId,
+            'new_values' => ['reason' => $validated['reason'], 'offset_account_id' => $offsetAccountId],
+            'ip_address' => $request->ip(),
+        ]);
 
         return response()->json($res);
     }
@@ -917,11 +970,30 @@ class AccountingController extends Controller
     public function autoReconcileTreasury(Request $request): JsonResponse
     {
         $tenantId = app('current_tenant_id');
+        // المطابقة الآلية تُنشئ قيوداً حقيقية: مالك الشركة فقط، وبسبب مكتوب، وحساب مقابل من نفس الشركة.
+        $this->assertOwnerWithReason($request);
+
         $validated = $request->validate([
             'offset_account_id' => 'nullable|uuid',
+            'reason' => 'required|string|min:10|max:500',
         ]);
 
-        $res = $this->accountingService->autoReconcileTreasury($tenantId, $validated['offset_account_id'] ?? null);
+        $offsetAccountId = $validated['offset_account_id'] ?? null;
+        if ($offsetAccountId) {
+            ChartOfAccount::where('tenant_id', $tenantId)->whereKey($offsetAccountId)->firstOrFail();
+        }
+
+        $res = $this->accountingService->autoReconcileTreasury($tenantId, $offsetAccountId);
+
+        AuditLog::create([
+            'tenant_id' => $tenantId,
+            'user_id' => auth()->id(),
+            'action' => 'accounting.auto_reconcile.treasury',
+            'auditable_type' => \App\Models\Tenant::class,
+            'auditable_id' => $tenantId,
+            'new_values' => ['reason' => $validated['reason'], 'offset_account_id' => $offsetAccountId],
+            'ip_address' => $request->ip(),
+        ]);
 
         return response()->json($res);
     }

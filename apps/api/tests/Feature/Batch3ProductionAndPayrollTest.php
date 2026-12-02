@@ -1059,4 +1059,103 @@ class Batch3ProductionAndPayrollTest extends TestCase
         $this->assertEquals('settled', $carry->fresh()->status);
     }
 
+
+    /**
+     * لا تُقفل حزمة كمنتج تام قبل فحص جودة نهائي معتمد.
+     */
+    public function test_bundle_cannot_complete_without_a_passed_quality_inspection(): void
+    {
+        $employee = Employee::create([
+            'tenant_id' => $this->tenantA->id,
+            'branch_id' => $this->branchA->id,
+            'employee_code' => 'EMP-QC-01',
+            'name' => 'عامل فحص',
+            'department' => 'quality',
+            'job_title' => 'فاحص جودة',
+            'pay_type' => 'fixed_salary',
+            'is_active' => true,
+        ]);
+
+        app(\App\Services\ProductionService::class)->ensureDefaultStages($this->tenantA->id);
+
+        $prod = ProductionOrder::create([
+            'tenant_id' => $this->tenantA->id,
+            'branch_id' => $this->branchA->id,
+            'order_number' => 'PO-QC-GATE',
+            'garment_model_id' => $this->modelA->id,
+            'planned_start_date' => date('Y-m-d'),
+            'target_delivery_date' => date('Y-m-d', strtotime('+7 days')),
+            'total_planned_quantity' => 10,
+            'status' => 'approved',
+        ]);
+
+        $cut = CuttingOrder::create([
+            'tenant_id' => $this->tenantA->id,
+            'production_order_id' => $prod->id,
+            'warehouse_id' => $this->warehouseA->id,
+            'cutting_order_number' => 'CUT-QC-GATE',
+            'table_number' => 'Table-2',
+            'lay_length_meters' => 1.0,
+            'layers_count' => 10,
+            'total_cut_pieces' => 10,
+            'status' => 'cut_completed',
+        ]);
+
+        $bundle = CuttingBundle::create([
+            'tenant_id' => $this->tenantA->id,
+            'cutting_order_id' => $cut->id,
+            'production_order_id' => $prod->id,
+            'bundle_code' => 'BND-QC-GATE-01',
+            'bundle_number' => 1,
+            'color_id' => $this->colorBlue->id,
+            'size_id' => $this->sizeM->id,
+            'quantity' => 10,
+            'current_stage_code' => 'packing',
+            'status' => 'active',
+        ]);
+
+        // بدون فحص جودة: الرفض
+        $blocked = $this->withHeader('Authorization', "Bearer {$this->tokenProdA}")
+            ->postJson("/api/v1/bundles/{$bundle->id}/transfer", [
+                'to_stage_code' => 'completed',
+                'input_quantity' => 10,
+                'output_accepted_quantity' => 10,
+                'output_rejected_quantity' => 0,
+                'rework_quantity' => 0,
+                'scrap_quantity' => 0,
+                'employee_id' => $employee->id,
+            ]);
+
+        $blocked->assertStatus(422)->assertJsonPath('success', false);
+        $this->assertStringContainsString('فحص جودة', $blocked->json('message'));
+
+        // بعد تسجيل فحص ناجح: يُسمح بالإقفال
+        QualityInspection::create([
+            'tenant_id' => $this->tenantA->id,
+            'inspection_number' => 'QC-GATE-01',
+            'production_order_id' => $prod->id,
+            'cutting_bundle_id' => $bundle->id,
+            'inspector_name' => 'فاحص الجودة',
+            'inspection_type' => 'final_audit',
+            'inspected_quantity' => 10,
+            'passed_quantity' => 10,
+            'rejected_quantity' => 0,
+            'rework_quantity' => 0,
+            'decision' => 'passed',
+        ]);
+
+        $allowed = $this->withHeader('Authorization', "Bearer {$this->tokenProdA}")
+            ->postJson("/api/v1/bundles/{$bundle->id}/transfer", [
+                'to_stage_code' => 'completed',
+                'input_quantity' => 10,
+                'output_accepted_quantity' => 10,
+                'output_rejected_quantity' => 0,
+                'rework_quantity' => 0,
+                'scrap_quantity' => 0,
+                'employee_id' => $employee->id,
+            ]);
+
+        $allowed->assertStatus(200)->assertJsonPath('success', true);
+    }
+
 }

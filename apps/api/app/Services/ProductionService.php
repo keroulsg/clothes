@@ -1209,6 +1209,19 @@ class ProductionService
                 $bundle->assigned_employee_id = $operationData['employee_id'];
             }
 
+            // لا تُقفل الحزمة كمنتج تام قبل فحص جودة نهائي معتمد: كان نقل المرحلة إلى
+            // 'completed' يتجاوز الفحص تماماً ويُدخل بضاعة غير مفحوصة إلى عدّاد الإنتاج التام.
+            if ($toStageCode === 'completed') {
+                $passedInspection = QualityInspection::where('tenant_id', $contextTenantId)
+                    ->where('cutting_bundle_id', $bundle->id)
+                    ->where('decision', 'passed')
+                    ->exists();
+
+                if (!$passedInspection) {
+                    throw new InvalidArgumentException("لا يمكن إقفال الحزمة ({$bundle->bundle_code}) كمنتج تام قبل تسجيل فحص جودة نهائي معتمد لها.");
+                }
+            }
+
             if (in_array($toStageCode, ['packing', 'completed'], true)) {
                 $bundle->completion_date = now()->toDateString();
                 if ($toStageCode === 'completed' && $acceptedQty > 0) {

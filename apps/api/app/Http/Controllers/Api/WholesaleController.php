@@ -75,7 +75,7 @@ class WholesaleController extends Controller
             'contact_person' => 'required|string|max:255',
             'phone' => 'required|string|max:50',
             'email' => 'required|email|max:255',
-            'password' => 'required|string|min:6',
+            'password' => 'required|string|min:8',
             'tax_id' => 'nullable|string|max:100',
             'commercial_registry' => 'nullable|string|max:100',
             'commercial_register' => 'nullable|string|max:100',

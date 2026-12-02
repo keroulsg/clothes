@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
 class AuthController extends Controller
@@ -24,6 +25,16 @@ class AuthController extends Controller
         ]);
 
         $email = strtolower(trim($validated['email']));
+
+        // حد لكل بريد حتى لا تُستخدم النقطة لإغراق بريد المستخدم برسائل
+        if (RateLimiter::tooManyAttempts('password-reset-request:' . $email, 3)) {
+            return response()->json([
+                'error' => 'TooManyRequests',
+                'message' => 'تم طلب رمز استعادة أكثر من مرة. يرجى الانتظار قبل المحاولة مجدداً.',
+            ], 429);
+        }
+        RateLimiter::hit('password-reset-request:' . $email, 3600);
+
         $user = User::where('email', $email)->first();
 
         // Safe Response: Don't reveal whether user exists (OWASP standard)
@@ -53,8 +64,8 @@ class AuthController extends Controller
             'status' => 'sent',
         ];
 
-        // For local / test / debug environments, return token for frictionless verification
-        if (config('app.debug') || app()->environment('local', 'testing')) {
+        // إرجاع الرمز في بيئة التطوير والاختبار فقط، ولا يُعاد أبداً في الإنتاج حتى لو كان APP_DEBUG مفعلاً
+        if (app()->environment('local', 'testing')) {
             $response['debug_token'] = $token;
             $response['debug_email'] = $email;
         }
@@ -74,6 +85,16 @@ class AuthController extends Controller
         ]);
 
         $email = strtolower(trim($validated['email']));
+
+        // منع تخمين رمز الاستعادة (6 أرقام) عبر محاولات غير محدودة
+        $attemptKey = 'password-reset-attempt:' . $email;
+        if (RateLimiter::tooManyAttempts($attemptKey, 10)) {
+            return response()->json([
+                'error' => 'TooManyRequests',
+                'message' => 'تم تجاوز عدد محاولات إدخال الرمز. يرجى طلب رمز جديد بعد قليل.',
+            ], 429);
+        }
+
         $record = DB::table('password_reset_tokens')->where('email', $email)->first();
 
         if (!$record) {
@@ -95,6 +116,7 @@ class AuthController extends Controller
 
         // Verify token against hash
         if (!Hash::check($validated['token'], $record->token)) {
+            RateLimiter::hit($attemptKey, 900);
             return response()->json([
                 'error' => 'InvalidResetToken',
                 'message' => 'رمز استعادة كلمة المرور غير صحيح.',
@@ -114,6 +136,7 @@ class AuthController extends Controller
         $user->save();
 
         // Invalidate single-use token immediately
+        RateLimiter::clear($attemptKey);
         DB::table('password_reset_tokens')->where('email', $email)->delete();
 
         // Revoke all existing tokens for security

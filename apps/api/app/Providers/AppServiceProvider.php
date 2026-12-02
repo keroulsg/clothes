@@ -24,12 +24,19 @@ class AppServiceProvider extends ServiceProvider
     {
         // 1. حماية نقاط الدخول والمصادقة من محاولات التخمين (Auth Brute-force protection)
         RateLimiter::for('auth', function (Request $request) {
-            return Limit::perMinute(10)->by($request->ip())->response(function (Request $request, array $headers) {
+            $email = strtolower(trim((string) $request->input('email', '')));
+            $tooMany = function (Request $request, array $headers) {
                 return response()->json([
                     'error' => 'TooManyRequests',
                     'message' => 'تم تجاوز الحد المسموح لمحاولات تسجيل الدخول. يرجى الانتظار دقيقة والمحاولة مرة أخرى.',
                 ], 429, $headers);
-            });
+            };
+
+            return [
+                Limit::perMinute(10)->by($request->ip())->response($tooMany),
+                // حد لكل بريد إلكتروني حتى لا يستفيد المهاجم من تغيير عنوان IP
+                Limit::perMinute(5)->by('auth-email:' . $email)->response($tooMany),
+            ];
         });
 
         // 2. تصفح المتجر الإلكتروني العام وتتبع الطلبات (Public Storefront)

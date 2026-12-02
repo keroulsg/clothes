@@ -35,7 +35,7 @@ class AppServiceProvider extends ServiceProvider
             return [
                 Limit::perMinute(10)->by($request->ip())->response($tooMany),
                 // حد لكل بريد إلكتروني حتى لا يستفيد المهاجم من تغيير عنوان IP
-                Limit::perMinute(5)->by('auth-email:' . $email)->response($tooMany),
+                Limit::perMinute(10)->by('auth-email:' . $email)->response($tooMany),
             ];
         });
 

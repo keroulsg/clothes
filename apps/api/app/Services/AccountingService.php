@@ -584,7 +584,9 @@ class AccountingService
                     'new_values' => ['status' => 'reversed', 'reversal_entry_id' => $reversalEntry->id, 'reason' => $reversalReason],
                     'ip_address' => request()->ip(),
                 ]);
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Journal reversal audit log failed', ['journal_entry_id' => $originalEntry->id, 'error' => $e->getMessage()]);
+            }
 
             return $reversalEntry->load('lines.account');
         });
@@ -810,7 +812,9 @@ class AccountingService
                     'new_values' => ['status' => 'closed'],
                     'ip_address' => request()->ip(),
                 ]);
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Fiscal period audit log failed', ['fiscal_period_id' => $period->id, 'error' => $e->getMessage()]);
+            }
 
             return $period;
         });
@@ -860,7 +864,9 @@ class AccountingService
                     'new_values' => ['status' => 'open', 'reopening_reason' => trim($reason)],
                     'ip_address' => request()->ip(),
                 ]);
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Fiscal period audit log failed', ['fiscal_period_id' => $period->id, 'error' => $e->getMessage()]);
+            }
 
             return $period;
         });
@@ -1116,6 +1122,26 @@ class AccountingService
             ];
         }
 
+        // تكلفة المبيعات: تُرحَّل تكلفة المخزون الذي خرج فعلياً لهذه الفاتورة/أمر البيع،
+        // بنفس طريقة نقطة البيع، وإلا بقي رصيد المخزون الدفتري بلا مقابل في قائمة الدخل.
+        $cogsAmount = $this->resolveInvoiceCogs($invoice);
+        if ($cogsAmount > 0) {
+            $cogsAccount = $this->getMappedAccount($tenantId, 'cogs');
+            $inventoryAccount = $this->getMappedAccount($tenantId, 'finished_goods_inventory');
+            $lines[] = [
+                'account_id' => $cogsAccount->id,
+                'debit' => $cogsAmount,
+                'credit' => 0,
+                'description' => "تكلفة مبيعات الفاتورة رقم {$invoice->invoice_number}",
+            ];
+            $lines[] = [
+                'account_id' => $inventoryAccount->id,
+                'debit' => 0,
+                'credit' => $cogsAmount,
+                'description' => "تخفيض مخزون المنتج التام عن الفاتورة رقم {$invoice->invoice_number}",
+            ];
+        }
+
         return $this->createJournalEntry([
             'tenant_id' => $tenantId,
             'entry_number' => 'JE-INV-' . $invoice->invoice_number,
@@ -1125,6 +1151,34 @@ class AccountingService
             'description' => "قيد استحقاق مبيعات فاتورة رقم {$invoice->invoice_number}",
             'lines' => $lines,
         ]);
+    }
+
+    /**
+     * تكلفة المبيعات الفعلية للفاتورة: من حركات الصرف المخزني المسجلة بالتكلفة وقت الصرف.
+     * تُفضَّل حركات الفاتورة نفسها، وإلا حركات أمر البيع المرتبط بها، حتى لا تُحتسب مرتين.
+     */
+    private function resolveInvoiceCogs(SalesInvoice $invoice): float
+    {
+        $scopes = [['sales_invoices', $invoice->id]];
+        if ($invoice->sales_order_id) {
+            $scopes[] = ['sales_orders', $invoice->sales_order_id];
+        }
+
+        foreach ($scopes as [$referenceType, $referenceId]) {
+            $total = (float) DB::table('inventory_transactions')
+                ->where('tenant_id', $invoice->tenant_id)
+                ->where('reference_type', $referenceType)
+                ->where('reference_id', $referenceId)
+                ->where('direction', 'OUT')
+                ->whereIn('transaction_type', ['sales_delivery', 'pos_sale'])
+                ->sum(DB::raw('quantity * unit_cost'));
+
+            if (round($total, 4) > 0) {
+                return round($total, 4);
+            }
+        }
+
+        return 0.0;
     }
 
     /**
@@ -1366,20 +1420,23 @@ class AccountingService
             $totalCost = round($materialsCost + $laborCost + $subcontractCost + $overheadCost, 4);
 
             // 4. احتساب القطع السليمة المقبولة واستيعاب تكلفة الهالك
-            $scrappedPieces = (int)DB::table('cutting_bundles')
+            // الهالك يُقرأ من عدّاد أمر الإنتاج: كمية الحزمة تُنقص عند الهالك،
+            // فجمع كميات الحزم الملغاة كان يعطي صفراً دائماً ويرفع تكلفة القطعة.
+            // الأوامر القديمة التي لا تحمل عدّاداً تعود إلى جمع الحزم والمحاضر.
+            $scrapCounter = (int) ($order->total_scrapped_quantity ?? 0);
+            $legacyScrap = (int) DB::table('cutting_bundles')
                 ->where('tenant_id', $tenantId)
                 ->where('production_order_id', $order->id)
                 ->where('status', 'scrapped')
-                ->sum('quantity');
+                ->sum('quantity')
+                + (int) DB::table('quality_inspections')
+                    ->where('tenant_id', $tenantId)
+                    ->where('production_order_id', $order->id)
+                    ->whereNull('cutting_bundle_id')
+                    ->where('decision', 'rejected')
+                    ->sum('rejected_quantity');
 
-            $qualityScrapPieces = (int)DB::table('quality_inspections')
-                ->where('tenant_id', $tenantId)
-                ->where('production_order_id', $order->id)
-                ->whereNull('cutting_bundle_id')
-                ->where('decision', 'rejected')
-                ->sum('rejected_quantity');
-
-            $totalScrap = $scrappedPieces + $qualityScrapPieces;
+            $totalScrap = max($scrapCounter, $legacyScrap);
 
             $rawPieces = (int)($order->total_completed_quantity ?: ($order->total_planned_quantity ?: ($order->total_quantity ?? 0)));
             $acceptedPieces = $rawPieces - $totalScrap;
@@ -1445,7 +1502,9 @@ class AccountingService
                     ],
                     'ip_address' => request()->ip(),
                 ]);
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Cost sheet audit log failed', ['cost_sheet_id' => $costSheet->id, 'error' => $e->getMessage()]);
+            }
 
             return $costSheet->load(['productionOrder', 'garmentModel']);
         });

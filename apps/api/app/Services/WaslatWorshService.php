@@ -380,6 +380,16 @@ class WaslatWorshService
             throw new InvalidArgumentException("نوع الملف غير مصرح به ({$ext}). الصيغ المسموحة: " . implode(', ', $allowedExtensions));
         }
 
+        // The extension is client-controlled: for types we can sniff, the real content must match it.
+        $sniffed = (string) $file->getMimeType();
+        $expectedMimes = [
+            'jpg' => ['image/jpeg'], 'jpeg' => ['image/jpeg'], 'png' => ['image/png'],
+            'webp' => ['image/webp'], 'pdf' => ['application/pdf'], 'zip' => ['application/zip', 'application/x-zip-compressed'],
+        ];
+        if (isset($expectedMimes[$ext]) && !in_array($sniffed, $expectedMimes[$ext], true)) {
+            throw new InvalidArgumentException('محتوى الملف لا يطابق امتداده.');
+        }
+
         // الحجم الأقصى 10 ميجابايت
         if ($file->getSize() > 10 * 1024 * 1024) {
             throw new InvalidArgumentException('حجم الملف يتجاوز الحد الأقصى المسموح (10 ميجابايت).');

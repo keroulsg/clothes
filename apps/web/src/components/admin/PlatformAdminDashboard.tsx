@@ -153,6 +153,8 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
   // Metrics State
   const [metrics, setMetrics] = useState<any>(null);
+  // لا نعرض أرقاماً وهمية عند فشل الـ API: المنصة تُدار بقرارات مبنية على هذه المؤشرات
+  const [overviewError, setOverviewError] = useState<string | null>(null);
   const [saasMetrics, setSaasMetrics] = useState<any>(null);
   const [recentAudits, setRecentAudits] = useState<any[]>([]);
   const [isOverviewLoading, setIsOverviewLoading] = useState(false);
@@ -631,21 +633,9 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
   const loadOverview = async () => {
     if (!metrics) setIsOverviewLoading(true);
     if (!api.isAuthenticated()) {
-      setMetrics({
-        total_tenants: 12,
-        active_tenants: 9,
-        trial_tenants: 2,
-        suspended_tenants: 1,
-        total_mrr: 48500,
-        currency: isAr ? 'ج.م' : 'EGP',
-        total_users: 64,
-        active_orders: 142,
-      });
-      setRecentAudits([
-        { id: 1, action: 'tenant.created', actor: 'admin@garmentos.com', details: 'إنشاء حساب مصنع النيل لملابس الأطفال', created_at: new Date(Date.now() - 2 * 3600000).toISOString() },
-        { id: 2, action: 'subscription.upgraded', actor: 'admin@garmentos.com', details: 'ترقية باقة مصنع الدلتا إلى Enterprise', created_at: new Date(Date.now() - 5 * 3600000).toISOString() },
-        { id: 3, action: 'domain.verified', actor: 'system@garmentos.cloud', details: 'تحقق نطاق nile.garmentos.cloud', created_at: new Date(Date.now() - 24 * 3600000).toISOString() },
-      ]);
+      setMetrics(null);
+      setRecentAudits([]);
+      setOverviewError(isAr ? 'يلزم تسجيل الدخول بحساب مشرف منصة لعرض المؤشرات.' : 'Sign in with a platform admin account to see these metrics.');
       setIsOverviewLoading(false);
       return;
     }
@@ -659,36 +649,15 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
         setMetrics(res.value.metrics);
         setRecentAudits(res.value.recent_audits || []);
       } else {
-        setMetrics({
-          total_tenants: 6,
-          active_tenants: 6,
-          active_subscribers: 6,
-          pending_tenants: 0,
-          pending_payment_reviews: 0,
-          pending_revenue: 0,
-          verified_revenue: 11500,
-          total_users: 18,
-          currency: isAr ? 'ج.م' : 'EGP',
-          tier_counts: { starter: 1, professional: 1, enterprise: 3 },
-          suspended_tenants: 0,
-        });
-        setRecentAudits([
-          { action: 'subscription_payment_approved', user: { name: 'QA Platform Super Admin' }, ip_address: '127.0.0.1', created_at: '2026-11-21T15:56:19Z' },
-          { action: 'subscription_payment_approved', user: { name: 'Super Admin' }, ip_address: '127.0.0.1', created_at: '2026-11-19T17:02:08Z' },
-          { action: 'platform_payment_settings_updated', user: { name: 'مدير عام المنصة' }, ip_address: '127.0.0.1', created_at: '2026-11-18T14:51:39Z' },
-        ]);
+        setMetrics(null);
+        setRecentAudits([]);
+        setOverviewError(isAr ? 'تعذر تحميل مؤشرات المنصة من الخادم. لا تُعرض أي أرقام بديلة؛ أعد المحاولة.' : 'Could not load platform metrics from the server. No substitute numbers are shown; try again.');
       }
 
       if (saasRes.status === 'fulfilled' && saasRes.value) {
         setSaasMetrics(saasRes.value);
       } else {
-        setSaasMetrics({
-          total_erp_subscribers: 5,
-          total_waslat_subscribers: 1,
-          monthly_approved_revenue: 11500,
-          pending_payments_count: 0,
-          pending_payments_amount: 0,
-        });
+        setSaasMetrics(null);
       }
 
       if (invRes.status === 'fulfilled' && invRes.value?.data && invRes.value.data.length > 0) {
@@ -2205,6 +2174,11 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
               </div>
             ) : metrics ? (
               <>
+                {overviewError && (
+                  <div className="mb-4 p-4 rounded-2xl bg-rose-500/10 border-2 border-rose-500/30 text-rose-800 dark:text-rose-200 text-sm font-semibold">
+                    {overviewError}
+                  </div>
+                )}
                 {/* Financial Alert for Pending Approvals */}
                 {(metrics.pending_payment_reviews ?? 0) > 0 && (
                   <div className="p-4 rounded-2xl bg-amber-500/10 border-2 border-amber-500/30 text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">

@@ -58,7 +58,10 @@ class HrController extends Controller
             $query->where('is_active', filter_var($request->query('is_active'), FILTER_VALIDATE_BOOLEAN));
         }
 
-        $employees = $query->latest()->paginate(20);
+        $perPage = (int) $request->query('per_page', 20);
+        $perPage = max(1, min($perPage, 500));
+
+        $employees = $query->latest()->paginate($perPage);
 
         return response()->json($employees);
     }

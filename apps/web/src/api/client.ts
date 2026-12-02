@@ -1974,12 +1974,13 @@ class ApiClient {
 
   // --- HR & Payroll Endpoints ---
   public hr = {
-    getEmployees: async (page = 1, params: { search?: string; department?: string; pay_type?: string; is_active?: boolean } = {}): Promise<PaginatedResponse<any>> => {
+    getEmployees: async (page = 1, params: { search?: string; department?: string; pay_type?: string; is_active?: boolean; per_page?: number } = {}): Promise<PaginatedResponse<any>> => {
       const searchParams = new URLSearchParams({ page: page.toString() });
       if (params.search) searchParams.append('search', params.search);
       if (params.department && params.department !== 'all') searchParams.append('department', params.department);
       if (params.pay_type && params.pay_type !== 'all') searchParams.append('pay_type', params.pay_type);
       if (params.is_active !== undefined) searchParams.append('is_active', params.is_active.toString());
+      if (params.per_page) searchParams.append('per_page', params.per_page.toString());
       return this.request(`/hr/employees?${searchParams.toString()}`);
     },
     getEmployee: async (id: string): Promise<any> => {

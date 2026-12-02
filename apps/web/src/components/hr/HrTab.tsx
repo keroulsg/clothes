@@ -45,6 +45,7 @@ import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import { Pagination } from '../ui/Pagination';
+import { useCan } from '../../lib/permissions';
 import { api } from '../../api/client';
 import { PrintWorkerPayslipModal } from './PrintWorkerPayslipModal';
 import type {
@@ -64,6 +65,7 @@ interface HrTabProps {
 
 export const HrTab: React.FC<HrTabProps> = ({ lang }) => {
   const isAr = lang === 'ar';
+  const can = useCan();
   const [activeSubTab, setActiveSubTab] = useState<
     'employees' | 'attendance' | 'worklogs' | 'adjustments' | 'defects' | 'piecerates' | 'payrolls'
   >('employees');
@@ -92,6 +94,9 @@ export const HrTab: React.FC<HrTabProps> = ({ lang }) => {
 
   // Entities state
   const [employees, setEmployees] = useState<Employee[]>([]);
+  // قائمة كاملة منفصلة لاختيار العامل داخل النوافذ، لأن جدول العمال أصبح مرقّماً على الخادم
+  const [pickerEmployees, setPickerEmployees] = useState<Employee[]>([]);
+  const [employeeMeta, setEmployeeMeta] = useState({ current_page: 1, last_page: 1, total: 0 });
   const [pieceRates, setPieceRates] = useState<PieceRate[]>([]);
   const [workLogs, setWorkLogs] = useState<PieceWorkLog[]>([]);
   const [payrolls, setPayrolls] = useState<Payroll[]>([]);
@@ -247,8 +252,9 @@ export const HrTab: React.FC<HrTabProps> = ({ lang }) => {
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const [empRes, prRes, logsRes, payrollsRes, defectsRes, attRes, adjRes, modelsRes] = await Promise.allSettled([
-        api.hr.getEmployees(1, { search: employeeSearch, department: employeeDeptFilter, pay_type: employeePayTypeFilter }),
+      const [empRes, pickRes, prRes, logsRes, payrollsRes, defectsRes, attRes, adjRes, modelsRes] = await Promise.allSettled([
+        api.hr.getEmployees(empPage, { search: employeeSearch, department: employeeDeptFilter, pay_type: employeePayTypeFilter, per_page: ITEMS_PER_PAGE }),
+        api.hr.getEmployees(1, { per_page: 500 }),
         api.hr.getPieceRates(1),
         api.hr.getPieceWorkLogs(1),
         api.hr.getPayrolls(1),
@@ -260,6 +266,14 @@ export const HrTab: React.FC<HrTabProps> = ({ lang }) => {
 
       if (empRes.status === 'fulfilled' && empRes.value?.data) {
         setEmployees(empRes.value.data);
+        setEmployeeMeta({
+          current_page: empRes.value.current_page ?? empPage,
+          last_page: empRes.value.last_page ?? 1,
+          total: empRes.value.total ?? empRes.value.data.length,
+        });
+      }
+      if (pickRes.status === 'fulfilled' && pickRes.value?.data) {
+        setPickerEmployees(pickRes.value.data);
       }
       if (prRes.status === 'fulfilled' && prRes.value?.data) {
         setPieceRates(prRes.value.data);
@@ -286,7 +300,7 @@ export const HrTab: React.FC<HrTabProps> = ({ lang }) => {
 
       // أي قسم فشل جلبه كان يُبتلع بصمت ويظهر كأنه فارغ؛ نُسمّي الأقسام التي تعذّر تحميلها.
       const failedSections = [
-        empRes.status === 'rejected' ? (isAr ? 'سجل العمال' : 'employees') : null,
+        empRes.status === 'rejected' || pickRes.status === 'rejected' ? (isAr ? 'سجل العمال' : 'employees') : null,
         prRes.status === 'rejected' ? (isAr ? 'أسعار القطع' : 'piece rates') : null,
         logsRes.status === 'rejected' ? (isAr ? 'سجل الإنتاج بالقطعة' : 'piece work logs') : null,
         payrollsRes.status === 'rejected' ? (isAr ? 'مسيرات الرواتب' : 'payrolls') : null,
@@ -311,7 +325,7 @@ export const HrTab: React.FC<HrTabProps> = ({ lang }) => {
 
   useEffect(() => {
     loadHrData();
-  }, [attendanceDateFilter]);
+  }, [attendanceDateFilter, empPage, employeeSearch, employeeDeptFilter, employeePayTypeFilter]);
 
   useEffect(() => {
     if (employees.length > 0) {
@@ -1093,7 +1107,7 @@ export const HrTab: React.FC<HrTabProps> = ({ lang }) => {
   // Metrics & Calculations
   const pendingDefectCount = defectAdjustments.filter((d) => d.status === 'pending_approval').length;
   const pendingAdjustmentsCount = adjustments.filter((a) => a.status === 'pending' || a.status === 'pending_approval').length;
-  const totalEmployeesCount = employees.length;
+  const totalEmployeesCount = employeeMeta.total || employees.length;
   const activeEmployeesCount = employees.filter((e) => e.is_active).length;
   const presentCount = attendances.filter((a) => a.status === 'present').length;
   const lateCount = attendances.filter((a) => a.status === 'late').length;
@@ -1120,10 +1134,8 @@ export const HrTab: React.FC<HrTabProps> = ({ lang }) => {
   }, [employees, employeeSearch, employeeDeptFilter, employeePayTypeFilter]);
 
   // Paginated collections for each of the 7 module tabs
-  const paginatedEmployees = useMemo(() => {
-    const start = (empPage - 1) * ITEMS_PER_PAGE;
-    return filteredEmployees.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredEmployees, empPage]);
+  // الصفحة تأتي مقصوصة من الخادم بالفعل؛ لا نقطعها مرة ثانية وإلا ظهرت فارغة
+  const paginatedEmployees = filteredEmployees;
 
   const paginatedAttendances = useMemo(() => {
     const start = (attPage - 1) * ITEMS_PER_PAGE;
@@ -1342,23 +1354,27 @@ export const HrTab: React.FC<HrTabProps> = ({ lang }) => {
               <span>{isAr ? '+ تسجيل حضور' : '+ Attendance'}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setIsAdjustmentModalOpen(true)}
-              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold transition-all flex items-center gap-1.5 backdrop-blur-md"
-            >
-              <DollarSign className="w-4 h-4 text-amber-400" />
-              <span>{isAr ? '+ سلفة / مكافأة' : '+ Adjustment'}</span>
-            </button>
+            {can('hr.adjustments.create') && (
+              <button
+                type="button"
+                onClick={() => setIsAdjustmentModalOpen(true)}
+                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold transition-all flex items-center gap-1.5 backdrop-blur-md"
+              >
+                <DollarSign className="w-4 h-4 text-amber-400" />
+                <span>{isAr ? '+ سلفة / مكافأة' : '+ Adjustment'}</span>
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => setIsPayrollModalOpen(true)}
-              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold transition-all flex items-center gap-1.5 backdrop-blur-md"
-            >
-              <Calculator className="w-4 h-4 text-[#ff8ba0]" />
-              <span>{isAr ? '+ مسير رواتب' : '+ Payroll'}</span>
-            </button>
+            {can('hr.payroll.manage') && (
+              <button
+                type="button"
+                onClick={() => setIsPayrollModalOpen(true)}
+                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold transition-all flex items-center gap-1.5 backdrop-blur-md"
+              >
+                <Calculator className="w-4 h-4 text-[#ff8ba0]" />
+                <span>{isAr ? '+ مسير رواتب' : '+ Payroll'}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -2773,17 +2789,19 @@ export const HrTab: React.FC<HrTabProps> = ({ lang }) => {
               <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                 {filteredEmployees.length} {isAr ? 'عامل معروض' : 'workers'}
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  resetEmployeeForm();
-                  setIsEmployeeModalOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 shadow-2xs transition-all cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{isAr ? 'عامل جديد' : 'New Worker'}</span>
-              </button>
+              {can('hr.employees.manage') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetEmployeeForm();
+                    setIsEmployeeModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 shadow-2xs transition-all cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{isAr ? 'عامل جديد' : 'New Worker'}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -2958,6 +2976,7 @@ export const HrTab: React.FC<HrTabProps> = ({ lang }) => {
                             </button>
 
                             {/* 5. Delete or Archive Worker */}
+                            {can('hr.employees.manage') && (
                             <button
                               type="button"
                               onClick={() => handleDeleteEmployee(emp)}
@@ -2966,6 +2985,7 @@ export const HrTab: React.FC<HrTabProps> = ({ lang }) => {
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -2975,9 +2995,9 @@ export const HrTab: React.FC<HrTabProps> = ({ lang }) => {
               </table>
             </div>
             <Pagination
-              currentPage={empPage}
-              totalPages={Math.ceil(filteredEmployees.length / ITEMS_PER_PAGE) || 1}
-              totalItems={filteredEmployees.length}
+              currentPage={employeeMeta.current_page}
+              totalPages={employeeMeta.last_page}
+              totalItems={employeeMeta.total}
               perPage={ITEMS_PER_PAGE}
               onPageChange={setEmpPage}
               isAr={isAr}
@@ -4722,7 +4742,7 @@ export const HrTab: React.FC<HrTabProps> = ({ lang }) => {
               onChange={(e) => setAttEmployeeId(e.target.value)}
               className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
             >
-              {employees.map((e) => (
+              {pickerEmployees.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.employee_code} - {e.name} ({e.department})
                 </option>
@@ -5117,7 +5137,7 @@ export const HrTab: React.FC<HrTabProps> = ({ lang }) => {
               onChange={(e) => setAdjEmployeeId(e.target.value)}
               className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
             >
-              {employees.map((e) => (
+              {pickerEmployees.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.employee_code} - {e.name} ({e.department})
                 </option>
@@ -5708,7 +5728,7 @@ export const HrTab: React.FC<HrTabProps> = ({ lang }) => {
               onChange={(e) => setSelectedEmp(e.target.value)}
               className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
             >
-              {employees.map((e) => (
+              {pickerEmployees.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.employee_code} - {e.name} ({e.department})
                 </option>
@@ -5815,7 +5835,7 @@ export const HrTab: React.FC<HrTabProps> = ({ lang }) => {
               onChange={(e) => setDefectEmpId(e.target.value)}
               className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
             >
-              {employees.map((e) => (
+              {pickerEmployees.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.employee_code} - {e.name} ({e.department})
                 </option>

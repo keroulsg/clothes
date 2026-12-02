@@ -589,6 +589,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/waslat-worsh/rfqs/{id}/attachments', [\App\Http\Controllers\Api\WaslatWorshController::class, 'uploadAttachment']);
             Route::delete('/waslat-worsh/rfqs/{id}/attachments/{attachmentId}', [\App\Http\Controllers\Api\WaslatWorshController::class, 'deleteAttachment']);
             Route::post('/waslat-worsh/rfqs/{id}/bids/{bidId}/accept', [\App\Http\Controllers\Api\WaslatWorshController::class, 'acceptBid']);
+            Route::post('/waslat-worsh/rfqs/{id}/bids/{bidId}/reject', [\App\Http\Controllers\Api\WaslatWorshController::class, 'rejectDirectOffer']);
             Route::patch('/waslat-worsh/rfqs/{id}/operation-status', [\App\Http\Controllers\Api\WaslatWorshController::class, 'updateOperationStatus']);
             Route::post('/waslat-worsh/reviews', [\App\Http\Controllers\Api\WaslatWorshController::class, 'storeReview']);
         });

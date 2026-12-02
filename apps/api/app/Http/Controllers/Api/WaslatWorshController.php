@@ -419,6 +419,24 @@ class WaslatWorshController extends Controller
     }
 
     /**
+     * رفض عرض مباشر (VIP) معلق من قبل طالب الخدمة
+     */
+    public function rejectDirectOffer(Request $request, string $id, string $bidId): JsonResponse
+    {
+        $tenantId = app('current_tenant_id');
+
+        try {
+            $this->waslatService->rejectDirectOffer($id, $bidId, $tenantId);
+        } catch (InvalidArgumentException $e) {
+            return response()->json([
+                'message' => \App\Support\SafeExceptionMessage::for($e),
+            ], 422);
+        }
+
+        return response()->json(['message' => 'تم رفض العرض المباشر وبقي الطلب منشوراً.']);
+    }
+
+    /**
      * قبول مباشر للطلب من قبل مصنع Enterprise VIP (Direct Acceptance)
      */
     public function directAccept(Request $request, string $id): JsonResponse

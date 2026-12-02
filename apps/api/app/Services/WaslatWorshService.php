@@ -1111,6 +1111,32 @@ class WaslatWorshService
     }
 
     /**
+     * رفض طالب الخدمة لعرض مباشر (VIP) معلق: يبقى الطلب منشوراً ولا ينشأ أي أمر تشغيل أو عمولة
+     */
+    public function rejectDirectOffer(string $rfqId, string $bidId, string $seekerTenantId): bool
+    {
+        return DB::transaction(function () use ($rfqId, $bidId, $seekerTenantId) {
+            $rfq = Rfq::withoutGlobalScopes()->where('tenant_id', $seekerTenantId)->lockForUpdate()->findOrFail($rfqId);
+            $bid = RfqBid::withoutGlobalScopes()->where('rfq_id', $rfq->id)->lockForUpdate()->findOrFail($bidId);
+
+            if (!$bid->is_direct_offer) {
+                throw new InvalidArgumentException('هذا ليس عرضاً مباشراً، ويمكن فقط رفض العروض المباشرة المعلقة.');
+            }
+            if ($bid->status !== 'submitted') {
+                throw new InvalidArgumentException('لا يمكن رفض عرض تمت معالجته أو سحبه مسبقاً.');
+            }
+            if (!in_array($rfq->status, ['open', 'published'], true)) {
+                throw new InvalidArgumentException('لا يمكن رفض عرض على طلب مغلق أو تمت ترسيته.');
+            }
+
+            $bid->status = 'rejected';
+            $bid->save();
+
+            return true;
+        });
+    }
+
+    /**
      * استعراض العمليات الجارية المسندة للورشة بعد الفوز بالعرض (P4: My Selected Operations)
      */
     public function listMyOperations(string $tenantId): array

@@ -30,3 +30,5 @@
 - Weekly pay: work week is 6 working days plus 1 paid rest day; the weekly rate covers 7 calendar days, period days counted inclusive.
 - Income tax and social insurance are not part of payroll for now (no commercial registration yet). Add later.
 - Marketplace direct accept (VIP) needs both parties: the factory submits a direct offer, the requester approves it through the normal accept-bid path, and only then is the RFQ awarded and job orders and commissions created.
+- Direct offer rejection: the requester can reject a pending direct offer (POST /waslat-worsh/rfqs/{id}/bids/{bidId}/reject). The bid is marked rejected and the RFQ stays published. No job order or commission is created.
+- Rest day is paid (default chosen when the owner delegated the decision). To make it unpaid, change the weekly rate base in PayrollService.

@@ -2602,6 +2602,11 @@ class ApiClient {
         method: 'POST',
       });
     },
+    rejectDirectOffer: async (rfqId: string, bidId: string): Promise<{ message: string }> => {
+      return this.request(`/waslat-worsh/rfqs/${rfqId}/bids/${bidId}/reject`, {
+        method: 'POST',
+      });
+    },
     directAcceptRfq: async (rfqId: string, data?: { unit_rate?: number; promised_lead_days?: number; notes?: string }): Promise<{ message: string; result: any }> => {
       return this.request(`/waslat-worsh/rfqs/${rfqId}/direct-accept`, {
         method: 'POST',

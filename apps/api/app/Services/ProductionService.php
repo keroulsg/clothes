@@ -677,6 +677,21 @@ class ProductionService
                 throw new InvalidArgumentException('لا يوجد مخزن منتجات تامة نشط لاستلام بضاعة الإنتاج.');
             }
 
+            // مسار واحد فقط لدخول المنتج التام: إما محاضر فحص الجودة النهائية أو شاشة الاستلام،
+            // وليس الاثنان معاً. كلاهما كان يزيد كمية الإنتاج المكتمل ويُدخل المخزون مرتين.
+            $qcStocked = (float) DB::table('inventory_transactions')
+                ->where('tenant_id', $contextTenantId)
+                ->where('reference_type', 'quality_inspection')
+                ->where('direction', 'IN')
+                ->whereIn('reference_id', QualityInspection::where('tenant_id', $contextTenantId)
+                    ->where('production_order_id', $order->id)
+                    ->select('id'))
+                ->sum('quantity');
+
+            if ($qcStocked > 0) {
+                throw new InvalidArgumentException('أمر الإنتاج هذا أُدخلت منتجاته التامة إلى المخزن من محاضر فحص الجودة بالفعل؛ لا يجوز استلامها مرة أخرى من شاشة استلام الإنتاج.');
+            }
+
             // احتساب تكلفة القطعة الصناعية المعتمدة
             $costSheet = ProductionCostSheet::where('tenant_id', $contextTenantId)
                 ->where('production_order_id', $order->id)

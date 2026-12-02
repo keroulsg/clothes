@@ -321,7 +321,10 @@ class HrController extends Controller
         }
 
         // فحص ما إذا كان للموظف مسيرات رواتب أو بنود مالية معتمدة سابقة
-        $hasPayrollHistory = \App\Models\PayrollItem::where('employee_id', $employee->id)->exists();
+        $hasPayrollHistory = \App\Models\PayrollItem::where('employee_id', $employee->id)->exists()
+            || Attendance::where('employee_id', $employee->id)->exists()
+            || PieceWorkLog::where('employee_id', $employee->id)->exists()
+            || EmployeeAdjustment::where('employee_id', $employee->id)->exists();
 
         if ($hasPayrollHistory) {
             // أرشفة وتعطيل بأمان لحماية النزاهة المحاسبية
@@ -1109,7 +1112,7 @@ class HrController extends Controller
             ->where('employee_id', $employee->id)
             ->whereBetween('work_date', [$payroll->period_start, $payroll->period_end])
             ->whereIn('status', ['verified', 'approved', 'paid'])
-            ->with(['bundle', 'pieceRate'])
+            ->with(['cuttingBundle', 'pieceRate'])
             ->get();
 
         // السلف والتسويات المرتبطة

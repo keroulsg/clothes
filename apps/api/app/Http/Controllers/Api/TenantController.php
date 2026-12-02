@@ -504,18 +504,27 @@ class TenantController extends Controller
         $tenant->settings = array_merge($settings, ['subscription' => $subscription]);
         $tenant->save();
 
+        // لا نُرسل رابط دفع وهمي: الرابط يُبنى فقط من بوابة دفع مضبوطة فعلياً في الإعدادات.
+        // بدونها يدفع العميل بتحويل إنستاباي/بنكي مقابل رقم الطلب.
+        $checkoutBase = rtrim((string) config('services.payment_gateway.checkout_url', ''), '/');
+
         return response()->json([
-            'message' => 'تم إنشاء طلب سداد الاشتراك بنجاح. يرجى استكمال عملية الدفع عبر بوابة الدفع المعتمدة.',
+            'message' => $checkoutBase !== ''
+                ? 'تم إنشاء طلب سداد الاشتراك بنجاح. يرجى استكمال عملية الدفع عبر بوابة الدفع المعتمدة.'
+                : 'تم إنشاء طلب سداد الاشتراك بنجاح. لا توجد بوابة دفع إلكترونية مفعّلة حالياً؛ حوّل المبلغ عبر إنستاباي أو تحويل بنكي مقابل رقم الطلب وأرسل الإيصال للاعتماد.',
             'is_paid' => false,
             'subscription_status' => 'payment_pending',
-            'payment_order' => [
+            'payment_order' => array_filter([
                 'order_reference' => $orderReference,
                 'plan_tier' => $planTier,
                 'amount' => $amount,
                 'currency' => 'EGP',
-                'checkout_url' => 'https://checkout.garmentos.cloud/pay/' . $orderReference,
+                'checkout_url' => $checkoutBase !== '' ? $checkoutBase . '/' . $orderReference : null,
+                'payment_instructions' => $checkoutBase === ''
+                    ? 'تحويل إنستاباي أو بنكي مقابل رقم الطلب، ثم إرسال الإيصال لاعتماده من إدارة المنصة.'
+                    : null,
                 'status' => 'pending_verification',
-            ],
+            ], fn ($value) => $value !== null),
             'tenant' => [
                 'id' => $tenant->id,
                 'name' => $tenant->name,

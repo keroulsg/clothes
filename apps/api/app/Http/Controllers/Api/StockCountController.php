@@ -78,7 +78,7 @@ class StockCountController extends Controller
         }
 
         $stockCount = DB::transaction(function () use ($tenantId, $validated, $warehouse) {
-            $countNumber = 'CNT-' . date('Ymd') . '-' . rand(1000, 9999);
+            $countNumber = 'CNT-' . date('Ymd') . '-' . \App\Support\DocumentSuffix::make();
 
             $count = StockCount::create([
                 'tenant_id' => $tenantId,

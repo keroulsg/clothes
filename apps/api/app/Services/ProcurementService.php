@@ -66,7 +66,7 @@ class ProcurementService
         }
 
         return DB::transaction(function () use ($data, $tenantId, $supplier, $warehouse) {
-            $poNumber = $data['po_number'] ?? ('PO-' . date('Ymd') . '-' . rand(100, 999));
+            $poNumber = $data['po_number'] ?? ('PO-' . date('Ymd') . '-' . \App\Support\DocumentSuffix::make());
 
             // استرجاع إعدادات الضريبة من الشركة: افتراضياً معطلة (0.0%) للشركات الجديدة
             $tenant = \App\Models\Tenant::find($tenantId);
@@ -454,7 +454,7 @@ class ProcurementService
                         'purchase_order_id' => $po->id,
                         'goods_receipt_note_id' => $grn?->id,
                         'invoice_number' => $data['invoice_number'],
-                        'internal_reference' => $data['internal_reference'] ?? ('SINV-' . date('Ymd') . '-' . rand(1000, 9999)),
+                        'internal_reference' => $data['internal_reference'] ?? ('SINV-' . date('Ymd') . '-' . \App\Support\DocumentSuffix::make()),
                         'invoice_date' => $data['invoice_date'] ?? date('Y-m-d'),
                         'due_date' => $data['due_date'] ?? date('Y-m-d', strtotime('+30 days')),
                         'subtotal' => round($invoiceSubtotal, 4),
@@ -626,7 +626,7 @@ class ProcurementService
 
             $warehouse = Warehouse::where('tenant_id', $tenantId)->where('id', $data['warehouse_id'])->firstOrFail();
 
-            $returnNumber = $data['return_number'] ?? ('PRT-' . date('Ymd') . '-' . rand(100, 999));
+            $returnNumber = $data['return_number'] ?? ('PRT-' . date('Ymd') . '-' . \App\Support\DocumentSuffix::make());
             $totalReturn = 0;
 
             foreach ($data['items'] as $itemData) {

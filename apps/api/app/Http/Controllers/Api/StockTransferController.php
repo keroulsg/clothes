@@ -72,7 +72,7 @@ class StockTransferController extends Controller
         $destination = Warehouse::where('tenant_id', $tenantId)->findOrFail($validated['destination_warehouse_id']);
 
         $transfer = DB::transaction(function () use ($tenantId, $validated, $source, $destination) {
-            $transferNumber = 'TRF-' . date('Ymd') . '-' . rand(1000, 9999);
+            $transferNumber = 'TRF-' . date('Ymd') . '-' . \App\Support\DocumentSuffix::make();
 
             $transferRecord = StockTransfer::create([
                 'tenant_id' => $tenantId,

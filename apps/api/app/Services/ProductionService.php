@@ -312,7 +312,7 @@ class ProductionService
                 try {
                     $order = ProductionOrder::create([
                         'tenant_id' => $tenantId,
-                        'order_number' => $data['order_number'] ?? ('PO-PRD-' . date('Ym') . '-' . rand(100, 999)),
+                        'order_number' => $data['order_number'] ?? ('PO-PRD-' . date('Ym') . '-' . \App\Support\DocumentSuffix::make()),
                         'garment_model_id' => $data['garment_model_id'],
                         'bill_of_material_id' => $data['bill_of_material_id'] ?? null,
                         'branch_id' => $data['branch_id'] ?? null,
@@ -954,7 +954,7 @@ class ProductionService
             // إنشاء أمر القص
             $cuttingOrder = CuttingOrder::create([
                 'tenant_id' => $contextTenantId,
-                'cutting_order_number' => $data['cutting_order_number'] ?? ('CUT-' . date('Ym') . '-' . rand(1000, 9999)),
+                'cutting_order_number' => $data['cutting_order_number'] ?? ('CUT-' . date('Ym') . '-' . \App\Support\DocumentSuffix::make()),
                 'production_order_id' => $prodOrder->id,
                 'pattern_id' => $data['pattern_id'] ?? null,
                 'table_number' => $data['table_number'] ?? 'Table-1',
@@ -1402,7 +1402,7 @@ class ProductionService
 
             $inspection = QualityInspection::create([
                 'tenant_id' => $tenantId,
-                'inspection_number' => $data['inspection_number'] ?? ('QC-' . date('Ym') . '-' . rand(1000, 9999)),
+                'inspection_number' => $data['inspection_number'] ?? ('QC-' . date('Ym') . '-' . \App\Support\DocumentSuffix::make()),
                 'idempotency_key' => $idempotencyKey !== '' ? $idempotencyKey : null,
                 'idempotency_fingerprint' => $idempotencyKey !== '' ? $idempotencyFingerprint : null,
                 'production_order_id' => $prodOrder->id,

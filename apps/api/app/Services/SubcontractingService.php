@@ -230,7 +230,7 @@ class SubcontractingService
                 try {
                     $order = JobOrder::create([
                         'tenant_id' => $tenantId,
-                        'order_number' => $data['order_number'] ?? ('JOB-' . date('Ym') . '-' . rand(1000, 9999)),
+                        'order_number' => $data['order_number'] ?? ('JOB-' . date('Ym') . '-' . \App\Support\DocumentSuffix::make()),
                         'customer_id' => $customerId,
                         'customer_name' => $data['customer_name'],
                         'branch_id' => $data['branch_id'] ?? null,
@@ -397,7 +397,7 @@ class SubcontractingService
                 try {
                     $receipt = CustomerMaterialReceipt::create([
                         'tenant_id' => $tenantId,
-                        'receipt_number' => $data['receipt_number'] ?? ('CMR-' . date('Ym') . '-' . rand(1000, 9999)),
+                        'receipt_number' => $data['receipt_number'] ?? ('CMR-' . date('Ym') . '-' . \App\Support\DocumentSuffix::make()),
                         'job_order_id' => $data['job_order_id'] ?? null,
                         'customer_id' => $data['customer_id'] ?? $custMat->customer_id,
                         'customer_material_id' => $custMat->id,
@@ -549,7 +549,7 @@ class SubcontractingService
                 try {
                     return ExternalOperation::create([
                         'tenant_id' => $tenantId,
-                        'operation_number' => $data['operation_number'] ?? ('EXT-' . date('Ym') . '-' . rand(1000, 9999)),
+                        'operation_number' => $data['operation_number'] ?? ('EXT-' . date('Ym') . '-' . \App\Support\DocumentSuffix::make()),
                         'job_order_id' => $data['job_order_id'] ?? null,
                         'production_order_id' => $data['production_order_id'] ?? null,
                         'cutting_bundle_id' => $data['cutting_bundle_id'] ?? null,
@@ -821,7 +821,7 @@ class SubcontractingService
             try {
                 $deliveryNote = JobDeliveryNote::create([
                     'tenant_id' => $tenantId,
-                    'delivery_number' => $data['delivery_number'] ?? ('JDN-' . date('Ym') . '-' . rand(1000, 9999)),
+                    'delivery_number' => $data['delivery_number'] ?? ('JDN-' . date('Ym') . '-' . \App\Support\DocumentSuffix::make()),
                     'job_order_id' => $job->id,
                     'customer_id' => $job->customer_id,
                     'customer_name' => $job->customer_name,
@@ -918,7 +918,7 @@ class SubcontractingService
             try {
                 $invoice = JobInvoice::create([
                     'tenant_id' => $tenantId,
-                    'invoice_number' => $data['invoice_number'] ?? ('JINV-' . date('Ym') . '-' . rand(1000, 9999)),
+                    'invoice_number' => $data['invoice_number'] ?? ('JINV-' . date('Ym') . '-' . \App\Support\DocumentSuffix::make()),
                     'job_order_id' => $job->id,
                     'customer_id' => $job->customer_id,
                     'customer_name' => $job->customer_name,

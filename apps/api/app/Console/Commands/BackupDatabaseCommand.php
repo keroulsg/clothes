@@ -363,17 +363,49 @@ class BackupDatabaseCommand extends Command
     {
         $cutoff = time() - ($retentionDays * 86400);
         $files = glob("{$backupDir}/BKP-*");
-        $deletedCount = 0;
 
+        // Group artifacts by backup id so a dump is never pruned apart from its
+        // manifest, media archive or encrypted sibling. A backup is only expired
+        // when every artifact belonging to it is older than the cutoff.
+        $groups = [];
         foreach ($files as $file) {
-            if (is_file($file) && filemtime($file) < $cutoff) {
-                @unlink($file);
-                $deletedCount++;
+            if (!is_file($file)) {
+                continue;
+            }
+            $name = basename($file);
+            if (!preg_match('/^(BKP-\d{8}-\d{6}-[A-F0-9]{6})/', $name, $m)) {
+                continue;
+            }
+            $groups[$m[1]][] = $file;
+        }
+
+        $deletedCount = 0;
+        $prunedBackups = 0;
+        foreach ($groups as $artifacts) {
+            $newest = 0;
+            foreach ($artifacts as $file) {
+                $mtime = @filemtime($file);
+                if ($mtime !== false && $mtime > $newest) {
+                    $newest = $mtime;
+                }
+            }
+            if ($newest === 0 || $newest >= $cutoff) {
+                continue;
+            }
+            $removed = 0;
+            foreach ($artifacts as $file) {
+                if (@unlink($file)) {
+                    $removed++;
+                }
+            }
+            if ($removed > 0) {
+                $prunedBackups++;
+                $deletedCount += $removed;
             }
         }
 
         if ($deletedCount > 0) {
-            $this->info("Retention cleanup: Pruned {$deletedCount} backup artifact(s) older than {$retentionDays} day(s).");
+            $this->info("Retention cleanup: Pruned {$deletedCount} artifact(s) from {$prunedBackups} backup(s) older than {$retentionDays} day(s).");
         }
     }
 

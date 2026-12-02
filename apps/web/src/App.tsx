@@ -220,7 +220,7 @@ export function App() {
 
   // Real Authentication & User State
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return api.isAuthenticated() || getUrlParam('mock_audit') === '1' || getUrlParam('audit_auth') === '1' || getUrlParam('mock_admin') === '1';
+    return api.isAuthenticated();
   });
   const [currentUser, setCurrentUser] = useState<ApiUser | null>(api.auth.getStoredUser());
 
@@ -415,12 +415,11 @@ export function App() {
 
     // 7. Platform Admin Routes
     if (raw === 'admin' || raw.startsWith('admin/')) {
-      const isMockAdmin = getUrlParam('mock_admin') === '1';
-      if (!api.isAuthenticated() && !isMockAdmin) {
+      if (!api.isAuthenticated()) {
         try { sessionStorage.setItem('intended_destination', window.location.hash || '#/admin'); } catch {}
         return { mode: 'public' as const, publicPage: 'home', openLogin: true };
       }
-      const storedRole = api.auth.getStoredUser()?.role || (isMockAdmin ? 'platform_admin' : undefined);
+      const storedRole = api.auth.getStoredUser()?.role;
       if (storedRole === 'platform_admin') {
         const parts = raw.split('/');
         return { mode: 'admin' as const, tab: parts[1] || 'overview' };
@@ -430,8 +429,7 @@ export function App() {
 
     // 8. Protected Factory ERP Routes (Must explicitly start with erp/)
     if (raw === 'erp' || raw.startsWith('erp/')) {
-      const isAuditAuth = getUrlParam('mock_audit') === '1' || getUrlParam('audit_auth') === '1';
-      if (!api.isAuthenticated() && !isAuditAuth) {
+      if (!api.isAuthenticated()) {
         try { sessionStorage.setItem('intended_destination', window.location.hash || '#/erp/dashboard'); } catch {}
         return { mode: 'public' as const, publicPage: 'home', openLogin: true };
       }
@@ -1151,9 +1149,7 @@ export function App() {
     api.setOnUnauthorized(() => {
       if (
         window.location.hash.startsWith('#admin') || 
-        window.location.hash.startsWith('#/admin') ||
-        getUrlParam('mock_admin') === '1' ||
-        getUrlParam('mock_audit') === '1'
+        window.location.hash.startsWith('#/admin')
       ) {
         return;
       }

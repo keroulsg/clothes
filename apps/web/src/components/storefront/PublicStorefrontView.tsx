@@ -140,44 +140,6 @@ export const PublicStorefrontView: React.FC<PublicStorefrontViewProps> = ({
         }
       }
     } catch (err: any) {
-      if (window.location.search.includes('mock_audit=1') || window.location.hash.includes('mock_audit=1')) {
-        const urlParams = new URLSearchParams(window.location.search);
-        const hashParams = new URLSearchParams(window.location.hash.includes('?') ? window.location.hash.split('?')[1] : '');
-        const themeOverride = urlParams.get('theme_override') || hashParams.get('theme_override') || 'fashion_boutique';
-        setStoreSettings({
-          id: 'mock-1',
-          store_name: isAr ? 'مصنع الدلتا للملابس الجاهزة' : 'Delta Apparel Factory',
-          theme_id: themeOverride as any,
-          theme_config: {
-            primary_color:
-              themeOverride === 'premium_brand'
-                ? '#d97706'
-                : themeOverride === 'kids_family'
-                ? '#f97316'
-                : themeOverride === 'modern_catalog'
-                ? '#2563eb'
-                : '#0284c7',
-            announcement_bar_text: isAr
-              ? '✨ شحن سريع ومجاني للطلبات فوق 1,000 ج.م في جميع المحافظات 🚚'
-              : '✨ Fast & Free shipping on orders over 1,000 EGP nationwide 🚚',
-          },
-          is_store_enabled: true,
-          allow_cod: true,
-          allow_instapay: true,
-          instapay_handle: 'delta@instapay',
-          currency: 'EGP',
-        });
-        setTenantInfo({ name: isAr ? 'مصنع الدلتا للملابس الجاهزة' : 'Delta Apparel Factory', subdomain: 'delta-store' });
-        setRawVariants([
-          { id: '1', sku: 'POLO-EG-01', name: 'Premium Egyptian Cotton Polo', name_ar: 'قميص بولو قطن مصري فاخر', price: 350, in_stock: 45, size: 'L', color: isAr ? 'كحلي' : 'Navy', is_wholesale: true, moq: 10, wholesale_tiers: [{ min_quantity: 10, unit_price: 280 }, { min_quantity: 50, unit_price: 250 }] },
-          { id: '2', sku: 'TSH-CL-02', name: '100% Pure Cotton Casual T-Shirt', name_ar: 'تيشيرت كاجوال قطن 100%', price: 220, in_stock: 80, size: 'M', color: isAr ? 'أبيض' : 'White', is_wholesale: true, moq: 20, wholesale_tiers: [{ min_quantity: 20, unit_price: 170 }, { min_quantity: 100, unit_price: 150 }] },
-          { id: '3', sku: 'PNT-DN-03', name: 'Export Stretch Denim Jeans', name_ar: 'بنطلون جينز تصدير فائق المرونة', price: 480, in_stock: 25, size: '34', color: isAr ? 'أزرق داكن' : 'Dark Blue', is_wholesale: true, moq: 10, wholesale_tiers: [{ min_quantity: 10, unit_price: 390 }] },
-          { id: '4', sku: 'KID-BL-04', name: 'Soft Natural Baby Bodysuit', name_ar: 'سالوبيت أطفال قطن طبيعي ناعم', price: 180, in_stock: 35, size: '2Y', color: isAr ? 'مشمشي' : 'Peach', is_wholesale: true, moq: 15, wholesale_tiers: [{ min_quantity: 15, unit_price: 140 }] },
-        ]);
-        setIsPreview(window.location.search.includes('preview=1') || window.location.hash.includes('preview=1'));
-        setErrorMsg(null);
-        return;
-      }
       setErrorMsg(
         err?.message ||
           (isAr

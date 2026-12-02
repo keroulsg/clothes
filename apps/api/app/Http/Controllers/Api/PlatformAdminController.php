@@ -13,6 +13,7 @@ use App\Services\SubscriptionUsageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class PlatformAdminController extends Controller
 {
@@ -399,11 +400,12 @@ class PlatformAdminController extends Controller
         }
 
         if (!$user) {
+            // حساب دخول للمشرف فقط: كلمة المرور عشوائية ولا تُعاد لأحد، فلا يمكن استخدام الحساب لتسجيل دخول عادي.
             $user = User::create([
                 'tenant_id' => $tenant->id,
                 'name' => 'مالك ' . $tenant->name,
-                'email' => 'owner.' . ($tenant->subdomain ?: strtolower($tenant->code)) . '@garmentos.local',
-                'password' => bcrypt('Password@123'),
+                'email' => 'owner.' . ($tenant->subdomain ?: strtolower($tenant->code)) . '.' . Str::lower(Str::random(6)) . '@garmentos.local',
+                'password' => bcrypt(Str::password(40)),
                 'role' => 'company_owner',
             ]);
         }

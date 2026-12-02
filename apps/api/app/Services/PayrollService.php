@@ -7,6 +7,7 @@ use App\Models\CuttingBundle;
 use App\Models\Employee;
 use App\Models\EmployeeAdjustment;
 use App\Models\Payroll;
+use App\Models\PayrollCarryForward;
 use App\Models\PayrollItem;
 use App\Models\PayrollPayment;
 use App\Models\PieceRate;
@@ -582,6 +583,13 @@ class PayrollService
                 'settled_payroll_id' => null,
                 'settled_payroll_item_id' => null,
             ]);
+
+        // 4. فك أرصدة الخصومات المرحّلة: حذف ما أنشأه هذا المسير وإعادة فتح ما سدده
+        PayrollCarryForward::where('tenant_id', $tenantId)->where('origin_payroll_id', $payrollId)->delete();
+        PayrollCarryForward::where('tenant_id', $tenantId)->where('settled_payroll_id', $payrollId)->update([
+            'status' => 'open',
+            'settled_payroll_id' => null,
+        ]);
     }
 
     /**
@@ -733,7 +741,38 @@ class PayrollService
 
                 $bonusesTotal = (float) $approvedBonuses->sum('amount');
 
-                // 4. احتساب سداد السلف والأقساط الشهرية المعتمدة (Advances & Installment Deductions)
+                // 4. الاستحقاقات المكتسبة قبل الاستقطاعات ورصيد الخصومات المرحّل من فترات سابقة
+                $grossBeforeDeductions = round($baseAmount + $pieceRateEarnings + $dailyEarnings + $hourlyEarnings + $overtimeEarnings + $bonusesTotal, 4);
+
+                $carriedIn = round((float) PayrollCarryForward::where('tenant_id', $tenantId)
+                    ->where('employee_id', $employee->id)
+                    ->where('status', 'open')
+                    ->sum('remaining_amount'), 4);
+
+                // 4b. الخصومات العامة المعتمدة (General Deductions)
+                $approvedDeductions = EmployeeAdjustment::where('tenant_id', $tenantId)
+                    ->where('employee_id', $employee->id)
+                    ->where('type', 'deduction')
+                    ->where('status', 'approved')
+                    ->where(function ($q) use ($payroll) {
+                        $q->whereNull('settled_payroll_id')
+                          ->orWhere('settled_payroll_id', $payroll->id);
+                    })
+                    ->get();
+
+                $generalDeductionsTotal = (float) $approvedDeductions->sum('amount');
+
+                // 5. احتساب خصومات عيوب الجودة المعتمدة حصراً وغير المسواة سابقاً
+                $approvedQualityAdjustments = QualityDefectAdjustment::where('tenant_id', $tenantId)
+                    ->where('employee_id', $employee->id)
+                    ->where('status', 'approved')
+                    ->where(function ($q) use ($payroll) {
+                        $q->whereNull('settled_payroll_id')
+                          ->orWhere('settled_payroll_id', $payroll->id);
+                    })
+                    ->get();
+
+                $defectDeductions = (float) $approvedQualityAdjustments->sum('proposed_penalty_amount');                // 4. احتساب سداد السلف والأقساط الشهرية المعتمدة (Advances & Installment Deductions)
                 $approvedAdvances = EmployeeAdjustment::where('tenant_id', $tenantId)
                     ->where('employee_id', $employee->id)
                     ->whereIn('type', ['advance', 'advance_repayment'])
@@ -752,6 +791,10 @@ class PayrollService
                 $advancesList = [];
                 $advancesToUpdate = [];
 
+                // لا يُخصم من العامل أكثر من أجره: السلف تُسدد في حدود المتاح بعد الخصومات الثابتة
+                // ورصيد الفترات السابقة، وإلا سُجّل سداد لم يحدث فعلاً.
+                $capacityForAdvances = max(0.0, round($grossBeforeDeductions - ($generalDeductionsTotal + $defectDeductions + $carriedIn), 4));
+
                 foreach ($approvedAdvances as $adv) {
                     $totalAdv = (float)$adv->amount;
                     $instCount = max(1, (int)($adv->installments_count ?? 1));
@@ -763,8 +806,12 @@ class PayrollService
                         continue;
                     }
 
-                    // الاستقطاع الشهري هو قيمة القسط أو الرصيد المتبقي أيهما أقل
-                    $deductAmount = round(min($instAmount, $remBefore), 4);
+                    // الاستقطاع الشهري هو قيمة القسط أو الرصيد المتبقي أو المتاح أيهما أقل
+                    $deductAmount = round(min($instAmount, $remBefore, $capacityForAdvances), 4);
+                    if ($deductAmount <= 0.0001) {
+                        continue;
+                    }
+                    $capacityForAdvances = round(max(0, $capacityForAdvances - $deductAmount), 4);
                     $remAfter = round(max(0, $remBefore - $deductAmount), 4);
                     $paidAfter = round($paidBefore + $deductAmount, 4);
 
@@ -795,35 +842,15 @@ class PayrollService
                     ];
                 }
 
-                // 4b. الخصومات العامة المعتمدة (General Deductions)
-                $approvedDeductions = EmployeeAdjustment::where('tenant_id', $tenantId)
-                    ->where('employee_id', $employee->id)
-                    ->where('type', 'deduction')
-                    ->where('status', 'approved')
-                    ->where(function ($q) use ($payroll) {
-                        $q->whereNull('settled_payroll_id')
-                          ->orWhere('settled_payroll_id', $payroll->id);
-                    })
-                    ->get();
 
-                $generalDeductionsTotal = (float) $approvedDeductions->sum('amount');
-
-                // 5. احتساب خصومات عيوب الجودة المعتمدة حصراً وغير المسواة سابقاً
-                $approvedQualityAdjustments = QualityDefectAdjustment::where('tenant_id', $tenantId)
-                    ->where('employee_id', $employee->id)
-                    ->where('status', 'approved')
-                    ->where(function ($q) use ($payroll) {
-                        $q->whereNull('settled_payroll_id')
-                          ->orWhere('settled_payroll_id', $payroll->id);
-                    })
-                    ->get();
-
-                $defectDeductions = (float) $approvedQualityAdjustments->sum('proposed_penalty_amount');
 
                 // إجمالي الاستحقاقات والاستقطاعات والصافي
-                $gross = round($baseAmount + $pieceRateEarnings + $dailyEarnings + $hourlyEarnings + $overtimeEarnings + $bonusesTotal, 4);
-                $totalEmpDeductions = round(max(0, $advancesRepaidTotal + $generalDeductionsTotal + $defectDeductions), 4);
+                $gross = $grossBeforeDeductions;
+                $totalEmpDeductions = round(max(0, $advancesRepaidTotal + $generalDeductionsTotal + $defectDeductions + $carriedIn), 4);
                 $net = round(max(0, $gross - $totalEmpDeductions), 4);
+
+                // صافي الأجر لا ينزل تحت الصفر: ما لا يغطيه الأجر يُرحّل ديناً على العامل للفترة القادمة
+                $carriedOut = round(max(0, $totalEmpDeductions - $gross), 4);
 
                 // قوائم تفصيلية للبدلات والخصومات
                 $bonusesList = $approvedBonuses->map(function ($a) {
@@ -862,6 +889,8 @@ class PayrollService
                     'defect_deductions' => $defectDeductions,
                     'general_deductions' => $generalDeductionsTotal,
                     'gross_amount' => $gross,
+                    'carried_deduction_in' => $carriedIn,
+                    'carried_deduction_out' => $carriedOut,
                     'total_deductions' => $totalEmpDeductions,
                     'net_salary' => $net,
                     'advances_list' => $advancesList,
@@ -884,6 +913,8 @@ class PayrollService
                     'defect_deductions' => $defectDeductions,
                     'general_deductions' => $generalDeductionsTotal,
                     'deductions_and_advances' => $totalEmpDeductions,
+                    'carried_deduction_in' => $carriedIn,
+                    'carried_deduction_out' => $carriedOut,
                     'gross_amount' => $gross,
                     'net_salary' => $net,
                     'paid_amount' => 0,
@@ -891,6 +922,23 @@ class PayrollService
                     'calculation_breakdown' => $breakdown,
                     'is_paid' => false,
                 ]);
+
+                // رصيد الفترات السابقة يُسوّى بعد أن يغطيه هذا المسير، والعجز الحالي يُنشئ رصيداً جديداً
+                PayrollCarryForward::where('tenant_id', $tenantId)
+                    ->where('employee_id', $employee->id)
+                    ->where('status', 'open')
+                    ->update(['status' => 'settled', 'settled_payroll_id' => $payroll->id, 'updated_at' => now()]);
+
+                if ($carriedOut > 0) {
+                    PayrollCarryForward::create([
+                        'tenant_id' => $tenantId,
+                        'employee_id' => $employee->id,
+                        'origin_payroll_id' => $payroll->id,
+                        'original_amount' => $carriedOut,
+                        'remaining_amount' => $carriedOut,
+                        'status' => 'open',
+                    ]);
+                }
 
                 // تحديث السلف وأرصدتها المتبقية
                 foreach ($advancesToUpdate as $advData) {

@@ -1005,4 +1005,58 @@ class Batch3ProductionAndPayrollTest extends TestCase
 
         $updateB->assertStatus(404);
     }
+
+    /**
+     * صافي الأجر لا ينزل تحت الصفر، والعجز يُرحّل إلى الفترة التالية ويُخصم منها.
+     */
+    public function test_negative_net_pay_carries_forward_to_the_next_period(): void
+    {
+        $employee = Employee::create([
+            'tenant_id' => $this->tenantA->id,
+            'employee_code' => 'EMP-CARRY-01',
+            'name' => 'عامل براتب ثابت',
+            'department' => 'sewing',
+            'job_title' => 'عامل',
+            'pay_type' => 'fixed_salary',
+            'base_salary' => 1000,
+            'is_active' => true,
+        ]);
+
+        // خصم عام معتمد أكبر من الأجر
+        EmployeeAdjustment::create([
+            'tenant_id' => $this->tenantA->id,
+            'employee_id' => $employee->id,
+            'type' => 'deduction',
+            'amount' => 1500,
+            'adjustment_date' => '2026-12-05',
+            'reason' => 'خصم تجاوز الأجر',
+            'status' => 'approved',
+        ]);
+
+        $payrollService = app(\App\Services\PayrollService::class);
+
+        $first = $payrollService->generatePayroll($this->tenantA->id, '2026-12-M1', '2026-12-01', '2026-12-15', 'draft');
+        $item = PayrollItem::where('payroll_id', $first->id)->where('employee_id', $employee->id)->first();
+
+        $this->assertEquals(0.0, (float) $item->net_salary);
+        $this->assertEquals(500.0, (float) $item->carried_deduction_out);
+        $this->assertEquals(0.0, (float) $item->carried_deduction_in);
+
+        $carry = \App\Models\PayrollCarryForward::where('tenant_id', $this->tenantA->id)
+            ->where('employee_id', $employee->id)
+            ->where('status', 'open')
+            ->first();
+        $this->assertNotNull($carry);
+        $this->assertEquals(500.0, (float) $carry->remaining_amount);
+
+        // الفترة التالية بلا خصومات: يُخصم الرصيد المرحّل ويُسوّى
+        $second = $payrollService->generatePayroll($this->tenantA->id, '2026-12-M2', '2026-12-16', '2026-12-31', 'draft');
+        $item2 = PayrollItem::where('payroll_id', $second->id)->where('employee_id', $employee->id)->first();
+
+        $this->assertEquals(500.0, (float) $item2->carried_deduction_in);
+        $this->assertEquals(0.0, (float) $item2->carried_deduction_out);
+        $this->assertEquals(500.0, (float) $item2->net_salary);
+        $this->assertEquals('settled', $carry->fresh()->status);
+    }
+
 }

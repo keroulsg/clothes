@@ -251,18 +251,21 @@ class CuttingOrderController extends Controller
             $request
         )->findOrFail($id);
 
-        $order->status = 'cut_completed';
-        $order->save();
-
-        // تحديث كافة الحزم المرتبطة لتصبح مكتملة
-        \App\Models\CuttingBundle::where('tenant_id', $tenantId)
+        // Archiving must not fabricate completion: every bundle must already have finished
+        // its production stages, otherwise stock and piece-work would be recorded for work not done.
+        $unfinished = \App\Models\CuttingBundle::where('tenant_id', $tenantId)
             ->where('cutting_order_id', $order->id)
             ->where('current_stage_code', '!=', 'completed')
-            ->update([
-                'current_stage_code' => 'completed',
-                'status' => 'completed',
-                'completion_date' => now()->toDateString(),
-            ]);
+            ->count();
+        if ($unfinished > 0) {
+            return response()->json([
+                'error' => 'BundlesNotCompleted',
+                'message' => "لا يمكن أرشفة أمر القص: يوجد {$unfinished} حزمة لم تكتمل مراحل إنتاجها بعد.",
+            ], 422);
+        }
+
+        $order->status = 'cut_completed';
+        $order->save();
 
         // تحديث حالة أمر الإنتاج المرتبط إذا كانت كافة أوامر القص الخاصة به مكتملة
         if ($order->production_order_id) {

@@ -574,6 +574,40 @@ class SalesReturnAndPosReceiptPhase07BTest extends TestCase
     }
 
     /**
+     * 8.1 إعادة إرسال نفس عملية البيع السريع بمفتاح عدم تكرار لا تُصدر إيصالاً ثانياً
+     * ولا تخصم المخزون مرتين.
+     */
+    public function test_repeated_pos_sale_with_same_idempotency_key_does_not_duplicate(): void
+    {
+        Sanctum::actingAs($this->salesRepA);
+        app()->instance('current_tenant_id', $this->tenantA->id);
+
+        $initialBalance = (float) $this->inventoryItemA->current_balance;
+        $payload = [
+            'customer_name' => 'عميل مفتاح التكرار',
+            'payment_method' => 'cash',
+            'idempotency_key' => 'POS-RETRY-0001',
+            'items' => [
+                [
+                    'variant_id' => $this->variantA->id,
+                    'quantity' => 3.0,
+                    'unit_price' => 150.0,
+                    'tax_rate' => 0.0,
+                ],
+            ],
+        ];
+
+        $first = $this->postJson('/api/v1/pos/sale', $payload);
+        $first->assertStatus(201);
+        $second = $this->postJson('/api/v1/pos/sale', $payload);
+        $second->assertStatus(201);
+
+        $this->assertSame($first->json('invoice.id'), $second->json('invoice.id'), 'A retried POS sale must return the original receipt.');
+        $this->assertSame(1, SalesInvoice::where('tenant_id', $this->tenantA->id)->where('idempotency_key', 'POS-RETRY-0001')->count());
+        $this->assertEquals($initialBalance - 3.0, (float) $this->inventoryItemA->fresh()->current_balance, 'Stock must be deducted once only.');
+    }
+
+    /**
      * 9. ضمان ذرية المعاملة (Atomicity): أي فشل يلغي كل التغييرات دون بقاء سجلات جزئية
      */
     public function test_transaction_rollback_prevents_partial_records(): void

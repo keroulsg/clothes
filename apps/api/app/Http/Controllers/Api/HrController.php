@@ -1030,6 +1030,7 @@ class HrController extends Controller
             'notes' => 'nullable|string',
             'payroll_item_id' => 'nullable|uuid',
             'employee_id' => 'nullable|uuid',
+            'idempotency_key' => 'nullable|string|max:120',
         ]);
 
         $payment = $this->payrollService->recordPayrollPayment($id, $validated, $request->user()->id);

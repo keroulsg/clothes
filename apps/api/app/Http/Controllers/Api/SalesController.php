@@ -276,6 +276,7 @@ class SalesController extends Controller
             'items.*.unit_price' => 'required|numeric|min:0',
             'items.*.tax_rate' => 'nullable|numeric|min:0',
             'discount_amount' => 'nullable|numeric|min:0',
+            'idempotency_key' => 'nullable|string|max:120',
         ]);
 
         $user = $request->user();

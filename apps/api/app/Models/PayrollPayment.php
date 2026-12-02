@@ -24,6 +24,7 @@ class PayrollPayment extends Model
         'notes',
         'paid_by',
         'paid_by_user_id',
+        'idempotency_key',
     ];
 
     protected $casts = [

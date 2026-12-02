@@ -1100,6 +1100,18 @@ class PayrollService
                 throw new InvalidArgumentException('لا يمكن صرف دفعات لمسير رواتب غير معتمد.');
             }
 
+            // إعادة إرسال نفس سند الصرف (نفس المفتاح) تُرجع السند الأصلي بدل خصم المبلغ مرتين
+            $idempotencyKey = $data['idempotency_key'] ?? request()?->header('X-Idempotency-Key');
+            if ($idempotencyKey) {
+                $existingPayment = PayrollPayment::where('tenant_id', $tenantId)
+                    ->where('idempotency_key', $idempotencyKey)
+                    ->lockForUpdate()
+                    ->first();
+                if ($existingPayment) {
+                    return $existingPayment->load(['payroll', 'employee']);
+                }
+            }
+
             $amount = (float) $data['amount'];
             if ($amount <= 0) {
                 throw new InvalidArgumentException('مبلغ الدفعة يجب أن يكون أكبر من الصفر.');
@@ -1121,6 +1133,7 @@ class PayrollService
                 'reference_number' => $data['reference_number'] ?? DocumentNumber::next(null, 'payroll_payment', 'PAY'),
                 'notes' => $data['notes'] ?? 'صرف مستحقات أجور عمال',
                 'paid_by_user_id' => $userId,
+                'idempotency_key' => $idempotencyKey,
             ]);
 
             $payroll->total_paid = round((float)$payroll->total_paid + $amount, 4);

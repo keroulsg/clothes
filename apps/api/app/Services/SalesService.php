@@ -486,6 +486,18 @@ class SalesService
         $tenantId = app('current_tenant_id');
 
         return DB::transaction(function () use ($data, $tenantId) {
+            // إعادة إرسال نفس عملية البيع (نفس المفتاح) تُرجع الإيصال الأصلي بدل إصدار فاتورة ثانية
+            $idempotencyKey = $data['idempotency_key'] ?? request()?->header('X-Idempotency-Key');
+            if ($idempotencyKey) {
+                $existingPosInvoice = SalesInvoice::where('tenant_id', $tenantId)
+                    ->where('idempotency_key', $idempotencyKey)
+                    ->lockForUpdate()
+                    ->first();
+                if ($existingPosInvoice) {
+                    return $existingPosInvoice;
+                }
+            }
+
             $sessionId = $data['pos_session_id'] ?? null;
             $session = null;
             if ($sessionId) {
@@ -551,6 +563,7 @@ class SalesService
                 'invoice_date' => now()->toDateString(),
                 'due_date' => now()->toDateString(),
                 'notes' => ($discount > 0 ? "خصم نقدي مباشر للعميل: {$discount} ج.م | " : '') . ($data['notes'] ?? 'Factory Outlet Immediate Checkout'),
+                'idempotency_key' => $idempotencyKey,
             ]);
 
             foreach ($data['items'] as $item) {

@@ -857,7 +857,7 @@ class TenantController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255|unique:users,email',
-            'password' => 'required|string|min:6',
+            'password' => 'required|string|min:8',
             'phone' => 'nullable|string|max:50',
             'role' => 'required|string|in:company_owner,production_manager,production_engineer,inventory_custodian,storekeeper,warehouse_manager,accountant,financial_accountant,quality_controller,qc,sales_rep,worker,operator',
             'permissions' => 'nullable|array',
@@ -926,7 +926,7 @@ class TenantController extends Controller
             'name' => 'sometimes|required|string|max:255',
             'email' => 'sometimes|required|email|max:255|unique:users,email,' . $user->id,
             'phone' => 'nullable|string|max:50',
-            'password' => 'nullable|string|min:6',
+            'password' => 'nullable|string|min:8',
             'role' => 'sometimes|required|string|in:company_owner,production_manager,production_engineer,inventory_custodian,storekeeper,warehouse_manager,accountant,financial_accountant,quality_controller,qc,sales_rep,worker,operator',
             'permissions' => 'nullable|array',
             'permissions.*' => ['string', Rule::in($request->input('role', $user->role) === 'company_owner' ? ['*'] : User::getAllPermissionKeys())],
@@ -958,10 +958,14 @@ class TenantController extends Controller
             ], 422);
         }
 
+        $passwordChanged = !empty($validated['password']);
+        $roleChanged = isset($validated['role']) && $validated['role'] !== $user->role;
+        $deactivated = array_key_exists('is_active', $validated) && $validated['is_active'] === false;
+
         if (isset($validated['name'])) $user->name = $validated['name'];
         if (isset($validated['email'])) $user->email = $validated['email'];
         if (array_key_exists('phone', $validated)) $user->phone = $validated['phone'];
-        if (!empty($validated['password'])) $user->password = Hash::make($validated['password']);
+        if ($passwordChanged) $user->password = Hash::make($validated['password']);
         if (isset($validated['role'])) $user->role = $validated['role'];
         if (array_key_exists('permissions', $validated)) {
             $user->permissions = $validated['permissions'] ?? [];
@@ -970,6 +974,11 @@ class TenantController extends Controller
         if (array_key_exists('is_active', $validated)) $user->is_active = $validated['is_active'];
 
         $user->save();
+
+        // سحب كل الجلسات القديمة عند تغيير كلمة المرور أو الدور أو تعطيل الحساب
+        if ($passwordChanged || $roleChanged || $deactivated) {
+            $this->revokeUserTokens($user);
+        }
 
         if (array_key_exists('branch_ids', $validated) && $user->role !== 'company_owner') {
             $user->branches()->sync($validated['branch_ids'] ?? []);
@@ -1012,6 +1021,11 @@ class TenantController extends Controller
         $user->is_active = !$user->is_active;
         $user->save();
 
+        // الحساب المعطل لا يجب أن يحتفظ بأي جلسة نشطة
+        if (!$user->is_active) {
+            $this->revokeUserTokens($user);
+        }
+
         return response()->json([
             'message' => $user->is_active ? 'تم تفعيل حساب المستخدم بنجاح.' : 'تم تعطيل حساب المستخدم.',
             'is_active' => (bool)$user->is_active,
@@ -1033,6 +1047,7 @@ class TenantController extends Controller
             ], 422);
         }
 
+        $user->tokens()->delete();
         $user->delete();
 
         return response()->json([
@@ -1231,6 +1246,21 @@ class TenantController extends Controller
             'role_key' => $roleKey,
             'permissions' => $settings['custom_role_permissions'][$roleKey],
         ]);
+    }
+
+    /**
+     * سحب توكنات المستخدم كلها (وإبقاء جلسة المشرف الحالية إن كان يعدل حسابه بنفسه).
+     */
+    private function revokeUserTokens(User $user): void
+    {
+        $current = auth()->user()?->currentAccessToken();
+        $query = $user->tokens();
+
+        if ($current && $user->id === auth()->id() && $current->getKey()) {
+            $query->where('id', '!=', $current->getKey());
+        }
+
+        $query->delete();
     }
 }
 

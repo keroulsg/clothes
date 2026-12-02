@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\DocumentNumber;
 use App\Exceptions\IdempotencyCollisionException;
 use App\Models\Customer;
 use App\Models\CustomerMaterial;
@@ -230,7 +231,7 @@ class SubcontractingService
                 try {
                     $order = JobOrder::create([
                         'tenant_id' => $tenantId,
-                        'order_number' => $data['order_number'] ?? ('JOB-' . date('Ym') . '-' . \App\Support\DocumentSuffix::make()),
+                        'order_number' => $data['order_number'] ?? DocumentNumber::next(null, 'subcontract_job', 'JOB'),
                         'customer_id' => $customerId,
                         'customer_name' => $data['customer_name'],
                         'branch_id' => $data['branch_id'] ?? null,
@@ -397,7 +398,7 @@ class SubcontractingService
                 try {
                     $receipt = CustomerMaterialReceipt::create([
                         'tenant_id' => $tenantId,
-                        'receipt_number' => $data['receipt_number'] ?? ('CMR-' . date('Ym') . '-' . \App\Support\DocumentSuffix::make()),
+                        'receipt_number' => $data['receipt_number'] ?? DocumentNumber::next(null, 'subcontract_material_receipt', 'CMR'),
                         'job_order_id' => $data['job_order_id'] ?? null,
                         'customer_id' => $data['customer_id'] ?? $custMat->customer_id,
                         'customer_material_id' => $custMat->id,
@@ -549,7 +550,7 @@ class SubcontractingService
                 try {
                     return ExternalOperation::create([
                         'tenant_id' => $tenantId,
-                        'operation_number' => $data['operation_number'] ?? ('EXT-' . date('Ym') . '-' . \App\Support\DocumentSuffix::make()),
+                        'operation_number' => $data['operation_number'] ?? DocumentNumber::next(null, 'subcontract_operation', 'EXT'),
                         'job_order_id' => $data['job_order_id'] ?? null,
                         'production_order_id' => $data['production_order_id'] ?? null,
                         'cutting_bundle_id' => $data['cutting_bundle_id'] ?? null,
@@ -821,7 +822,7 @@ class SubcontractingService
             try {
                 $deliveryNote = JobDeliveryNote::create([
                     'tenant_id' => $tenantId,
-                    'delivery_number' => $data['delivery_number'] ?? ('JDN-' . date('Ym') . '-' . \App\Support\DocumentSuffix::make()),
+                    'delivery_number' => $data['delivery_number'] ?? DocumentNumber::next(null, 'subcontract_delivery', 'JDN'),
                     'job_order_id' => $job->id,
                     'customer_id' => $job->customer_id,
                     'customer_name' => $job->customer_name,
@@ -918,7 +919,7 @@ class SubcontractingService
             try {
                 $invoice = JobInvoice::create([
                     'tenant_id' => $tenantId,
-                    'invoice_number' => $data['invoice_number'] ?? ('JINV-' . date('Ym') . '-' . \App\Support\DocumentSuffix::make()),
+                    'invoice_number' => $data['invoice_number'] ?? DocumentNumber::next(null, 'subcontract_invoice', 'JINV'),
                     'job_order_id' => $job->id,
                     'customer_id' => $job->customer_id,
                     'customer_name' => $job->customer_name,

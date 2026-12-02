@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\DocumentNumber;
 use App\Models\Customer;
 use App\Models\JobOrder;
 use App\Models\MarketplaceCommission;
@@ -698,7 +699,7 @@ class WaslatWorshService
 
             $jobOrder = JobOrder::create([
                 'tenant_id' => $seekerTenantId,
-                'order_number' => 'JOB-WW-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4)),
+                'order_number' => DocumentNumber::next(null, 'marketplace_job_order', 'JOB-WW'),
                 'customer_name' => $workshop->workshop_name,
                 'service_type' => $rfq->service_type === 'cutting' ? 'contract_cutting' : 'cmt',
                 'total_target_quantity' => $rfq->target_quantity,
@@ -743,7 +744,7 @@ class WaslatWorshService
                     'tenant_id' => $workshop->tenant_id,
                     'customer_id' => $providerCustomer ? $providerCustomer->id : null,
                     'customer_name' => $seekerName,
-                    'order_number' => 'JOB-WW-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4)),
+                    'order_number' => DocumentNumber::next(null, 'marketplace_job_order', 'JOB-WW'),
                     'service_type' => $rfq->service_type === 'cutting' ? 'contract_cutting' : 'cmt',
                     'total_target_quantity' => $rfq->target_quantity,
                     'unit_rate' => $bid->unit_rate,
@@ -940,7 +941,7 @@ class WaslatWorshService
                 'tenant_id' => $providerTenantId,
                 'customer_id' => $customer ? $customer->id : null,
                 'customer_name' => $customerName,
-                'order_number' => 'JOB-WW-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4)),
+                'order_number' => DocumentNumber::next(null, 'marketplace_job_order', 'JOB-WW'),
                 'service_type' => $rfq->service_type === 'cutting' ? 'contract_cutting' : 'cmt',
                 'total_target_quantity' => $rfq->target_quantity,
                 'unit_rate' => $bid->unit_rate,
@@ -958,7 +959,7 @@ class WaslatWorshService
             if (!empty($seekerTenantId) && $seekerTenantId !== $providerTenantId) {
                 JobOrder::create([
                     'tenant_id' => $seekerTenantId,
-                    'order_number' => 'JOB-WW-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4)),
+                    'order_number' => DocumentNumber::next(null, 'marketplace_job_order', 'JOB-WW'),
                     'customer_name' => $workshop->workshop_name,
                     'service_type' => $rfq->service_type === 'cutting' ? 'contract_cutting' : 'cmt',
                     'total_target_quantity' => $rfq->target_quantity,
@@ -1533,7 +1534,7 @@ class WaslatWorshService
                             'tenant_id' => $commission->tenant_id,
                             'reference_type' => 'MarketplaceCommission',
                             'reference_id' => $commission->id,
-                            'entry_number' => 'JV-COMM-' . strtoupper(substr(uniqid(), -6)),
+                            'entry_number' => DocumentNumber::next(null, 'marketplace_commission_journal', 'JV-COMM'),
                             'entry_date' => now()->toDateString(),
                             'description' => "سداد عمولة منصة وصلة ورش (3%) عبر إنستاباي - طلب #{$commission->rfq?->rfq_number}",
                             'lines' => [

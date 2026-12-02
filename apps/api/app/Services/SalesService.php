@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\DocumentNumber;
 use App\Models\AuditLog;
 use App\Models\ChartOfAccount;
 use App\Models\CreditNote;
@@ -96,7 +97,7 @@ class SalesService
 
             $quotation = Quotation::create([
                 'tenant_id' => $tenantId,
-                'quotation_number' => $data['quotation_number'] ?? ('QT-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4))),
+                'quotation_number' => $data['quotation_number'] ?? DocumentNumber::next(null, 'quotation', 'QT'),
                 'customer_id' => $customerId,
                 'customer_name' => $data['customer_name'],
                 'status' => 'draft',
@@ -195,7 +196,7 @@ class SalesService
 
             $order = SalesOrder::create([
                 'tenant_id' => $tenantId,
-                'order_number' => $data['order_number'] ?? ('SO-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4))),
+                'order_number' => $data['order_number'] ?? DocumentNumber::next(null, 'sales_order', 'SO'),
                 'customer_id' => $customerId,
                 'customer_name' => $data['customer_name'],
                 'quotation_id' => $data['quotation_id'] ?? null,
@@ -384,7 +385,7 @@ class SalesService
             // إنشاء فاتورة المبيعات
             $invoice = SalesInvoice::create([
                 'tenant_id' => $tenantId,
-                'invoice_number' => 'INV-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4)),
+                'invoice_number' => DocumentNumber::next(null, 'sales_invoice', 'INV'),
                 'sales_order_id' => $order->id,
                 'warehouse_id' => $targetWarehouseId,
                 'customer_id' => $order->customer_id,
@@ -534,7 +535,7 @@ class SalesService
 
             $invoice = SalesInvoice::create([
                 'tenant_id' => $tenantId,
-                'invoice_number' => 'POS-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -5)),
+                'invoice_number' => DocumentNumber::next(null, 'pos_sale', 'POS'),
                 'customer_id' => $data['customer_id'] ?? null,
                 'customer_name' => $data['customer_name'] ?? 'Walk-in Retail Customer',
                 'warehouse_id' => $posWarehouseId,
@@ -676,7 +677,7 @@ class SalesService
                 Warehouse::where('tenant_id', $tenantId)->findOrFail($data['warehouse_id']);
             }
 
-            $deliveryNumber = $data['delivery_number'] ?? 'DN-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4));
+            $deliveryNumber = $data['delivery_number'] ?? DocumentNumber::next(null, 'delivery_note', 'DN');
 
             $deliveryNote = SalesDeliveryNote::create([
                 'tenant_id' => $tenantId,
@@ -720,7 +721,7 @@ class SalesService
         $tenantId = app('current_tenant_id');
 
         return DB::transaction(function () use ($data, $tenantId) {
-            $returnNumber = $data['return_number'] ?? 'SRT-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4));
+            $returnNumber = $data['return_number'] ?? DocumentNumber::next(null, 'sales_return', 'SRT');
             $isRestocked = $data['is_restocked'] ?? true;
 
             if (empty($data['warehouse_id'])) {
@@ -1692,7 +1693,7 @@ class SalesService
                 ->where('is_active', true)
                 ->firstOrFail();
 
-            $deliveryNumber = $data['delivery_number'] ?? ('DN-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4)));
+            $deliveryNumber = $data['delivery_number'] ?? (DocumentNumber::next(null, 'delivery_note', 'DN'));
 
             $deliveryNote = SalesDeliveryNote::create([
                 'tenant_id' => $tenantId,
@@ -1977,7 +1978,7 @@ class SalesService
                 : $accounting->getMappedAccount($tenantId, $cashMapping);
             $arAccount = $accounting->getMappedAccount($tenantId, 'ar_control');
 
-            $voucherNumber = $data['voucher_number'] ?? ('RCV-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4)));
+            $voucherNumber = $data['voucher_number'] ?? DocumentNumber::next(null, 'receipt_voucher', 'RCV');
             $voucher = PaymentVoucher::create([
                 'tenant_id' => $tenantId,
                 'voucher_number' => $voucherNumber,
@@ -2157,7 +2158,7 @@ class SalesService
             $salesInvoiceId = $data['sales_invoice_id'] ?? null;
             $salesReturnId = $data['sales_return_id'] ?? null;
 
-            $creditNoteNumber = $data['credit_note_number'] ?? ('CN-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4)));
+            $creditNoteNumber = $data['credit_note_number'] ?? DocumentNumber::next(null, 'credit_note', 'CN');
 
             $subtotal = (float) ($data['subtotal'] ?? $data['amount'] ?? 0);
             $taxAmount = (float) ($data['tax_amount'] ?? 0);

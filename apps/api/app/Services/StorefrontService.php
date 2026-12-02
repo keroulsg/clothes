@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\DocumentNumber;
 use App\Models\Customer;
 use App\Models\InventoryItem;
 use App\Models\PaymentSubmission;
@@ -762,7 +763,7 @@ class StorefrontService
             // 1. Create StoreOrder
             $order = StoreOrder::withoutGlobalScopes()->create([
                 'tenant_id' => $tenantId,
-                'order_number' => 'ORD-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4)),
+                'order_number' => DocumentNumber::next($tenantId, 'storefront_order', 'ORD'),
                 'customer_name' => $data['customer_name'] ?? 'عميل المتجر',
                 'customer_phone' => $data['customer_phone'] ?? '',
                 'shipping_address' => $data['shipping_address'] ?? '',
@@ -924,7 +925,7 @@ class StorefrontService
                     if (!$invoice) {
                         $invoice = SalesInvoice::withoutGlobalScopes()->create([
                             'tenant_id' => $tenantId,
-                            'invoice_number' => 'INV-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4)),
+                            'invoice_number' => DocumentNumber::next($tenantId, 'sales_invoice', 'INV'),
                             'sales_order_id' => $salesOrder->id,
                             'warehouse_id' => $salesOrder->warehouse_id,
                             'customer_id' => $salesOrder->customer_id,

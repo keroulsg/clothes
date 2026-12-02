@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\DocumentNumber;
 use App\Exceptions\IdempotencyCollisionException;
 use App\Models\GoodsReceiptNote;
 use App\Models\GoodsReceiptNoteItem;
@@ -66,7 +67,7 @@ class ProcurementService
         }
 
         return DB::transaction(function () use ($data, $tenantId, $supplier, $warehouse) {
-            $poNumber = $data['po_number'] ?? ('PO-' . date('Ymd') . '-' . \App\Support\DocumentSuffix::make());
+            $poNumber = $data['po_number'] ?? DocumentNumber::next(null, 'purchase_order', 'PO');
 
             // استرجاع إعدادات الضريبة من الشركة: افتراضياً معطلة (0.0%) للشركات الجديدة
             $tenant = \App\Models\Tenant::find($tenantId);
@@ -454,7 +455,7 @@ class ProcurementService
                         'purchase_order_id' => $po->id,
                         'goods_receipt_note_id' => $grn?->id,
                         'invoice_number' => $data['invoice_number'],
-                        'internal_reference' => $data['internal_reference'] ?? ('SINV-' . date('Ymd') . '-' . \App\Support\DocumentSuffix::make()),
+                        'internal_reference' => $data['internal_reference'] ?? DocumentNumber::next(null, 'supplier_invoice', 'SINV'),
                         'invoice_date' => $data['invoice_date'] ?? date('Y-m-d'),
                         'due_date' => $data['due_date'] ?? date('Y-m-d', strtotime('+30 days')),
                         'subtotal' => round($invoiceSubtotal, 4),
@@ -626,7 +627,7 @@ class ProcurementService
 
             $warehouse = Warehouse::where('tenant_id', $tenantId)->where('id', $data['warehouse_id'])->firstOrFail();
 
-            $returnNumber = $data['return_number'] ?? ('PRT-' . date('Ymd') . '-' . \App\Support\DocumentSuffix::make());
+            $returnNumber = $data['return_number'] ?? DocumentNumber::next(null, 'purchase_return', 'PRT');
             $totalReturn = 0;
 
             foreach ($data['items'] as $itemData) {
@@ -837,7 +838,7 @@ class ProcurementService
         }
 
         return DB::transaction(function () use ($data, $tenantId) {
-            $reqNumber = $data['requisition_number'] ?? ('PR-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4)));
+            $reqNumber = $data['requisition_number'] ?? DocumentNumber::next(null, 'purchase_requisition', 'PR');
             $estimatedTotal = 0;
 
             if (empty($data['items']) || !is_array($data['items'])) {

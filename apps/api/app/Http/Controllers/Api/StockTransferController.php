@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\DocumentNumber;
 use App\Http\Controllers\Controller;
 use App\Models\InventoryItem;
 use App\Models\StockTransfer;
@@ -72,7 +73,7 @@ class StockTransferController extends Controller
         $destination = Warehouse::where('tenant_id', $tenantId)->findOrFail($validated['destination_warehouse_id']);
 
         $transfer = DB::transaction(function () use ($tenantId, $validated, $source, $destination) {
-            $transferNumber = 'TRF-' . date('Ymd') . '-' . \App\Support\DocumentSuffix::make();
+            $transferNumber = DocumentNumber::next(null, 'stock_transfer', 'TRF');
 
             $transferRecord = StockTransfer::create([
                 'tenant_id' => $tenantId,

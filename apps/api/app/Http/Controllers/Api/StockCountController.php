@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\DocumentNumber;
 use App\Http\Controllers\Controller;
 use App\Models\InventoryItem;
 use App\Models\StockCount;
@@ -80,7 +81,7 @@ class StockCountController extends Controller
         }
 
         $stockCount = DB::transaction(function () use ($tenantId, $validated, $warehouse) {
-            $countNumber = 'CNT-' . date('Ymd') . '-' . \App\Support\DocumentSuffix::make();
+            $countNumber = DocumentNumber::next(null, 'stock_count', 'CNT');
 
             $count = StockCount::create([
                 'tenant_id' => $tenantId,

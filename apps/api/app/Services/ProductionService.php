@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\DocumentNumber;
 use App\Exceptions\IdempotencyCollisionException;
 use App\Models\BillOfMaterial;
 use App\Models\BomItem;
@@ -312,7 +313,7 @@ class ProductionService
                 try {
                     $order = ProductionOrder::create([
                         'tenant_id' => $tenantId,
-                        'order_number' => $data['order_number'] ?? ('PO-PRD-' . date('Ym') . '-' . \App\Support\DocumentSuffix::make()),
+                        'order_number' => $data['order_number'] ?? DocumentNumber::next(null, 'production_order', 'PO-PRD'),
                         'garment_model_id' => $data['garment_model_id'],
                         'bill_of_material_id' => $data['bill_of_material_id'] ?? null,
                         'branch_id' => $data['branch_id'] ?? null,
@@ -969,7 +970,7 @@ class ProductionService
             // إنشاء أمر القص
             $cuttingOrder = CuttingOrder::create([
                 'tenant_id' => $contextTenantId,
-                'cutting_order_number' => $data['cutting_order_number'] ?? ('CUT-' . date('Ym') . '-' . \App\Support\DocumentSuffix::make()),
+                'cutting_order_number' => $data['cutting_order_number'] ?? DocumentNumber::next(null, 'cutting_order', 'CUT'),
                 'production_order_id' => $prodOrder->id,
                 'pattern_id' => $data['pattern_id'] ?? null,
                 'table_number' => $data['table_number'] ?? 'Table-1',
@@ -1430,7 +1431,7 @@ class ProductionService
 
             $inspection = QualityInspection::create([
                 'tenant_id' => $tenantId,
-                'inspection_number' => $data['inspection_number'] ?? ('QC-' . date('Ym') . '-' . \App\Support\DocumentSuffix::make()),
+                'inspection_number' => $data['inspection_number'] ?? DocumentNumber::next(null, 'qc_inspection', 'QC'),
                 'idempotency_key' => $idempotencyKey !== '' ? $idempotencyKey : null,
                 'idempotency_fingerprint' => $idempotencyKey !== '' ? $idempotencyFingerprint : null,
                 'production_order_id' => $prodOrder->id,

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\DocumentNumber;
 use App\Models\Attendance;
 use App\Models\CuttingBundle;
 use App\Models\Employee;
@@ -1117,7 +1118,7 @@ class PayrollService
                 'payment_date' => $data['payment_date'] ?? now()->toDateString(),
                 'amount' => $amount,
                 'payment_method' => $data['payment_method'] ?? 'cash',
-                'reference_number' => $data['reference_number'] ?? ('PAY-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4))),
+                'reference_number' => $data['reference_number'] ?? DocumentNumber::next(null, 'payroll_payment', 'PAY'),
                 'notes' => $data['notes'] ?? 'صرف مستحقات أجور عمال',
                 'paid_by_user_id' => $userId,
             ]);
@@ -1174,7 +1175,7 @@ class PayrollService
                     'payment_date' => now()->toDateString(),
                     'amount' => $remaining,
                     'payment_method' => 'cash',
-                    'reference_number' => 'PAY-FULL-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4)),
+                    'reference_number' => DocumentNumber::next(null, 'payroll_payment', 'PAY-FULL'),
                     'notes' => 'صرف كامل مستحقات مسير الرواتب',
                 ]);
             }

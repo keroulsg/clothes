@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\DocumentNumber;
 use App\Models\AuditLog;
 use App\Models\ChartOfAccount;
 use App\Models\CostCenter;
@@ -421,7 +422,7 @@ class AccountingService
 
             $entry = JournalEntry::create([
                 'tenant_id' => $tenantId,
-                'entry_number' => $data['entry_number'] ?? ('JE-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4))),
+                'entry_number' => $data['entry_number'] ?? DocumentNumber::next(null, 'journal_entry', 'JE'),
                 'entry_date' => $entryDate,
                 'reference_type' => $data['reference_type'] ?? 'manual',
                 'reference_id' => !empty($data['reference_id']) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', (string) $data['reference_id']) ? $data['reference_id'] : null,
@@ -640,7 +641,7 @@ class AccountingService
             // إنشاء قيد يومية متوازن تلقائياً
             // مدين: حساب الشجرة التابع للمستلم، دائن: حساب الشجرة التابع للمرسل
             $transferDate = $data['transfer_date'] ?? now()->toDateString();
-            $transferNumber = 'TRF-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4));
+            $transferNumber = DocumentNumber::next(null, 'stock_transfer', 'TRF');
 
             $je = $this->createJournalEntry([
                 'tenant_id' => $tenantId,
@@ -1218,7 +1219,7 @@ class AccountingService
 
             $voucher = PaymentVoucher::create([
                 'tenant_id' => $tenantId,
-                'voucher_number' => $data['voucher_number'] ?? ('PV-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4))),
+                'voucher_number' => $data['voucher_number'] ?? DocumentNumber::next(null, 'payment_voucher', 'PV'),
                 'voucher_type' => $voucherType, // receipt or payment
                 'party_type' => $partyType,
                 'party_id' => $data['party_id'] ?? null,

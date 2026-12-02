@@ -24,3 +24,9 @@
   2. Fabric items (`component_type = 'fabric'` or items linked to cutting order) are excluded from generic accessory issuance.
   3. Accessories and trims are issued with a unique idempotency key (`BOM-ISSUE-{production_order_id}`) ensuring single issuance.
   4. Cancellation of a production order reverses accessory issuance and releases reservations.
+
+## 2026-12-02 owner decisions
+- No default tax rates: sales tax stays 0 unless a tenant enables and sets its own rate. No VAT rate is hard-coded.
+- Weekly pay: work week is 6 working days plus 1 paid rest day; the weekly rate covers 7 calendar days, period days counted inclusive.
+- Income tax and social insurance are not part of payroll for now (no commercial registration yet). Add later.
+- Marketplace direct accept (VIP) needs both parties: the factory submits a direct offer, the requester approves it through the normal accept-bid path, and only then is the RFQ awarded and job orders and commissions created.

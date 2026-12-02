@@ -734,7 +734,10 @@ class PayrollService
                 } elseif ($payType === 'weekly') {
                     $startC = Carbon::parse($startDate);
                     $endC = Carbon::parse($endDate);
-                    $weeks = max(1, (int) ceil($startC->diffInDays($endC) / 7));
+                    // أسبوع العمل 6 أيام عمل + يوم إجازة أسبوعية مدفوع، فالأجر الأسبوعي يغطي 7 أيام تقويمية.
+                    // عدد الأيام شامل لطرفي الفترة (7 أيام = أسبوع واحد، 8 أيام = أسبوعان).
+                    $periodDays = $startC->copy()->startOfDay()->diffInDays($endC->copy()->startOfDay()) + 1;
+                    $weeks = max(1, (int) ceil($periodDays / 7));
                     $weeklyRate = (float) ($employee->weekly_rate > 0 ? $employee->weekly_rate : ($baseSalary / 4));
                     $baseAmount = round($weeks * $weeklyRate, 4);
                 } elseif ($payType === 'hourly') {

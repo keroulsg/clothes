@@ -1479,52 +1479,55 @@ class WaslatWorshService
                                 ->first() ?? \App\Models\ChartOfAccount::where('tenant_id', $commission->tenant_id)->where('code', '1010')->first();
                         }
 
-                        // 2. حساب إيراد عمولة المنصة (Commission Revenue - Credit increases)
-                        $accRevenue = \App\Models\ChartOfAccount::where('tenant_id', $commission->tenant_id)
-                            ->where('code', '4050')
-                            ->first();
-
-                        if (!$accRevenue) {
-                            $accRevenue = \App\Models\ChartOfAccount::where('tenant_id', $commission->tenant_id)
-                                ->where('code', '4020') // CMT Service Revenue
-                                ->first();
-                        }
-
-                        if (!$accRevenue) {
-                            $accRevenue = \App\Models\ChartOfAccount::where('tenant_id', $commission->tenant_id)
-                                ->where('type', 'revenue')
+                        // 2. The tenant PAYS this commission to the platform: it is an expense
+                        //    (Debit) and a cash/bank outflow (Credit), not revenue.
+                        $accExpense = \App\Models\ChartOfAccount::where('tenant_id', $commission->tenant_id)
+                            ->where('type', 'expense')
+                            ->where('is_postable', true)
+                            ->where(function ($q) {
+                                $q->where('name', 'like', '%عمول%')->orWhere('name', 'like', '%ommission%');
+                            })
+                            ->first()
+                            ?? \App\Models\ChartOfAccount::where('tenant_id', $commission->tenant_id)
+                                ->where('type', 'expense')
                                 ->where('is_postable', true)
+                                ->orderBy('code')
                                 ->first();
+
+                        if (!$accCashBank || !$accExpense) {
+                            // Do not mark the commission paid without a ledger entry.
+                            throw new InvalidArgumentException('تعذر ترحيل قيد العمولة: حساب النقدية أو حساب مصروف العمولة غير موجود في دليل الحسابات.');
                         }
 
-                        if ($accCashBank && $accRevenue) {
-                            $accService->createJournalEntry([
-                                'tenant_id' => $commission->tenant_id,
-                                'reference_type' => 'MarketplaceCommission',
-                                'reference_id' => $commission->id,
-                                'entry_number' => 'JV-COMM-' . strtoupper(substr(uniqid(), -6)),
-                                'entry_date' => now()->toDateString(),
-                                'description' => "تحصيل إيراد عمولة منصة وصلة ورش (3%) عبر إنستاباي - طلب #{$commission->rfq?->rfq_number}",
-                                'lines' => [
-                                    [
-                                        'account_id' => $accCashBank->id,
-                                        'debit' => (float) $commission->commission_amount,
-                                        'credit' => 0.00,
-                                        'description' => 'إيداع نقدي / بنكي عبر إنستاباي (زيادة الأصول)',
-                                    ],
-                                    [
-                                        'account_id' => $accRevenue->id,
-                                        'debit' => 0.00,
-                                        'credit' => (float) $commission->commission_amount,
-                                        'description' => 'إيراد عمولة منصة وصلة ورش 3% (إثبات الإيراد)',
-                                    ],
+                        $accService->createJournalEntry([
+                            'tenant_id' => $commission->tenant_id,
+                            'reference_type' => 'MarketplaceCommission',
+                            'reference_id' => $commission->id,
+                            'entry_number' => 'JV-COMM-' . strtoupper(substr(uniqid(), -6)),
+                            'entry_date' => now()->toDateString(),
+                            'description' => "سداد عمولة منصة وصلة ورش (3%) عبر إنستاباي - طلب #{$commission->rfq?->rfq_number}",
+                            'lines' => [
+                                [
+                                    'account_id' => $accExpense->id,
+                                    'debit' => (float) $commission->commission_amount,
+                                    'credit' => 0.00,
+                                    'description' => 'مصروف عمولة منصة وصلة ورش 3%',
                                 ],
-                            ]);
-                        }
+                                [
+                                    'account_id' => $accCashBank->id,
+                                    'debit' => 0.00,
+                                    'credit' => (float) $commission->commission_amount,
+                                    'description' => 'سداد عمولة عبر إنستاباي (نقص النقدية)',
+                                ],
+                            ],
+                        ]);
                     }
                 }
+            } catch (InvalidArgumentException $e) {
+                throw $e;
             } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning("Accounting journal entry skipped for commission {$commission->id}: " . $e->getMessage());
+                \Illuminate\Support\Facades\Log::error("Commission journal failed for {$commission->id}: " . $e->getMessage());
+                throw new InvalidArgumentException('تعذر ترحيل قيد العمولة محاسبياً؛ لم يتم اعتماد السداد.');
             }
 
             \App\Models\AuditLog::withoutGlobalScopes()->create([

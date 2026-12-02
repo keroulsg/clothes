@@ -139,7 +139,7 @@ class StorefrontController extends Controller
         } catch (InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'InvalidStoreOrder',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -191,7 +191,7 @@ class StorefrontController extends Controller
         } catch (InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'InvalidSettings',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -229,7 +229,7 @@ class StorefrontController extends Controller
         } catch (InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'InvalidTheme',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -266,7 +266,7 @@ class StorefrontController extends Controller
         } catch (InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'CannotRollback',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -374,7 +374,7 @@ class StorefrontController extends Controller
         } catch (InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'StorefrontOrderTransitionFailed',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -444,7 +444,7 @@ class StorefrontController extends Controller
         } catch (InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'InvalidPaymentVerification',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -663,7 +663,7 @@ class StorefrontController extends Controller
         } catch (InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'InvalidReceiptSubmission',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -818,7 +818,7 @@ class StorefrontController extends Controller
                 }
             } catch (\Throwable $e) {
                 // المتابعة بالرابط الأصلي في حال تعذر التتبع
-                Log::warning('Pinterest media import fallback to original url', ['error' => $e->getMessage()]);
+                Log::warning('Pinterest media import fallback to original url', ['error' => \App\Support\SafeExceptionMessage::for($e)]);
             }
         }
 
@@ -895,10 +895,10 @@ class StorefrontController extends Controller
             ], 201);
         } catch (\RuntimeException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         } catch (\Throwable $e) {
-            Log::error('Storefront media import failed', ['error' => $e->getMessage()]);
+            Log::error('Storefront media import failed', ['error' => \App\Support\SafeExceptionMessage::for($e)]);
 
             return response()->json([
                 'message' => 'حدث خطأ أثناء تحميل واستيراد الصورة.',

@@ -442,7 +442,7 @@ class HrController extends Controller
         } catch (\InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'DuplicateAttendance',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -523,7 +523,7 @@ class HrController extends Controller
                     'index' => $index,
                     'employee_id' => $row['employee_id'],
                     'date' => $row['attendance_date'],
-                    'message' => $e->getMessage(),
+                    'message' => \App\Support\SafeExceptionMessage::for($e),
                 ];
             }
         }
@@ -953,7 +953,7 @@ class HrController extends Controller
         } catch (\InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'PayrollPeriodLocked',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -1061,7 +1061,7 @@ class HrController extends Controller
             } catch (\InvalidArgumentException $e) {
                 return response()->json([
                     'error' => 'PaymentValidationError',
-                    'message' => $e->getMessage(),
+                    'message' => \App\Support\SafeExceptionMessage::for($e),
                 ], 422);
             }
         }

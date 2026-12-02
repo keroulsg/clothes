@@ -35,7 +35,7 @@ class HealthCheckController extends Controller
             $isHealthy = false;
             $checks['database'] = [
                 'status' => 'unhealthy',
-                'error' => $e->getMessage(),
+                'error' => \App\Support\SafeExceptionMessage::for($e),
             ];
         }
 
@@ -53,7 +53,7 @@ class HealthCheckController extends Controller
         } catch (Exception $e) {
             $checks['cache'] = [
                 'status' => 'degraded',
-                'error' => $e->getMessage(),
+                'error' => \App\Support\SafeExceptionMessage::for($e),
             ];
         }
 
@@ -71,7 +71,7 @@ class HealthCheckController extends Controller
         } catch (Exception $e) {
             $checks['storage'] = [
                 'status' => 'unhealthy',
-                'error' => $e->getMessage(),
+                'error' => \App\Support\SafeExceptionMessage::for($e),
             ];
         }
 

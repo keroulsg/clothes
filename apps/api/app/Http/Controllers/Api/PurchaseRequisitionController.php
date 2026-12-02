@@ -82,7 +82,7 @@ class PurchaseRequisitionController extends Controller
                 'data' => $requisition,
             ], 201);
         } catch (InvalidArgumentException $e) {
-            return response()->json(['error' => $e->getMessage()], 422);
+            return response()->json(['error' => \App\Support\SafeExceptionMessage::for($e)], 422);
         }
     }
 
@@ -111,7 +111,7 @@ class PurchaseRequisitionController extends Controller
                 'data' => $requisition,
             ]);
         } catch (InvalidArgumentException $e) {
-            return response()->json(['error' => $e->getMessage()], 422);
+            return response()->json(['error' => \App\Support\SafeExceptionMessage::for($e)], 422);
         }
     }
 
@@ -137,7 +137,7 @@ class PurchaseRequisitionController extends Controller
                 'data' => $requisition,
             ]);
         } catch (InvalidArgumentException $e) {
-            return response()->json(['error' => $e->getMessage()], 422);
+            return response()->json(['error' => \App\Support\SafeExceptionMessage::for($e)], 422);
         }
     }
 
@@ -160,7 +160,7 @@ class PurchaseRequisitionController extends Controller
                 'data' => $requisition,
             ]);
         } catch (InvalidArgumentException $e) {
-            return response()->json(['error' => $e->getMessage()], 422);
+            return response()->json(['error' => \App\Support\SafeExceptionMessage::for($e)], 422);
         }
     }
 
@@ -209,7 +209,7 @@ class PurchaseRequisitionController extends Controller
                 'data' => $purchaseOrder->load(['supplier', 'warehouse', 'items.item']),
             ], 201);
         } catch (InvalidArgumentException $e) {
-            return response()->json(['error' => $e->getMessage()], 422);
+            return response()->json(['error' => \App\Support\SafeExceptionMessage::for($e)], 422);
         }
     }
 
@@ -232,7 +232,7 @@ class PurchaseRequisitionController extends Controller
                 'data' => $requisition,
             ]);
         } catch (InvalidArgumentException $e) {
-            return response()->json(['error' => $e->getMessage()], 422);
+            return response()->json(['error' => \App\Support\SafeExceptionMessage::for($e)], 422);
         }
     }
     private function scopeRequisitionsToAssignedBranches($query, Request $request)

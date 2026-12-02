@@ -32,6 +32,32 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
 
+        // عدم تسريب تفاصيل الاستثناءات غير المتوقعة (SQL، مسارات الملفات) في استجابات الـ API
+        $exceptions->render(function (\Throwable $e, Request $request) {
+            if (!config('app.debug') && ($request->is('api/*') || $request->expectsJson())) {
+                $handled = $e instanceof \Illuminate\Validation\ValidationException
+                    || $e instanceof \Illuminate\Auth\AuthenticationException
+                    || $e instanceof \Illuminate\Auth\Access\AuthorizationException
+                    || $e instanceof \Illuminate\Database\Eloquent\ModelNotFoundException
+                    || $e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+
+                if (!$handled) {
+                    \Illuminate\Support\Facades\Log::error('Unhandled API exception', [
+                        'exception' => get_class($e),
+                        'message' => $e->getMessage(),
+                        'file' => $e->getFile() . ':' . $e->getLine(),
+                    ]);
+
+                    return response()->json([
+                        'message' => \App\Support\SafeExceptionMessage::GENERIC,
+                        'status' => 500,
+                    ], 500);
+                }
+            }
+
+            return null;
+        });
+
         // إرجاع استجابة JSON موحدة 401 عند عدم مصادقة طلبات الـ API
         $exceptions->render(function (\Illuminate\Auth\AuthenticationException $e, Request $request) {
             if ($request->is('api/*') || $request->expectsJson()) {

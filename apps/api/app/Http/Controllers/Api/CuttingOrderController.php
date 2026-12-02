@@ -170,7 +170,7 @@ class CuttingOrderController extends Controller
         } catch (Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -238,7 +238,7 @@ class CuttingOrderController extends Controller
         } catch (Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }

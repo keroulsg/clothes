@@ -600,7 +600,7 @@ class PlatformAdminController extends Controller
             $totalTenants = Tenant::withoutGlobalScopes()->count();
         } catch (\Throwable $e) {
             $dbStatus = 'degraded';
-            $dbError = $e->getMessage();
+            $dbError = \App\Support\SafeExceptionMessage::for($e);
             $totalTenants = 0;
         }
 
@@ -613,7 +613,7 @@ class PlatformAdminController extends Controller
                 $isolationStatus = 'breached';
             }
         } catch (\Throwable $e) {
-            $isolationStatus = 'error: ' . $e->getMessage();
+            $isolationStatus = 'error: ' . \App\Support\SafeExceptionMessage::for($e);
         }
 
         return response()->json([
@@ -784,7 +784,7 @@ class PlatformAdminController extends Controller
         } catch (\InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'InvalidSubdomain',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -840,7 +840,7 @@ class PlatformAdminController extends Controller
             } catch (\InvalidArgumentException $e) {
                 return response()->json([
                     'error' => 'InvalidCustomDomain',
-                    'message' => $e->getMessage(),
+                    'message' => \App\Support\SafeExceptionMessage::for($e),
                 ], 422);
             }
         }
@@ -1036,7 +1036,7 @@ class PlatformAdminController extends Controller
         try {
             $commission = $waslatService->getCommission($id, '', true);
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
-            return response()->json(['message' => $e->getMessage()], $e->getStatusCode());
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], $e->getStatusCode());
         }
 
         return response()->json(['commission' => $commission]);
@@ -1056,7 +1056,7 @@ class PlatformAdminController extends Controller
         try {
             $fileData = $waslatService->getCommissionReceiptForDownload($id, '', true);
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
-            return response()->json(['message' => $e->getMessage()], $e->getStatusCode());
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], $e->getStatusCode());
         }
 
         return \Illuminate\Support\Facades\Storage::disk('local')->response(
@@ -1085,9 +1085,9 @@ class PlatformAdminController extends Controller
         try {
             $commission = $waslatService->adminApproveCommission($id, $admin->id, $validated['notes'] ?? null);
         } catch (\InvalidArgumentException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 422);
         } catch (\Throwable $e) {
-            return response()->json(['message' => $e->getMessage()], 500);
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 500);
         }
 
         return response()->json([
@@ -1115,9 +1115,9 @@ class PlatformAdminController extends Controller
         try {
             $commission = $waslatService->adminRejectCommission($id, $admin->id, $validated['rejection_reason'], $validated['notes'] ?? null);
         } catch (\InvalidArgumentException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 422);
         } catch (\Throwable $e) {
-            return response()->json(['message' => $e->getMessage()], 500);
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 500);
         }
 
         return response()->json([
@@ -1144,9 +1144,9 @@ class PlatformAdminController extends Controller
         try {
             $commission = $waslatService->adminWaiveCommission($id, $admin->id, $validated['waive_reason']);
         } catch (\InvalidArgumentException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 422);
         } catch (\Throwable $e) {
-            return response()->json(['message' => $e->getMessage()], 500);
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 500);
         }
 
         return response()->json([
@@ -1174,9 +1174,9 @@ class PlatformAdminController extends Controller
         try {
             $commission = $waslatService->adminGrantExtension($id, $admin->id, $validated['new_due_date'], $validated['reason']);
         } catch (\InvalidArgumentException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 422);
         } catch (\Throwable $e) {
-            return response()->json(['message' => $e->getMessage()], 500);
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 500);
         }
 
         return response()->json([
@@ -1199,7 +1199,7 @@ class PlatformAdminController extends Controller
         try {
             $results = $waslatService->checkAndEnforceOverdueCommissions();
         } catch (\Throwable $e) {
-            return response()->json(['message' => $e->getMessage()], 500);
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 500);
         }
 
         return response()->json([

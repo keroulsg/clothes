@@ -180,7 +180,7 @@ class SalesController extends Controller
         } catch (\InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'StockReservationError',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -201,7 +201,7 @@ class SalesController extends Controller
         } catch (\InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'OrderFulfillmentError',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -585,12 +585,12 @@ class SalesController extends Controller
         } catch (\Symfony\Component\HttpKernel\Exception\ConflictHttpException $e) {
             return response()->json([
                 'error' => 'IdempotencyConflict',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 409);
         } catch (\InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'InvalidReturnData',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -625,12 +625,12 @@ class SalesController extends Controller
         } catch (\Symfony\Component\HttpKernel\Exception\ConflictHttpException $e) {
             return response()->json([
                 'error' => 'IdempotencyConflict',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 409);
         } catch (\InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'RefundProcessingError',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -678,7 +678,7 @@ class SalesController extends Controller
         } catch (\InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'QuotationConversionError',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -706,7 +706,7 @@ class SalesController extends Controller
         } catch (\InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'SalesOrderCancellationError',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -734,7 +734,7 @@ class SalesController extends Controller
         } catch (\InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'InvoiceCancellationError',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -794,7 +794,7 @@ class SalesController extends Controller
         } catch (\InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'DeliveryExecutionError',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -822,7 +822,7 @@ class SalesController extends Controller
         } catch (\InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'DeliveryCancellationError',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -890,7 +890,7 @@ class SalesController extends Controller
         } catch (\InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'PaymentRecordingError',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -914,7 +914,7 @@ class SalesController extends Controller
         } catch (\InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'PaymentReversalError',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }

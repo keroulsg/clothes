@@ -149,7 +149,7 @@ class WaslatWorshController extends Controller
             $rfq = $this->waslatService->createRfq($tenantId, $validated);
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
                 'error' => 'VALIDATION_FAILED',
                 'error_code' => 'INVALID_QUANTITY_BREAKDOWN',
             ], 422);
@@ -189,9 +189,9 @@ class WaslatWorshController extends Controller
             $rfq = $this->waslatService->updateRfq($id, $tenantId, $validated);
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
                 'error' => 'UPDATE_FAILED',
-                'error_code' => str_contains($e->getMessage(), 'بعد نشره') ? 'RFQ_NOT_EDITABLE' : 'INVALID_QUANTITY_BREAKDOWN',
+                'error_code' => str_contains(\App\Support\SafeExceptionMessage::for($e), 'بعد نشره') ? 'RFQ_NOT_EDITABLE' : 'INVALID_QUANTITY_BREAKDOWN',
             ], 422);
         }
 
@@ -211,18 +211,18 @@ class WaslatWorshController extends Controller
         try {
             $rfq = $this->waslatService->publishRfq($id, $tenantId, $request->only(['terms_version']));
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
-            $errCode = str_contains($e->getMessage(), 'WASLAT_WORSH_QUOTA_EXHAUSTED')
+            $errCode = str_contains(\App\Support\SafeExceptionMessage::for($e), 'WASLAT_WORSH_QUOTA_EXHAUSTED')
                 ? 'MarketplaceQuotaExhausted'
                 : 'WASLAT_WORSH_SUBSCRIPTION_REQUIRED';
 
             return response()->json([
                 'error' => $errCode,
                 'error_code' => $errCode,
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], $e->getStatusCode());
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -243,7 +243,7 @@ class WaslatWorshController extends Controller
             $rfq = $this->waslatService->cancelRfq($id, $tenantId, $request->input('reason'));
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -305,7 +305,7 @@ class WaslatWorshController extends Controller
             );
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -327,7 +327,7 @@ class WaslatWorshController extends Controller
             $fileData = $this->waslatService->getAttachmentForDownload($id, $attachmentId, (string) $tenantId, $isAdmin);
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 403);
         }
 
@@ -347,7 +347,7 @@ class WaslatWorshController extends Controller
             $rfq = $this->waslatService->deleteAttachment($id, $attachmentId, $tenantId);
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -376,18 +376,18 @@ class WaslatWorshController extends Controller
             $bid = $this->waslatService->submitBid($id, $validated['workshop_profile_id'], $validated);
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
             $err = 'Forbidden';
-            if (str_contains($e->getMessage(), 'WorkshopNotVerified')) {
+            if (str_contains(\App\Support\SafeExceptionMessage::for($e), 'WorkshopNotVerified')) {
                 $err = 'WorkshopNotVerified';
-            } elseif (str_contains($e->getMessage(), 'SelfBiddingForbidden')) {
+            } elseif (str_contains(\App\Support\SafeExceptionMessage::for($e), 'SelfBiddingForbidden')) {
                 $err = 'SelfBiddingForbidden';
             }
             return response()->json([
                 'error' => $err,
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], $e->getStatusCode());
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -408,7 +408,7 @@ class WaslatWorshController extends Controller
             $result = $this->waslatService->acceptBid($id, $bidId, $tenantId, true);
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -433,11 +433,11 @@ class WaslatWorshController extends Controller
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
             return response()->json([
                 'error' => 'FORBIDDEN',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], $e->getStatusCode());
         } catch (\InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -503,7 +503,7 @@ class WaslatWorshController extends Controller
             $this->waslatService->withdrawBid($id, $tenantId);
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -551,7 +551,7 @@ class WaslatWorshController extends Controller
             $result = $this->waslatService->updateOperationStatus($id, $validated['status'], $tenantId ?? '', $validated['notes'] ?? null, $isAdmin);
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -590,7 +590,7 @@ class WaslatWorshController extends Controller
         try {
             $commission = $this->waslatService->getCommission($id, $tenantId);
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
-            return response()->json(['message' => $e->getMessage()], $e->getStatusCode());
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], $e->getStatusCode());
         }
 
         return response()->json(['commission' => $commission]);
@@ -625,11 +625,11 @@ class WaslatWorshController extends Controller
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
             return response()->json(['message' => 'العمولة غير موجودة أو غير مصرح بالوصول إليها.'], 404);
         } catch (\InvalidArgumentException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 422);
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
-            return response()->json(['message' => $e->getMessage()], $e->getStatusCode());
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], $e->getStatusCode());
         } catch (\Throwable $e) {
-            return response()->json(['message' => $e->getMessage()], 500);
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 500);
         }
 
         return response()->json([
@@ -655,7 +655,7 @@ class WaslatWorshController extends Controller
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
             return response()->json(['message' => 'ملف الإيصال أو العمولة غير موجودة أو غير مصرح بالوصول إليها.'], 404);
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
-            return response()->json(['message' => $e->getMessage()], $e->getStatusCode());
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], $e->getStatusCode());
         }
 
         return \Illuminate\Support\Facades\Storage::disk('local')->download($fileData['storage_path'], $fileData['filename'], [

@@ -173,21 +173,21 @@ class ProductionOrderController extends Controller
                 'data' => $order,
             ], $statusCode);
         } catch (\InvalidArgumentException $e) {
-            if (str_contains($e->getMessage(), 'Idempotency')) {
+            if (str_contains(\App\Support\SafeExceptionMessage::for($e), 'Idempotency')) {
                 return response()->json([
                     'success' => false,
                     'error' => 'IdempotencyConflict',
-                    'message' => $e->getMessage(),
+                    'message' => \App\Support\SafeExceptionMessage::for($e),
                 ], 409);
             }
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         } catch (Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -335,7 +335,7 @@ class ProductionOrderController extends Controller
         } catch (Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -383,7 +383,7 @@ class ProductionOrderController extends Controller
         } catch (Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -406,7 +406,7 @@ class ProductionOrderController extends Controller
         } catch (Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -507,7 +507,7 @@ class ProductionOrderController extends Controller
         } catch (Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -537,7 +537,7 @@ class ProductionOrderController extends Controller
         } catch (Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }

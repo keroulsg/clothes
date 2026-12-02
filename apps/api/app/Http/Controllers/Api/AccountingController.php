@@ -296,9 +296,9 @@ class AccountingController extends Controller
             $entry = $this->accountingService->createJournalEntry($validated);
         } catch (\InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
                 'errors' => [
-                    'lines' => [$e->getMessage()],
+                    'lines' => [\App\Support\SafeExceptionMessage::for($e)],
                 ],
             ], 422);
         }
@@ -1079,7 +1079,7 @@ class AccountingController extends Controller
                 $failedOrders[] = [
                     'production_order_id' => $order->id,
                     'order_number' => $order->order_number,
-                    'reason' => $e->getMessage(),
+                    'reason' => \App\Support\SafeExceptionMessage::for($e),
                 ];
                 \Illuminate\Support\Facades\Log::error('Bulk production cost calculation failed', [
                     'tenant_id' => $tenantId,

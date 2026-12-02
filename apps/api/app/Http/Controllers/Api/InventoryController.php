@@ -1103,26 +1103,26 @@ class InventoryController extends Controller
                 'transaction' => $transaction,
             ], $isDuplicate ? 200 : 201);
         } catch (\InvalidArgumentException $e) {
-            if (str_contains($e->getMessage(), 'Idempotency')) {
+            if (str_contains(\App\Support\SafeExceptionMessage::for($e), 'Idempotency')) {
                 return response()->json([
                     'error' => 'IdempotencyConflict',
-                    'message' => $e->getMessage(),
+                    'message' => \App\Support\SafeExceptionMessage::for($e),
                 ], 409);
             }
-            if (str_contains($e->getMessage(), 'أمان:')) {
+            if (str_contains(\App\Support\SafeExceptionMessage::for($e), 'أمان:')) {
                 return response()->json([
                     'error' => 'CrossTenantAccessDenied',
-                    'message' => $e->getMessage(),
+                    'message' => \App\Support\SafeExceptionMessage::for($e),
                 ], 403);
             }
             return response()->json([
                 'error' => 'InvalidTransaction',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         } catch (\Exception $e) {
             return response()->json([
                 'error' => 'TransactionFailed',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
     }
@@ -1231,7 +1231,7 @@ class InventoryController extends Controller
         } catch (\InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'ValidationError',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -1269,12 +1269,12 @@ class InventoryController extends Controller
         } catch (\InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'ValidationError',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         } catch (\Exception $e) {
             return response()->json([
                 'error' => 'ConsumptionError',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 

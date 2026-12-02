@@ -653,7 +653,9 @@ class PayrollService
                 $payableDays = 0;
 
                 // 1. احتساب أجر القطعة (Piece-Rate Compensation)
-                $loggedPieceEarnings = (float) PieceWorkLog::where('tenant_id', $tenantId)
+                // نحتفظ بمعرّفات السجلات المحتسبة تحديداً حتى تُسوّى عند الصرف،
+                // بدل تعليم كل سجل في نطاق التاريخ (وهو ما كان يدفع سجلات لم تُحتسب أصلاً).
+                $pieceLogQuery = PieceWorkLog::where('tenant_id', $tenantId)
                     ->where('employee_id', $employee->id)
                     ->where(function ($q) use ($startDateStr, $endDateStr, $startOfDay, $endOfDay) {
                         $q->whereBetween('work_date', [$startOfDay, $endOfDay])
@@ -662,8 +664,10 @@ class PayrollService
                                   ->whereDate('work_date', '<=', $endDateStr);
                           });
                     })
-                    ->where('status', 'approved')
-                    ->sum('total_amount');
+                    ->where('status', 'approved');
+
+                $loggedPieceEarnings = (float) (clone $pieceLogQuery)->sum('total_amount');
+                $pieceLogIds = (clone $pieceLogQuery)->pluck('id')->all();
 
                 if (in_array($payType, ['piece_rate', 'hybrid'], true) || $loggedPieceEarnings > 0) {
                     $pieceRateEarnings = $loggedPieceEarnings;
@@ -863,6 +867,7 @@ class PayrollService
                     'advances_list' => $advancesList,
                     'bonuses_list' => $bonusesList,
                     'deductions_list' => $deductionsList,
+                    'piece_log_ids' => $pieceLogIds,
                 ];
 
                 $payrollItem = PayrollItem::create([
@@ -1050,16 +1055,7 @@ class PayrollService
                 $paidStartStr = Carbon::parse($payroll->period_start)->toDateString();
                 $paidEndStr = Carbon::parse($payroll->period_end)->toDateString();
 
-                PieceWorkLog::where('tenant_id', $tenantId)
-                    ->where(function ($q) use ($paidStartStr, $paidEndStr, $paidStart, $paidEnd) {
-                        $q->whereBetween('work_date', [$paidStart, $paidEnd])
-                          ->orWhere(function ($sub) use ($paidStartStr, $paidEndStr) {
-                              $sub->whereDate('work_date', '>=', $paidStartStr)
-                                  ->whereDate('work_date', '<=', $paidEndStr);
-                          });
-                    })
-                    ->whereIn('status', ['verified', 'approved'])
-                    ->update(['status' => 'paid']);
+                $this->settlePayrollPieceLogs($payroll, $tenantId);
             } else {
                 $payroll->status = 'partially_paid';
             }
@@ -1119,19 +1115,33 @@ class PayrollService
             $paidStartStr = Carbon::parse($payroll->period_start)->toDateString();
             $paidEndStr = Carbon::parse($payroll->period_end)->toDateString();
 
-            PieceWorkLog::where('tenant_id', $tenantId)
-                ->where(function ($q) use ($paidStartStr, $paidEndStr, $paidStart, $paidEnd) {
-                    $q->whereBetween('work_date', [$paidStart, $paidEnd])
-                      ->orWhere(function ($sub) use ($paidStartStr, $paidEndStr) {
-                          $sub->whereDate('work_date', '>=', $paidStartStr)
-                              ->whereDate('work_date', '<=', $paidEndStr);
-                      });
-                })
-                ->whereIn('status', ['verified', 'approved'])
-                ->update(['status' => 'paid']);
+            $this->settlePayrollPieceLogs($payroll, $tenantId);
 
             return $payroll->load('items.employee');
         });
+    }
+
+    /**
+     * تسوية سجلات أجر القطعة التي احتسبها هذا المسير فقط، ومن حالة (معتمد) إلى (مدفوع).
+     * السجلات التي أُضيفت أو اعتُمدت بعد إنشاء المسير تبقى معتمدة لفترة لاحقة.
+     */
+    protected function settlePayrollPieceLogs(Payroll $payroll, string $tenantId): int
+    {
+        $settled = 0;
+
+        foreach ($payroll->items()->get() as $item) {
+            $logIds = $item->calculation_breakdown['piece_log_ids'] ?? [];
+            if (empty($logIds) || !is_array($logIds)) {
+                continue;
+            }
+
+            $settled += PieceWorkLog::where('tenant_id', $tenantId)
+                ->whereIn('id', $logIds)
+                ->where('status', 'approved')
+                ->update(['status' => 'paid']);
+        }
+
+        return $settled;
     }
 
     /**

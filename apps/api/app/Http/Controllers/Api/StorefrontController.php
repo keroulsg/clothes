@@ -117,7 +117,7 @@ class StorefrontController extends Controller
             'city' => 'nullable|string|max:100',
             'payment_method' => 'required|string|in:cod,instapay',
             'instapay_reference' => 'nullable|string|max:100',
-            'instapay_receipt_url' => 'nullable|string',
+            'instapay_receipt_url' => ['nullable','string','max:2048','regex:/^https:\/\/[^\s]+$/i'],
             'shipping_fee' => 'nullable|numeric|min:0',
             'channel' => 'nullable|string|in:retail,wholesale',
             'wholesale_token' => 'nullable|string',
@@ -637,7 +637,7 @@ class StorefrontController extends Controller
             'order_number' => 'required|string|max:100',
             'customer_phone' => 'required|string|max:50',
             'instapay_reference' => 'required|string|max:100',
-            'instapay_receipt_url' => 'nullable|string',
+            'instapay_receipt_url' => ['nullable','string','max:2048','regex:/^https:\/\/[^\s]+$/i'],
         ]);
 
         try {

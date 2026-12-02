@@ -941,7 +941,8 @@ class HrController extends Controller
         ]);
 
         $tenantId = app('current_tenant_id');
-        $initialStatus = $request->input('status', 'draft');
+        // Payroll is always generated as a draft; approval is a separate, explicit step.
+        $initialStatus = 'draft';
         try {
             $payroll = $this->payrollService->generatePayroll(
                 $tenantId,

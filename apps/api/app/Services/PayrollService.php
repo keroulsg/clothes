@@ -82,7 +82,8 @@ class PayrollService
                 }
             }
 
-            $status = $data['status'] ?? 'verified';
+            // Manual piece logs always start pending; only approve/reject endpoints change status.
+            $status = 'pending';
 
             $log = PieceWorkLog::create([
                 'tenant_id' => $tenantId,
@@ -661,7 +662,7 @@ class PayrollService
                                   ->whereDate('work_date', '<=', $endDateStr);
                           });
                     })
-                    ->whereIn('status', ['verified', 'approved'])
+                    ->where('status', 'approved')
                     ->sum('total_amount');
 
                 if (in_array($payType, ['piece_rate', 'hybrid'], true) || $loggedPieceEarnings > 0) {

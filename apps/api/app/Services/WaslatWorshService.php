@@ -866,6 +866,26 @@ class WaslatWorshService
             $unitRate = !empty($data['unit_rate']) ? (float) $data['unit_rate'] : ($rfq->max_budget_per_piece ? (float) $rfq->max_budget_per_piece : 15.00);
             $leadDays = !empty($data['promised_lead_days']) ? (int) $data['promised_lead_days'] : 7;
 
+            if ($unitRate <= 0) {
+                throw new InvalidArgumentException('سعر القطعة المعروض يجب أن يكون أكبر من الصفر.');
+            }
+
+            // سقف ميزانية طالب الخدمة حد صارم: لا يجوز تجاوزه ولو بالقبول المباشر
+            $maxBudget = $rfq->max_budget_per_piece !== null ? (float) $rfq->max_budget_per_piece : null;
+            if ($maxBudget !== null && $maxBudget > 0 && $unitRate > $maxBudget) {
+                throw new InvalidArgumentException(
+                    'سعر القطعة المعروض (' . number_format($unitRate, 2) . ') يتجاوز الحد الأقصى الذي حدده طالب الخدمة (' . number_format($maxBudget, 2) . ') ولا يمكن قبول الطلب به.'
+                );
+            }
+
+            // منع تقديم أكثر من قبول مباشر لنفس الورشة على نفس الطلب
+            $existingBid = RfqBid::where('rfq_id', $rfq->id)
+                ->where('workshop_profile_id', $workshop->id)
+                ->first();
+            if ($existingBid) {
+                throw new InvalidArgumentException('لديك عرض قائم بالفعل على هذا الطلب، ولا يمكن تقديم قبول مباشر جديد عليه.');
+            }
+
             $bid = RfqBid::create([
                 'rfq_id' => $rfq->id,
                 'workshop_profile_id' => $workshop->id,

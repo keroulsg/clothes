@@ -1,0 +1,28 @@
+# HTTPS overlay. Production:
+#   DOMAIN=erp.example.com ACME_EMAIL=you@example.com WEB_BIND=127.0.0.1 \
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+# Staging: same command with a separate project name, its own .env and its own domain:
+#   docker compose -p garmentos-staging --env-file .env.staging -f docker-compose.yml -f docker-compose.https.yml up -d
+# Set APP_URL to the https:// address.
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: "${DOMAIN:?Set DOMAIN to the public host name}"
+      ACME_EMAIL: "${ACME_EMAIL:?Set ACME_EMAIL for certificate notices}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - garmentos-internal
+    depends_on:
+      - web
+
+volumes:
+  caddy_data:
+  caddy_config:

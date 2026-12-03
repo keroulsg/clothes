@@ -113,6 +113,7 @@ class StorefrontController extends Controller
         $validated = $request->validate([
             'customer_name' => 'required|string|max:255',
             'customer_phone' => 'required|string|max:50',
+            'customer_email' => 'nullable|email:rfc|max:255',
             'shipping_address' => 'required|string',
             'city' => 'nullable|string|max:100',
             'payment_method' => 'required|string|in:cod,instapay',
@@ -131,6 +132,19 @@ class StorefrontController extends Controller
 
         try {
             $order = $this->storefrontService->placeStoreOrder($tenant->id, $validated);
+
+            // تأكيد الطلب للعميل بالبريد (اختياري). فشل الإرسال لا يلغي الطلب.
+            if (!empty($order->customer_email)) {
+                try {
+                    \Illuminate\Support\Facades\Mail::to($order->customer_email)
+                        ->send(new \App\Mail\OrderConfirmationMail($order->loadMissing('items'), (string) ($tenant->name ?? '')));
+                } catch (\Throwable $mailError) {
+                    \Illuminate\Support\Facades\Log::warning('Order confirmation email failed', [
+                        'order_id' => $order->id,
+                        'error' => $mailError->getMessage(),
+                    ]);
+                }
+            }
 
             return response()->json([
                 'message' => 'تم استلام طلب الشراء بنجاح وسيتواصل معكم فريق المتجر للتأكيد والشحن',
@@ -498,25 +512,47 @@ class StorefrontController extends Controller
     {
         $validated = $request->validate([
             'receipt' => 'required|file|mimes:jpeg,png,jpg,webp,pdf|max:5120', // Max 5MB
-            'order_number' => 'nullable|string|max:100',
-            'customer_phone' => 'nullable|string|max:50',
+            'order_number' => 'required|string|max:100',
+            'customer_phone' => 'required|string|max:50',
             'instapay_reference' => 'nullable|string|max:100',
         ]);
 
+        $tenantId = app()->bound('current_tenant_id') ? app('current_tenant_id') : null;
+
+        // لا نقبل ملفاً إلا لطلب حقيقي بنظام InstaPay ومطابقة رقم الهاتف، حتى لا يصبح المسار العام مخزناً مجانياً للملفات.
+        $order = $this->storefrontService->trackOrder($validated['order_number'], $validated['customer_phone'], $tenantId);
+        if (!$order || $order->payment_method !== 'instapay' || in_array($order->status, ['cancelled', 'delivered'], true)) {
+            return response()->json([
+                'error' => 'OrderNotEligibleForReceipt',
+                'message' => 'لم يتم العثور على طلب InstaPay مطابق لرقم الطلب والهاتف.',
+            ], 404);
+        }
+
+        // حد أقصى لعدد الملفات لكل طلب
+        $counterKey = 'receipt-uploads:' . $order->id;
+        $count = (int) \Illuminate\Support\Facades\Cache::get($counterKey, 0);
+        if ($count >= 5) {
+            return response()->json([
+                'error' => 'ReceiptUploadLimitReached',
+                'message' => 'تم الوصول للحد الأقصى لعدد الإيصالات لهذا الطلب.',
+            ], 429);
+        }
+        \Illuminate\Support\Facades\Cache::put($counterKey, $count + 1, now()->addDay());
+
         $file = $request->file('receipt');
-        $tenantId = app()->bound('current_tenant_id') ? app('current_tenant_id') : 'public';
+        $tenantId = $order->tenant_id;
 
         $fileName = 'receipt_' . time() . '_' . bin2hex(random_bytes(6)) . '.' . $file->getClientOriginalExtension();
         $path = $file->storeAs("private/receipts/{$tenantId}", $fileName);
 
-        // If order credentials provided, update submission directly
-        if (!empty($validated['order_number']) && !empty($validated['customer_phone']) && !empty($validated['instapay_reference'])) {
+        // If instapay reference provided too, update submission directly
+        if (!empty($validated['instapay_reference'])) {
             $this->storefrontService->submitCustomerReceipt(
                 $validated['order_number'],
                 $validated['customer_phone'],
                 $validated['instapay_reference'],
                 $path,
-                $tenantId !== 'public' ? $tenantId : null
+                $tenantId
             );
         }
 

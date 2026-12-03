@@ -18,6 +18,7 @@ class StoreOrder extends Model
         'order_number',
         'customer_name',
         'customer_phone',
+        'customer_email',
         'shipping_address',
         'city',
         'payment_method',

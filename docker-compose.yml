@@ -174,7 +174,7 @@ services:
     container_name: garmentos-web
     restart: unless-stopped
     ports:
-      - "${PORT:-8080}:80"
+      - "${WEB_BIND:-0.0.0.0}:${PORT:-8080}:80"
     volumes:
       - garmentos_storage:/var/www/html/storage:ro
     networks:

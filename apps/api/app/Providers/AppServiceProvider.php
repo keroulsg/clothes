@@ -88,6 +88,29 @@ class AppServiceProvider extends ServiceProvider
             });
         });
 
+        // 10. رفع إيصالات التحويل العامة: حد صارم لمنع ملء القرص
+        RateLimiter::for('receipt-upload', function (Request $request) {
+            $tooMany = function (Request $request, array $headers) {
+                return response()->json([
+                    'error' => 'TooManyRequests',
+                    'message' => 'تم تجاوز الحد المسموح لرفع الإيصالات. يرجى المحاولة لاحقاً.',
+                ], 429, $headers);
+            };
+            return [
+                Limit::perMinute(5)->by('receipt-min:' . $request->ip())->response($tooMany),
+                Limit::perHour(20)->by('receipt-hour:' . $request->ip())->response($tooMany),
+            ];
+        });
+
+        // 11. حد عام لواجهة API المصادق عليها: القراءة أوسع من الكتابة
+        RateLimiter::for('api-authenticated', function (Request $request) {
+            $key = $request->user()?->id ?? $request->ip();
+            if ($request->isMethodSafe()) {
+                return Limit::perMinute(600)->by('api-r:' . $key);
+            }
+            return Limit::perMinute(240)->by('api-w:' . $key);
+        });
+
         // 9. العمليات الإدارية الحساسة لإدارة المنصة (Platform Admin Actions)
         RateLimiter::for('admin', function (Request $request) {
             $key = $request->user()?->id ?? $request->ip();

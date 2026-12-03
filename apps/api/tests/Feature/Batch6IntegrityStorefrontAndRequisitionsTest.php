@@ -335,11 +335,25 @@ class Batch6IntegrityStorefrontAndRequisitionsTest extends TestCase
     {
         Storage::fake('local');
 
+        TenantStoreSetting::where('tenant_id', $this->tenantA->id)->update([
+            'allow_instapay' => true,
+            'instapay_account_verified' => true,
+            'instapay_identifier' => 'factory-a@instapay',
+        ]);
+        $storeOrder = $this->storefrontService->placeStoreOrder($this->tenantA->id, [
+            'tenant_id' => $this->tenantA->id,
+            'customer_name' => 'عميل الإيصال',
+            'customer_phone' => '01012345678',
+            'shipping_address' => 'القاهرة',
+            'payment_method' => 'instapay',
+            'items' => [['variant_id' => $this->variantA->id, 'quantity' => 1, 'unit_price' => 450.00]],
+        ]);
+
         $file = UploadedFile::fake()->image('receipt.png', 600, 800);
 
         $response = $this->postJson("/api/v1/storefront/upload-receipt/{$this->tenantA->id}", [
             'receipt' => $file,
-            'order_number' => 'ORD-TEST-1234',
+            'order_number' => $storeOrder->order_number,
             'customer_phone' => '01012345678',
         ]);
 
@@ -701,5 +715,27 @@ class Batch6IntegrityStorefrontAndRequisitionsTest extends TestCase
             ->count();
 
         $this->assertEquals(0, $existingJournals);
+    }
+
+    public function test_public_order_with_email_sends_confirmation_and_without_email_sends_none(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $base = [
+            'customer_name' => 'سارة أحمد',
+            'customer_phone' => '01011112222',
+            'shipping_address' => 'القاهرة',
+            'payment_method' => 'cod',
+            'items' => [['variant_id' => $this->variantA->id, 'quantity' => 1, 'unit_price' => 450.00]],
+        ];
+
+        $with = $this->postJson("/api/v1/storefront/order/{$this->tenantA->id}", $base + ['customer_email' => 'Sara@Example.com']);
+        $with->assertStatus(201);
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\OrderConfirmationMail::class, fn ($m) => $m->hasTo('sara@example.com'));
+
+        \Illuminate\Support\Facades\Mail::fake();
+        $this->postJson("/api/v1/storefront/order/{$this->tenantA->id}", $base)->assertStatus(201);
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+
+        $this->postJson("/api/v1/storefront/order/{$this->tenantA->id}", $base + ['customer_email' => 'not-an-email'])->assertStatus(422);
     }
 }

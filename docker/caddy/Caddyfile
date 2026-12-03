@@ -1,0 +1,11 @@
+# Automatic HTTPS (Let's Encrypt). DOMAIN must already point at this server (A/AAAA record)
+# and ports 80 and 443 must be open. ACME_EMAIL gets certificate expiry notices.
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode gzip zstd
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy web:80
+}

@@ -1,0 +1,64 @@
+name: Deploy (manual)
+
+# Manual only. Runs the tests first, then updates a server over SSH.
+# Needs repository secrets: DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_PATH.
+# Environments "staging" and "production" can each carry their own secrets and required approvers.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [staging, production]
+        default: staging
+      ref:
+        description: Branch or tag to deploy
+        default: kerouls-revision
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_sqlite, bcmath
+          coverage: none
+
+      - name: Backend tests must pass before deploying
+        working-directory: apps/api
+        env:
+          APP_ENV: testing
+          APP_KEY: base64:sO8K34pEwH7X/jR18O5E9u2+xXy3Z8e9fG4H5J6K7L8=
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ':memory:'
+          PAYMENT_WEBHOOK_SECRET: test_payment_webhook_secret_key_must_be_over_32_chars_long
+          PLATFORM_ADMIN_ACTIVATION_KEY: test_platform_admin_super_secret_activation_key_32_chars
+        run: |
+          composer install --prefer-dist --no-interaction --no-progress
+          cp .env.example .env
+          php artisan test --colors=never
+
+      - name: Update server and restart
+        env:
+          DEPLOY_REF: ${{ inputs.ref }}
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: DEPLOY_REF
+          script: |
+            set -euo pipefail
+            cd "${{ secrets.DEPLOY_PATH }}"
+            git fetch --all --prune
+            git checkout "$DEPLOY_REF"
+            git pull --ff-only origin "$DEPLOY_REF"
+            docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+            docker compose exec -T api php artisan migrate --force
+            curl -fsS --retry 10 --retry-delay 3 "http://127.0.0.1:${PORT:-8080}/api/v1/health/liveness"

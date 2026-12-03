@@ -766,6 +766,7 @@ class StorefrontService
                 'order_number' => DocumentNumber::next($tenantId, 'storefront_order', 'ORD'),
                 'customer_name' => $data['customer_name'] ?? 'عميل المتجر',
                 'customer_phone' => $data['customer_phone'] ?? '',
+                'customer_email' => !empty($data['customer_email']) ? strtolower(trim($data['customer_email'])) : null,
                 'shipping_address' => $data['shipping_address'] ?? '',
                 'city' => $data['city'] ?? 'Cairo',
                 'payment_method' => $paymentMethod,

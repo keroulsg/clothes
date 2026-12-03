@@ -154,6 +154,9 @@ class BackupDatabaseCommand extends Command
             // Step 6: Offsite Sync to S3 if requested
             if (in_array($destination, ['s3', 'all'], true)) {
                 $this->syncToOffsiteStorage($finalDumpPath, $dumpFileName, $manifestPath, "{$backupId}.manifest.json");
+                if ($mediaInfo !== null) {
+                    $this->syncMediaToOffsiteStorage("{$backupDir}/{$mediaInfo['file']}", $mediaInfo['file']);
+                }
             }
 
             // Step 7: Apply local retention policy
@@ -430,6 +433,8 @@ class BackupDatabaseCommand extends Command
         $directories = [
             'public' => $publicStorage,
             'private/marketplace_receipts' => $privateReceipts,
+            // إيصالات التحويل المرفوعة من المتجر العام (تُخزن تحت القرص الخاص في private/receipts)
+            'private/receipts' => storage_path('app/private/private/receipts'),
         ];
 
         foreach ($directories as $prefix => $dir) {
@@ -479,8 +484,7 @@ class BackupDatabaseCommand extends Command
         $this->comment("Uploading media archive to offsite S3-compatible storage...");
         try {
             $s3Disk = Storage::disk('s3');
-            $s3Prefix = 'backups/database/' . gmdate('Y/m');
-            $s3MediaPath = "{$s3Prefix}/{$mediaZipName}";
+            $s3MediaPath = "backups/database/{$mediaZipName}";
 
             $mediaStream = fopen($mediaZipPath, 'r');
             if ($mediaStream === false) {
@@ -490,11 +494,13 @@ class BackupDatabaseCommand extends Command
             if (is_resource($mediaStream)) {
                 fclose($mediaStream);
             }
-            if ($mediaUploaded) {
-                $this->info("✓ Offsite media sync verified: s3://{$s3MediaPath}");
+            if ($mediaUploaded !== true) {
+                throw new \RuntimeException('S3-compatible storage returned false while uploading the media archive.');
             }
+            $this->info("✓ Offsite media sync verified: s3://{$s3MediaPath}");
         } catch (\Throwable $e) {
-            $this->warn("Offsite media sync failed: " . $e->getMessage());
+            Log::error('Required offsite media backup upload failed: ' . $e->getMessage(), ['exception' => $e]);
+            throw new \RuntimeException('Offsite media backup upload failed: ' . $e->getMessage(), previous: $e);
         }
     }
 

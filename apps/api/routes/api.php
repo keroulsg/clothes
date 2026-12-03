@@ -143,7 +143,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // المسارات المحمية بعزل الشركات
-    Route::middleware(['auth:sanctum', IdentifyTenant::class, \App\Http\Middleware\EnsurePermission::class])->group(function () {
+    Route::middleware(['auth:sanctum', 'throttle:api-authenticated', IdentifyTenant::class, \App\Http\Middleware\EnsurePermission::class])->group(function () {
         Route::get('/tenant/profile', [TenantController::class, 'current']);
         Route::put('/tenant/profile', [TenantController::class, 'updateProfile'])->middleware('role:company_owner');
         Route::get('/tenant/permissions-catalog', [TenantController::class, 'getPermissionsCatalog']);
@@ -623,7 +623,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/storefront/order/{tenantId?}', [\App\Http\Controllers\Api\StorefrontController::class, 'placeOrder']);
         Route::get('/storefront/track/{tenantId?}', [\App\Http\Controllers\Api\StorefrontController::class, 'trackOrder']);
         Route::post('/storefront/receipt/{tenantId?}', [\App\Http\Controllers\Api\StorefrontController::class, 'submitReceipt']);
-        Route::post('/storefront/upload-receipt/{tenantId?}', [\App\Http\Controllers\Api\StorefrontController::class, 'uploadReceipt']);
+        Route::post('/storefront/upload-receipt/{tenantId?}', [\App\Http\Controllers\Api\StorefrontController::class, 'uploadReceipt'])->middleware('throttle:receipt-upload');
 
         // بوابة عملاء الجملة العامة للمتجر (Wholesale Portal Endpoints)
         Route::post('/storefront/wholesale/register/{tenantId?}', [\App\Http\Controllers\Api\WholesaleController::class, 'register']);

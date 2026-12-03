@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
+use App\Support\DocumentNumber;
 use App\Exceptions\IdempotencyCollisionException;
 use App\Models\Customer;
 use App\Models\CustomerMaterial;
 use App\Models\CustomerMaterialReceipt;
 use App\Models\ExternalOperation;
+use App\Models\ExternalOperationReceipt;
 use App\Models\GarmentModel;
 use App\Models\InventoryItem;
 use App\Models\InventoryTransaction;
@@ -27,7 +29,8 @@ use InvalidArgumentException;
 class SubcontractingService
 {
     public function __construct(
-        protected InventoryService $inventoryService
+        protected InventoryService $inventoryService,
+        protected AccountingService $accounting
     ) {}
 
     /**
@@ -117,6 +120,7 @@ class SubcontractingService
 
         $canonical = [
             'customer_name' => trim((string) ($data['customer_name'] ?? '')),
+            'branch_id' => (string) ($data['branch_id'] ?? ''),
             'service_type' => (string) ($data['service_type'] ?? 'contract_cutting'),
             'garment_model_id' => (string) ($data['garment_model_id'] ?? ''),
             'fabric_source' => (string) ($data['fabric_source'] ?? 'customer_supplied'),
@@ -147,6 +151,7 @@ class SubcontractingService
 
         $data = [
             'customer_name' => (string) $order->customer_name,
+            'branch_id' => (string) ($order->branch_id ?? ''),
             'service_type' => (string) $order->service_type,
             'garment_model_id' => (string) ($order->garment_model_id ?? ''),
             'fabric_source' => (string) $order->fabric_source,
@@ -227,9 +232,10 @@ class SubcontractingService
                 try {
                     $order = JobOrder::create([
                         'tenant_id' => $tenantId,
-                        'order_number' => $data['order_number'] ?? ('JOB-' . date('Ym') . '-' . rand(1000, 9999)),
+                        'order_number' => $data['order_number'] ?? DocumentNumber::next(null, 'subcontract_job', 'JOB'),
                         'customer_id' => $customerId,
                         'customer_name' => $data['customer_name'],
+                        'branch_id' => $data['branch_id'] ?? null,
                         'service_type' => $serviceType,
                         'garment_model_id' => $modelId,
                         'assigned_employee_id' => $data['assigned_employee_id'] ?? null,
@@ -393,7 +399,7 @@ class SubcontractingService
                 try {
                     $receipt = CustomerMaterialReceipt::create([
                         'tenant_id' => $tenantId,
-                        'receipt_number' => $data['receipt_number'] ?? ('CMR-' . date('Ym') . '-' . rand(1000, 9999)),
+                        'receipt_number' => $data['receipt_number'] ?? DocumentNumber::next(null, 'subcontract_material_receipt', 'CMR'),
                         'job_order_id' => $data['job_order_id'] ?? null,
                         'customer_id' => $data['customer_id'] ?? $custMat->customer_id,
                         'customer_material_id' => $custMat->id,
@@ -517,7 +523,8 @@ class SubcontractingService
         }
 
         $unitRate = (float) ($data['unit_rate'] ?? 0.0);
-        $totalCost = round($sentQty * $unitRate, 4);
+        // Subcontracting cost is recognized only as returned work is recorded in receipt batches.
+        $totalCost = 0.0;
 
         if ($idempotencyKey) {
             $existing = ExternalOperation::where('tenant_id', $tenantId)
@@ -544,7 +551,7 @@ class SubcontractingService
                 try {
                     return ExternalOperation::create([
                         'tenant_id' => $tenantId,
-                        'operation_number' => $data['operation_number'] ?? ('EXT-' . date('Ym') . '-' . rand(1000, 9999)),
+                        'operation_number' => $data['operation_number'] ?? DocumentNumber::next(null, 'subcontract_operation', 'EXT'),
                         'job_order_id' => $data['job_order_id'] ?? null,
                         'production_order_id' => $data['production_order_id'] ?? null,
                         'cutting_bundle_id' => $data['cutting_bundle_id'] ?? null,
@@ -593,16 +600,17 @@ class SubcontractingService
     public function receiveExternalOperation(string $operationId, array $data): ExternalOperation
     {
         $tenantId = $this->getTenantId();
+        $idempotencyKey = trim((string) ($data['idempotency_key'] ?? ''));
 
-        return DB::transaction(function () use ($tenantId, $operationId, $data) {
+        if ($idempotencyKey === '') {
+            throw new InvalidArgumentException('يجب إرسال مفتاح Idempotency مستقل لكل دفعة استلام من التشغيل الخارجي.');
+        }
+
+        return DB::transaction(function () use ($tenantId, $operationId, $data, $idempotencyKey) {
             $operation = ExternalOperation::where('tenant_id', $tenantId)
                 ->where('id', $operationId)
                 ->lockForUpdate()
                 ->firstOrFail();
-
-            if ($operation->status === 'completed' || $operation->status === 'cancelled') {
-                throw new Exception("أمر التشغيل الخارجي في حالة [{$operation->status}] ولا يمكن استلامه مجدداً.");
-            }
 
             $accepted = (int) $data['received_accepted_quantity'];
             $rejected = (int) ($data['received_rejected_quantity'] ?? 0);
@@ -612,38 +620,90 @@ class SubcontractingService
                 throw new InvalidArgumentException('الكميات المستلمة لا يمكن أن تكون سالبة.');
             }
 
-            $totalReturned = $accepted + $rejected + $scrap;
-            if ($totalReturned > $operation->sent_quantity) {
-                throw new InvalidArgumentException("إجمالي الكمية الراجعة [{$totalReturned}] يتجاوز الكمية المرسلة أصلاً [{$operation->sent_quantity}].");
+            $receipt = ExternalOperationReceipt::where('tenant_id', $tenantId)
+                ->where('idempotency_key', $idempotencyKey)
+                ->lockForUpdate()
+                ->first();
+
+            if ($receipt) {
+                if (
+                    (string) $receipt->external_operation_id !== (string) $operation->id
+                    || (int) $receipt->accepted_quantity !== $accepted
+                    || (int) $receipt->rejected_quantity !== $rejected
+                    || (int) $receipt->scrap_quantity !== $scrap
+                ) {
+                    throw new InvalidArgumentException('تعارض Idempotency: مفتاح دفعة الاستلام مستخدم مسبقاً لبيانات مختلفة.');
+                }
+
+                return $operation;
             }
 
+            if (in_array($operation->status, ['completed', 'cancelled'], true)) {
+                throw new Exception("أمر التشغيل الخارجي في حالة [{$operation->status}] ولا يمكن استلامه مجدداً.");
+            }
+
+            $receiptQuantity = $accepted + $rejected + $scrap;
+            if ($receiptQuantity <= 0) {
+                throw new InvalidArgumentException('يجب أن تحتوي دفعة الاستلام على قطعة واحدة على الأقل.');
+            }
+
+            $alreadyReturned = (int) $operation->received_accepted_quantity
+                + (int) $operation->received_rejected_quantity
+                + (int) $operation->scrap_quantity;
+            $remainingQuantity = max(0, (int) $operation->sent_quantity - $alreadyReturned);
+
+            if ($receiptQuantity > $remainingQuantity) {
+                throw new InvalidArgumentException("إجمالي دفعة الاستلام [{$receiptQuantity}] يتجاوز الكمية المتبقية [{$remainingQuantity}] من أصل [{$operation->sent_quantity}].");
+            }
+
+            $unitRate = (float) $operation->unit_rate;
+            $receiptCost = round($receiptQuantity * $unitRate, 4);
+
+            ExternalOperationReceipt::create([
+                'tenant_id' => $tenantId,
+                'external_operation_id' => $operation->id,
+                'accepted_quantity' => $accepted,
+                'rejected_quantity' => $rejected,
+                'scrap_quantity' => $scrap,
+                'unit_rate' => $unitRate,
+                'total_cost' => $receiptCost,
+                'idempotency_key' => $idempotencyKey,
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            $operation->received_accepted_quantity = (int) $operation->received_accepted_quantity + $accepted;
+            $operation->received_rejected_quantity = (int) $operation->received_rejected_quantity + $rejected;
+            $operation->scrap_quantity = (int) $operation->scrap_quantity + $scrap;
+            $operation->total_cost = round((float) $operation->total_cost + $receiptCost, 4);
+            $operation->returned_at = now();
+
+            $cumulativeReturned = (int) $operation->received_accepted_quantity
+                + (int) $operation->received_rejected_quantity
+                + (int) $operation->scrap_quantity;
+            $operation->status = $cumulativeReturned >= (int) $operation->sent_quantity
+                ? 'completed'
+                : 'partially_returned';
             if (!empty($data['assigned_employee_id'])) {
                 $operation->assigned_employee_id = $data['assigned_employee_id'];
             }
-
-            $operation->received_accepted_quantity = $accepted;
-            $operation->received_rejected_quantity = $rejected;
-            $operation->scrap_quantity = $scrap;
-            $operation->returned_at = now();
-            $operation->status = $totalReturned >= $operation->sent_quantity ? 'completed' : 'partially_returned';
             $operation->save();
 
-            // احتساب أجر القطعة آلياً للفني/المشرف المسؤول عن استلام العملية وفحصها
+            // Record only the accepted quantity from this receipt, never cumulative quantities.
             $workerId = $operation->assigned_employee_id;
             if (!empty($workerId) && $accepted > 0) {
-                try {
-                    $pieceRate = \App\Models\PieceRate::where('tenant_id', $tenantId)
-                        ->where(function ($q) use ($operation) {
-                            $q->where('stage_name', 'subcontracting')
-                              ->orWhere('operation_name', 'like', "%{$operation->operation_type}%");
-                        })
-                        ->where('is_active', true)
-                        ->first();
+                $pieceRate = \App\Models\PieceRate::where('tenant_id', $tenantId)
+                    ->where(function ($q) use ($operation) {
+                        $q->where('stage_name', 'subcontracting')
+                            ->orWhere('operation_name', 'like', "%{$operation->operation_type}%");
+                    })
+                    ->where('is_active', true)
+                    ->first();
 
-                    $workerRate = !empty($data['worker_unit_rate']) && (float)$data['worker_unit_rate'] > 0
-                        ? (float)$data['worker_unit_rate']
-                        : ($pieceRate ? (float)$pieceRate->rate_per_piece : 1.00);
+                $workerRate = !empty($data['worker_unit_rate']) && (float) $data['worker_unit_rate'] > 0
+                    ? (float) $data['worker_unit_rate']
+                    : (float) ($pieceRate?->rate_per_piece ?? 0);
 
+                if ($workerRate > 0) {
                     \App\Models\PieceWorkLog::create([
                         'tenant_id' => $tenantId,
                         'employee_id' => $workerId,
@@ -653,7 +713,7 @@ class SubcontractingService
                         'piece_rate_id' => $pieceRate?->id,
                         'stage_code' => $operation->operation_type,
                         'operation_name' => 'تشغيل خارجي: ' . $operation->operation_type,
-                        'cut_name' => 'أمر تشغيل خارجي: ' . ($operation->operation_number),
+                        'cut_name' => 'دفعة استلام: ' . $idempotencyKey,
                         'work_date' => now()->toDateString(),
                         'started_at' => $operation->dispatched_at ?? now(),
                         'completed_at' => now(),
@@ -661,14 +721,12 @@ class SubcontractingService
                         'unit_rate' => $workerRate,
                         'total_amount' => round($accepted * $workerRate, 4),
                         'status' => 'approved',
-                        'notes' => "استلام عملية معالجة خارجية {$operation->operation_number} من {$operation->subcontractor_name}",
+                        'notes' => "دفعة استلام {$idempotencyKey} لأمر التشغيل الخارجي {$operation->operation_number}",
                     ]);
-                } catch (\Throwable $e) {
-                    \Illuminate\Support\Facades\Log::warning('Subcontracting piece-rate logging failed: ' . $e->getMessage());
                 }
             }
 
-            return $operation;
+            return $operation->fresh();
         });
     }
 
@@ -765,7 +823,7 @@ class SubcontractingService
             try {
                 $deliveryNote = JobDeliveryNote::create([
                     'tenant_id' => $tenantId,
-                    'delivery_number' => $data['delivery_number'] ?? ('JDN-' . date('Ym') . '-' . rand(1000, 9999)),
+                    'delivery_number' => $data['delivery_number'] ?? DocumentNumber::next(null, 'subcontract_delivery', 'JDN'),
                     'job_order_id' => $job->id,
                     'customer_id' => $job->customer_id,
                     'customer_name' => $job->customer_name,
@@ -862,7 +920,7 @@ class SubcontractingService
             try {
                 $invoice = JobInvoice::create([
                     'tenant_id' => $tenantId,
-                    'invoice_number' => $data['invoice_number'] ?? ('JINV-' . date('Ym') . '-' . rand(1000, 9999)),
+                    'invoice_number' => $data['invoice_number'] ?? DocumentNumber::next(null, 'subcontract_invoice', 'JINV'),
                     'job_order_id' => $job->id,
                     'customer_id' => $job->customer_id,
                     'customer_name' => $job->customer_name,
@@ -914,14 +972,76 @@ class SubcontractingService
                 ]);
             }
 
+            // ترحيل الفاتورة إلى دفتر الأستاذ: مدين ذمم العملاء، دائن إيراد التشغيل للغير وضريبة المخرجات
+            $this->postJobInvoiceToLedger($invoice, $tenantId, $serviceAmount, $additionalCharges, $deductions, $taxAmount);
+
             return $invoice->load('items', 'jobOrder');
         });
     }
 
     /**
+     * قيد إثبات فاتورة خدمات التشغيل للغير في دفتر الأستاذ العام.
+     */
+    private function postJobInvoiceToLedger(JobInvoice $invoice, string $tenantId, float $serviceAmount, float $additionalCharges, float $deductions, float $taxAmount): void
+    {
+        $netService = round($serviceAmount + $additionalCharges - $deductions, 4);
+        $total = round($netService + $taxAmount, 4);
+
+        if ($total <= 0) {
+            return;
+        }
+
+        $lines = [];
+
+        $arAccount = $this->accounting->getMappedAccount($tenantId, 'ar_control');
+        $lines[] = [
+            'account_id' => $arAccount->id,
+            'debit' => $total,
+            'credit' => 0,
+            'description' => "مديونية العميل {$invoice->customer_name} عن فاتورة تشغيل للغير {$invoice->invoice_number}",
+            'party_type' => 'customer',
+            'party_id' => $invoice->customer_id,
+        ];
+
+        if ($netService > 0) {
+            $revenueAccount = $this->accounting->getMappedAccount($tenantId, 'cmt_revenue');
+            $lines[] = [
+                'account_id' => $revenueAccount->id,
+                'debit' => 0,
+                'credit' => $netService,
+                'description' => "إيراد خدمات التشغيل للغير لفاتورة {$invoice->invoice_number}",
+            ];
+        }
+
+        if ($taxAmount > 0) {
+            $taxAccount = $this->accounting->getMappedAccount($tenantId, 'sales_tax_payable');
+            $lines[] = [
+                'account_id' => $taxAccount->id,
+                'debit' => 0,
+                'credit' => $taxAmount,
+                'description' => "ضريبة مخرجات فاتورة التشغيل للغير {$invoice->invoice_number}",
+            ];
+        }
+
+        if (count($lines) < 2) {
+            return;
+        }
+
+        $this->accounting->createJournalEntry([
+            'tenant_id' => $tenantId,
+            'entry_number' => 'JE-JINV-' . $invoice->invoice_number,
+            'entry_date' => $invoice->invoice_date,
+            'reference_type' => 'job_invoice',
+            'reference_id' => $invoice->id,
+            'description' => "ترحيل فاتورة خدمات التشغيل للغير {$invoice->invoice_number}",
+            'lines' => $lines,
+        ]);
+    }
+
+    /**
      * 9. سداد فاتورة خدمات التشغيل
      */
-    public function recordInvoicePayment(string $invoiceId, float $paymentAmount): JobInvoice
+    public function recordInvoicePayment(string $invoiceId, float $paymentAmount, string $paymentMethod = 'cash'): JobInvoice
     {
         $tenantId = $this->getTenantId();
 
@@ -929,7 +1049,7 @@ class SubcontractingService
             throw new InvalidArgumentException('مبلغ السداد يجب أن يكون أكبر من الصفر.');
         }
 
-        return DB::transaction(function () use ($tenantId, $invoiceId, $paymentAmount) {
+        return DB::transaction(function () use ($tenantId, $invoiceId, $paymentAmount, $paymentMethod) {
             $invoice = JobInvoice::where('tenant_id', $tenantId)
                 ->where('id', $invoiceId)
                 ->lockForUpdate()
@@ -947,6 +1067,36 @@ class SubcontractingService
             $invoice->paid_amount = $newPaid;
             $invoice->status = $newPaid >= (float)$invoice->total_amount ? 'paid' : 'partially_paid';
             $invoice->save();
+
+            // قيد التحصيل: مدين نقدية/بنك، دائن ذمم العملاء
+            $cashKey = in_array($paymentMethod, ['bank_transfer', 'cheque', 'instapay', 'bank'], true) ? 'default_bank' : 'default_cash';
+            $cashAccount = $this->accounting->getMappedAccount($tenantId, $cashKey);
+            $arAccount = $this->accounting->getMappedAccount($tenantId, 'ar_control');
+
+            $this->accounting->createJournalEntry([
+                'tenant_id' => $tenantId,
+                'entry_number' => DocumentNumber::next(null, 'subcontract_invoice_payment', 'JE-JINVPAY'),
+                'entry_date' => now()->toDateString(),
+                'reference_type' => 'job_invoice_payment',
+                'reference_id' => $invoice->id,
+                'description' => "تحصيل دفعة على فاتورة خدمات التشغيل للغير {$invoice->invoice_number}",
+                'lines' => [
+                    [
+                        'account_id' => $cashAccount->id,
+                        'debit' => $paymentAmount,
+                        'credit' => 0,
+                        'description' => "تحصيل من العميل {$invoice->customer_name} عن فاتورة {$invoice->invoice_number}",
+                    ],
+                    [
+                        'account_id' => $arAccount->id,
+                        'debit' => 0,
+                        'credit' => $paymentAmount,
+                        'description' => "تسوية مديونية فاتورة التشغيل للغير {$invoice->invoice_number}",
+                        'party_type' => 'customer',
+                        'party_id' => $invoice->customer_id,
+                    ],
+                ],
+            ]);
 
             return $invoice;
         });

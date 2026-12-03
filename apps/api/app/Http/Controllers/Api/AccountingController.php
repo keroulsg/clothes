@@ -19,6 +19,7 @@ use App\Services\AccountingService;
 use App\Services\FinancialReportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -295,9 +296,9 @@ class AccountingController extends Controller
             $entry = $this->accountingService->createJournalEntry($validated);
         } catch (\InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
                 'errors' => [
-                    'lines' => [$e->getMessage()],
+                    'lines' => [\App\Support\SafeExceptionMessage::for($e)],
                 ],
             ], 422);
         }
@@ -353,6 +354,12 @@ class AccountingController extends Controller
 
         $tenantId = app('current_tenant_id');
         $coa = ChartOfAccount::where('tenant_id', $tenantId)->findOrFail($validated['chart_of_account_id']);
+
+        if (!$coa->is_active || !$coa->is_postable || !$coa->is_cash_bank) {
+            throw Illuminate\Validation\ValidationException::withMessages([
+                'chart_of_account_id' => ['يجب اختيار حساب خزينة أو بنك فرعي نشط وقابل للترحيل، وليس حساباً رئيسياً أو تجميعياً.'],
+            ]);
+        }
 
         $openingBal = round((float)($validated['opening_balance'] ?? 0), 4);
 
@@ -875,6 +882,21 @@ class AccountingController extends Controller
         return response()->json($reconciliation);
     }
 
+
+    /**
+     * المطابقة الآلية حساسة: مالك الشركة فقط وبسبب مكتوب.
+     */
+    protected function assertOwnerWithReason(Request $request): void
+    {
+        $user = $request->user();
+        if (!$user || $user->role !== 'company_owner') {
+            abort(response()->json([
+                'error' => 'Forbidden',
+                'message' => 'المطابقة الآلية متاحة لمالك الشركة فقط.',
+            ], 403));
+        }
+    }
+
     public function reconcileInventory(): JsonResponse
     {
         $tenantId = app('current_tenant_id');
@@ -886,11 +908,30 @@ class AccountingController extends Controller
     public function autoReconcileAR(Request $request): JsonResponse
     {
         $tenantId = app('current_tenant_id');
+        // المطابقة الآلية تُنشئ قيوداً حقيقية: مالك الشركة فقط، وبسبب مكتوب، وحساب مقابل من نفس الشركة.
+        $this->assertOwnerWithReason($request);
+
         $validated = $request->validate([
             'offset_account_id' => 'nullable|uuid',
+            'reason' => 'required|string|min:10|max:500',
         ]);
 
-        $res = $this->accountingService->autoReconcileAR($tenantId, $validated['offset_account_id'] ?? null);
+        $offsetAccountId = $validated['offset_account_id'] ?? null;
+        if ($offsetAccountId) {
+            ChartOfAccount::where('tenant_id', $tenantId)->whereKey($offsetAccountId)->firstOrFail();
+        }
+
+        $res = $this->accountingService->autoReconcileAR($tenantId, $offsetAccountId);
+
+        AuditLog::create([
+            'tenant_id' => $tenantId,
+            'user_id' => auth()->id(),
+            'action' => 'accounting.auto_reconcile.ar',
+            'auditable_type' => \App\Models\Tenant::class,
+            'auditable_id' => $tenantId,
+            'new_values' => ['reason' => $validated['reason'], 'offset_account_id' => $offsetAccountId],
+            'ip_address' => $request->ip(),
+        ]);
 
         return response()->json($res);
     }
@@ -898,11 +939,30 @@ class AccountingController extends Controller
     public function autoReconcileAP(Request $request): JsonResponse
     {
         $tenantId = app('current_tenant_id');
+        // المطابقة الآلية تُنشئ قيوداً حقيقية: مالك الشركة فقط، وبسبب مكتوب، وحساب مقابل من نفس الشركة.
+        $this->assertOwnerWithReason($request);
+
         $validated = $request->validate([
             'offset_account_id' => 'nullable|uuid',
+            'reason' => 'required|string|min:10|max:500',
         ]);
 
-        $res = $this->accountingService->autoReconcileAP($tenantId, $validated['offset_account_id'] ?? null);
+        $offsetAccountId = $validated['offset_account_id'] ?? null;
+        if ($offsetAccountId) {
+            ChartOfAccount::where('tenant_id', $tenantId)->whereKey($offsetAccountId)->firstOrFail();
+        }
+
+        $res = $this->accountingService->autoReconcileAP($tenantId, $offsetAccountId);
+
+        AuditLog::create([
+            'tenant_id' => $tenantId,
+            'user_id' => auth()->id(),
+            'action' => 'accounting.auto_reconcile.ap',
+            'auditable_type' => \App\Models\Tenant::class,
+            'auditable_id' => $tenantId,
+            'new_values' => ['reason' => $validated['reason'], 'offset_account_id' => $offsetAccountId],
+            'ip_address' => $request->ip(),
+        ]);
 
         return response()->json($res);
     }
@@ -910,11 +970,30 @@ class AccountingController extends Controller
     public function autoReconcileTreasury(Request $request): JsonResponse
     {
         $tenantId = app('current_tenant_id');
+        // المطابقة الآلية تُنشئ قيوداً حقيقية: مالك الشركة فقط، وبسبب مكتوب، وحساب مقابل من نفس الشركة.
+        $this->assertOwnerWithReason($request);
+
         $validated = $request->validate([
             'offset_account_id' => 'nullable|uuid',
+            'reason' => 'required|string|min:10|max:500',
         ]);
 
-        $res = $this->accountingService->autoReconcileTreasury($tenantId, $validated['offset_account_id'] ?? null);
+        $offsetAccountId = $validated['offset_account_id'] ?? null;
+        if ($offsetAccountId) {
+            ChartOfAccount::where('tenant_id', $tenantId)->whereKey($offsetAccountId)->firstOrFail();
+        }
+
+        $res = $this->accountingService->autoReconcileTreasury($tenantId, $offsetAccountId);
+
+        AuditLog::create([
+            'tenant_id' => $tenantId,
+            'user_id' => auth()->id(),
+            'action' => 'accounting.auto_reconcile.treasury',
+            'auditable_type' => \App\Models\Tenant::class,
+            'auditable_id' => $tenantId,
+            'new_values' => ['reason' => $validated['reason'], 'offset_account_id' => $offsetAccountId],
+            'ip_address' => $request->ip(),
+        ]);
 
         return response()->json($res);
     }
@@ -1009,11 +1088,16 @@ class AccountingController extends Controller
             'party_type' => 'required|string|in:customer,supplier,employee,other',
             'party_name' => 'required|string|max:255',
             'account_id' => 'required|uuid',
+            'contra_account_id' => 'required_if:party_type,other|nullable|uuid',
             'amount' => 'required|numeric|min:0.01',
             'payment_method' => 'required|string|in:cash,bank_transfer,card,check',
             'voucher_date' => 'nullable|date',
             'notes' => 'nullable|string',
         ]);
+
+        if ($request->filled('contra_account_id')) {
+            $validated['contra_account_id'] = $request->input('contra_account_id');
+        }
 
         $voucher = $this->accountingService->createPaymentVoucher($validated);
 
@@ -1042,16 +1126,38 @@ class AccountingController extends Controller
     {
         $tenantId = app('current_tenant_id');
         $orders = \App\Models\ProductionOrder::where('tenant_id', $tenantId)
-            ->whereNotIn('status', ['archived'])
+            ->whereNotIn('status', ['archived', 'closed', 'cancelled'])
             ->get();
 
         $calculatedCount = 0;
+        $skippedApprovedCount = 0;
+        $failedOrders = [];
+
         foreach ($orders as $order) {
+            $existingSheet = ProductionCostSheet::where('tenant_id', $tenantId)
+                ->where('production_order_id', $order->id)
+                ->first();
+
+            // Approved cost sheets are immutable; never force-recalculate them in a bulk operation.
+            if ($existingSheet?->status === 'approved') {
+                $skippedApprovedCount++;
+                continue;
+            }
+
             try {
-                $this->accountingService->calculateProductionCost($order->id, ['force_recalculate' => true]);
+                $this->accountingService->calculateProductionCost($order->id);
                 $calculatedCount++;
             } catch (\Throwable $e) {
-                // ignore
+                $failedOrders[] = [
+                    'production_order_id' => $order->id,
+                    'order_number' => $order->order_number,
+                    'reason' => \App\Support\SafeExceptionMessage::for($e),
+                ];
+                \Illuminate\Support\Facades\Log::error('Bulk production cost calculation failed', [
+                    'tenant_id' => $tenantId,
+                    'production_order_id' => $order->id,
+                    'exception' => $e,
+                ]);
             }
         }
 
@@ -1061,8 +1167,11 @@ class AccountingController extends Controller
             ->paginate(100);
 
         return response()->json([
-            'message' => "تم احتساب وتحديث {$calculatedCount} بطاقة تكلفة صناعية لأوامر الإنتاج",
+            'message' => 'اكتمل احتساب بطاقات التكلفة مع توضيح الأوامر التي تعذر احتسابها.',
             'calculated_count' => $calculatedCount,
+            'skipped_approved_count' => $skippedApprovedCount,
+            'failed_count' => count($failedOrders),
+            'failed_orders' => $failedOrders,
             'data' => $sheets->items(),
         ]);
     }
@@ -1072,11 +1181,9 @@ class AccountingController extends Controller
         $overrides = $request->only([
             'costing_method',
             'overhead_allocation_method',
-            'direct_materials_cost',
-            'direct_labor_cost',
-            'subcontracted_services_cost',
+            // Actual material, labour, subcontract and allocated overhead amounts are computed
+            // from production records on the server; clients may not override them.
             'applied_overhead_rate',
-            'allocated_overhead_cost',
             'planned_total_cost',
             'notes',
             'force_recalculate',
@@ -1093,25 +1200,36 @@ class AccountingController extends Controller
     public function approveCostSheet(string $id): JsonResponse
     {
         $tenantId = app()->bound('current_tenant_id') ? app('current_tenant_id') : auth()->user()->tenant_id;
-        $sheet = ProductionCostSheet::where('tenant_id', $tenantId)->findOrFail($id);
 
-        if ($sheet->total_produced_pieces <= 0 || (float)$sheet->cost_per_piece <= 0) {
-            throw ValidationException::withMessages([
-                'cost_sheet' => ['لا يمكن اعتماد بطاقة تكلفة صناعية لكمية سليمة تساوي صفر أو بتكلفة وحدة غير محسوبة.'],
-            ]);
-        }
+        $sheet = DB::transaction(function () use ($tenantId, $id) {
+            $sheet = ProductionCostSheet::where('tenant_id', $tenantId)
+                ->whereKey($id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if ($sheet->status === 'approved') {
-            return response()->json([
-                'message' => 'بطاقة التكلفة معتمدة بالفعل',
-                'cost_sheet' => $sheet,
-            ]);
-        }
+            if ($sheet->total_produced_pieces <= 0 || (float) $sheet->cost_per_piece <= 0) {
+                throw ValidationException::withMessages([
+                    'cost_sheet' => ['لا يمكن اعتماد بطاقة تكلفة صناعية لكمية سليمة تساوي صفر أو بتكلفة وحدة غير محسوبة.'],
+                ]);
+            }
 
-        $sheet->status = 'approved';
-        $sheet->save();
+            if ($sheet->status === 'approved') {
+                $this->accountingService->postProductionCostSheetToWip($sheet);
+                return $sheet;
+            }
 
-        try {
+            if ($sheet->status !== 'calculated') {
+                throw ValidationException::withMessages([
+                    'cost_sheet' => ['لا يمكن اعتماد بطاقة تكلفة إلا بعد احتسابها ومراجعتها.'],
+                ]);
+            }
+
+            $sheet->status = 'approved';
+            $sheet->save();
+
+            // The approved cost sheet is the WIP subledger source; post it atomically.
+            $this->accountingService->postProductionCostSheetToWip($sheet);
+
             AuditLog::create([
                 'tenant_id' => $tenantId,
                 'user_id' => auth()->id(),
@@ -1125,10 +1243,14 @@ class AccountingController extends Controller
                 ],
                 'ip_address' => request()->ip(),
             ]);
-        } catch (\Throwable $e) {}
+
+            return $sheet->fresh(['productionOrder', 'garmentModel']);
+        });
 
         return response()->json([
-            'message' => 'تم اعتماد بطاقة التكلفة الصناعية بنجاح وأصبحت نهائية وغير قابلة للتعديل',
+            'message' => $sheet->status === 'approved'
+                ? 'تم اعتماد بطاقة التكلفة الصناعية بنجاح أو كانت معتمدة مسبقاً.'
+                : 'تم تحديث بطاقة التكلفة.',
             'cost_sheet' => $sheet,
         ]);
     }

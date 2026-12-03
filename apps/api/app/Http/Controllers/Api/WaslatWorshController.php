@@ -49,11 +49,13 @@ class WaslatWorshController extends Controller
 
         $isRequesterEligible = ($requesterSub && !$requesterSub->isExpired()) || $entitlement['allowed'];
         $remainingQuota = $requesterSub ? $requesterSub->remaining_rfq_count : ($entitlement['allowed'] ? 999999 : 0);
+        $isBiddingRestricted = $this->waslatService->isTenantBiddingRestricted($tenantId);
 
         return response()->json([
             'is_eligible' => $isRequesterEligible,
             'is_requester_eligible' => $isRequesterEligible,
             'is_provider_eligible' => $entitlement['allowed'],
+            'is_bidding_restricted' => $isBiddingRestricted,
             'remaining_rfq_quota' => $remainingQuota,
             'requester_subscription' => $requesterSub ? [
                 'id' => $requesterSub->id,
@@ -147,7 +149,7 @@ class WaslatWorshController extends Controller
             $rfq = $this->waslatService->createRfq($tenantId, $validated);
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
                 'error' => 'VALIDATION_FAILED',
                 'error_code' => 'INVALID_QUANTITY_BREAKDOWN',
             ], 422);
@@ -187,7 +189,7 @@ class WaslatWorshController extends Controller
             $rfq = $this->waslatService->updateRfq($id, $tenantId, $validated);
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
                 'error' => 'UPDATE_FAILED',
                 'error_code' => str_contains($e->getMessage(), 'بعد نشره') ? 'RFQ_NOT_EDITABLE' : 'INVALID_QUANTITY_BREAKDOWN',
             ], 422);
@@ -216,11 +218,11 @@ class WaslatWorshController extends Controller
             return response()->json([
                 'error' => $errCode,
                 'error_code' => $errCode,
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], $e->getStatusCode());
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -241,7 +243,7 @@ class WaslatWorshController extends Controller
             $rfq = $this->waslatService->cancelRfq($id, $tenantId, $request->input('reason'));
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -303,7 +305,7 @@ class WaslatWorshController extends Controller
             );
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -325,7 +327,7 @@ class WaslatWorshController extends Controller
             $fileData = $this->waslatService->getAttachmentForDownload($id, $attachmentId, (string) $tenantId, $isAdmin);
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 403);
         }
 
@@ -345,7 +347,7 @@ class WaslatWorshController extends Controller
             $rfq = $this->waslatService->deleteAttachment($id, $attachmentId, $tenantId);
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -381,11 +383,11 @@ class WaslatWorshController extends Controller
             }
             return response()->json([
                 'error' => $err,
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], $e->getStatusCode());
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -403,15 +405,62 @@ class WaslatWorshController extends Controller
         $tenantId = app('current_tenant_id');
 
         try {
-            $result = $this->waslatService->acceptBid($id, $bidId, $tenantId);
+            $result = $this->waslatService->acceptBid($id, $bidId, $tenantId, true);
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
         return response()->json([
             'message' => 'تم قبول العرض الفائز وترسيته وتحويله إلى أمر تشغيل رسمي بنجاح.',
+            'result' => $result,
+        ]);
+    }
+
+    /**
+     * رفض عرض مباشر (VIP) معلق من قبل طالب الخدمة
+     */
+    public function rejectDirectOffer(Request $request, string $id, string $bidId): JsonResponse
+    {
+        $tenantId = app('current_tenant_id');
+
+        try {
+            $this->waslatService->rejectDirectOffer($id, $bidId, $tenantId);
+        } catch (InvalidArgumentException $e) {
+            return response()->json([
+                'message' => \App\Support\SafeExceptionMessage::for($e),
+            ], 422);
+        }
+
+        return response()->json(['message' => 'تم رفض العرض المباشر وبقي الطلب منشوراً.']);
+    }
+
+    /**
+     * قبول مباشر للطلب من قبل مصنع Enterprise VIP (Direct Acceptance)
+     */
+    public function directAccept(Request $request, string $id): JsonResponse
+    {
+        $tenantId = app()->bound('current_tenant_id') ? app('current_tenant_id') : $request->user()?->tenant_id;
+        if (!$tenantId) {
+            return response()->json(['error' => 'UNAUTHORIZED_TENANT'], 401);
+        }
+
+        try {
+            $result = $this->waslatService->directAcceptRfq($id, $tenantId, $request->all());
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return response()->json([
+                'error' => 'FORBIDDEN',
+                'message' => \App\Support\SafeExceptionMessage::for($e),
+            ], $e->getStatusCode());
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'message' => \App\Support\SafeExceptionMessage::for($e),
+            ], 422);
+        }
+
+        return response()->json([
+            'message' => 'تم تقديم قبولك المباشر. الطلب بانتظار موافقة طالب الخدمة؛ لن يُرسَّى ولن يتحول إلى أمر تشغيل إلا بعد موافقته.',
             'result' => $result,
         ]);
     }
@@ -472,7 +521,7 @@ class WaslatWorshController extends Controller
             $this->waslatService->withdrawBid($id, $tenantId);
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -520,13 +569,125 @@ class WaslatWorshController extends Controller
             $result = $this->waslatService->updateOperationStatus($id, $validated['status'], $tenantId ?? '', $validated['notes'] ?? null, $isAdmin);
         } catch (InvalidArgumentException $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
         return response()->json([
             'message' => 'تم تحديث الحالة التشغيلية لطلب القص بنجاح.',
             'operation' => $result,
+        ]);
+    }
+
+    /**
+     * قائمة عمولات المصنع أو الورشة الحالية (Marketplace Commissions)
+     */
+    public function myCommissions(Request $request): JsonResponse
+    {
+        $tenantId = app()->bound('current_tenant_id') ? app('current_tenant_id') : $request->user()?->tenant_id;
+        if (!$tenantId) {
+            return response()->json(['error' => 'UNAUTHORIZED_TENANT'], 401);
+        }
+
+        $filters = $request->only(['status', 'payer_type', 'per_page']);
+        $commissions = $this->waslatService->getMyCommissions($tenantId, $filters);
+
+        return response()->json($commissions);
+    }
+
+    /**
+     * تفاصيل عمولة معينة
+     */
+    public function showCommission(Request $request, string $id): JsonResponse
+    {
+        $tenantId = app()->bound('current_tenant_id') ? app('current_tenant_id') : $request->user()?->tenant_id;
+        if (!$tenantId) {
+            return response()->json(['error' => 'UNAUTHORIZED_TENANT'], 401);
+        }
+
+        try {
+            $commission = $this->waslatService->getCommission($id, $tenantId);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], $e->getStatusCode());
+        }
+
+        return response()->json(['commission' => $commission]);
+    }
+
+    /**
+     * تقديم إثبات سداد العمولة عبر إنستاباي
+     */
+    public function submitCommissionPayment(Request $request, string $id): JsonResponse
+    {
+        $tenantId = app()->bound('current_tenant_id') ? app('current_tenant_id') : $request->user()?->tenant_id;
+        if (!$tenantId) {
+            return response()->json(['error' => 'UNAUTHORIZED_TENANT'], 401);
+        }
+
+        $validated = $request->validate([
+            'transfer_reference' => 'required|string|max:100',
+            'transfer_date' => 'required|date',
+            'transfer_amount' => 'required|numeric|min:0.01',
+            'receipt_file' => 'required|file|mimes:jpeg,jpg,png,pdf|max:5120',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        try {
+            $commission = $this->waslatService->submitCommissionPayment(
+                $id,
+                $tenantId,
+                $validated,
+                $request->file('receipt_file'),
+                $request->user()?->id
+            );
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            return response()->json(['message' => 'العمولة غير موجودة أو غير مصرح بالوصول إليها.'], 404);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 422);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], $e->getStatusCode());
+        } catch (\Throwable $e) {
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 500);
+        }
+
+        return response()->json([
+            'message' => 'تم تقديم إثبات سداد العمولة بنجاح وهو قيد مراجعة المشرف العام.',
+            'commission' => $commission,
+        ]);
+    }
+
+    /**
+     * تنزيل أو معاينة إيصال سداد العمولة مع العزل الصارم
+     */
+    public function downloadCommissionReceipt(Request $request, string $id)
+    {
+        $tenantId = app()->bound('current_tenant_id') ? app('current_tenant_id') : $request->user()?->tenant_id;
+        $isAdmin = $request->user() && $request->user()->role === 'platform_admin';
+
+        if (!$tenantId && !$isAdmin) {
+            return response()->json(['error' => 'UNAUTHORIZED_TENANT'], 401);
+        }
+
+        try {
+            $fileData = $this->waslatService->getCommissionReceiptForDownload($id, (string) $tenantId, $isAdmin);
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            return response()->json(['message' => 'ملف الإيصال أو العمولة غير موجودة أو غير مصرح بالوصول إليها.'], 404);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], $e->getStatusCode());
+        }
+
+        return \Illuminate\Support\Facades\Storage::disk('local')->download($fileData['storage_path'], $fileData['filename'], [
+            'Content-Type' => $fileData['mime_type'],
+        ]);
+    }
+
+    /**
+     * بيانات وإرشادات سداد العمولة عبر إنستاباي
+     */
+    public function commissionPaymentInstructions(): JsonResponse
+    {
+        return response()->json([
+            'instructions' => $this->waslatService->getPublicInstaPayInstructions(),
         ]);
     }
 }

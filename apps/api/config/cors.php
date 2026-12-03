@@ -20,7 +20,7 @@ return [
 
     'allowed_origins_patterns' => [],
 
-    'allowed_headers' => ['Authorization', 'Content-Type', 'X-Requested-With', 'X-Tenant-ID', 'X-Idempotency-Key', 'Accept'],
+    'allowed_headers' => ['Authorization', 'Content-Type', 'X-Requested-With', 'X-XSRF-TOKEN', 'X-Tenant-ID', 'X-Idempotency-Key', 'Accept'],
 
     'exposed_headers' => [],
 

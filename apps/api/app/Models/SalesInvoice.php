@@ -32,6 +32,7 @@ class SalesInvoice extends Model
         'invoice_date',
         'due_date',
         'notes',
+        'idempotency_key',
         'cancelled_at',
         'cancellation_reason',
     ];

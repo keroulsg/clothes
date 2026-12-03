@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { api, type ApiUser, type ApiTenant } from '../../api/client';
-import { Lock, Mail, AlertCircle, ShieldCheck } from 'lucide-react';
+import { Lock, Mail, AlertCircle, ShieldCheck, KeyRound, CheckCircle2 } from 'lucide-react';
 
 interface LoginModalProps {
   isOpen: boolean;
@@ -21,12 +21,22 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   onSwitchToRegister,
   isAr = true,
 }) => {
+  const [mode, setMode] = useState<'login' | 'forgot' | 'reset'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [token, setToken] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const resetState = () => {
+    setErrorMessage(null);
+    setSuccessMessage(null);
+  };
+
+  const handleSubmitLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password) {
       setErrorMessage(isAr ? 'يرجى إدخال البريد الإلكتروني وكلمة المرور.' : 'Please enter your work email and password.');
@@ -34,7 +44,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     }
 
     setLoading(true);
-    setErrorMessage(null);
+    resetState();
 
     try {
       const res = await api.auth.login({
@@ -53,6 +63,77 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     }
   };
 
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim()) {
+      setErrorMessage(isAr ? 'يرجى إدخال البريد الإلكتروني المسجل.' : 'Please enter your registered work email.');
+      return;
+    }
+
+    setLoading(true);
+    resetState();
+
+    try {
+      const res = await api.auth.forgotPassword(email.trim());
+      setSuccessMessage(res.message);
+      if (res.debug_token) {
+        setToken(res.debug_token);
+      }
+      setMode('reset');
+    } catch (err: any) {
+      setErrorMessage(err.message || (isAr ? 'تعذر إرسال طلب استعادة كلمة المرور.' : 'Failed to send password recovery request.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim() || !token.trim() || !newPassword) {
+      setErrorMessage(isAr ? 'يرجى إكمال جميع الحقول المطلوبة.' : 'Please complete all required fields.');
+      return;
+    }
+    if (newPassword.length < 8) {
+      setErrorMessage(isAr ? 'يجب ألا تقل كلمة المرور عن 8 أحرف.' : 'Password must be at least 8 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setErrorMessage(isAr ? 'كلمتا المرور غير متطابقتين.' : 'Passwords do not match.');
+      return;
+    }
+
+    setLoading(true);
+    resetState();
+
+    try {
+      const res = await api.auth.resetPassword({
+        email: email.trim(),
+        token: token.trim(),
+        password: newPassword,
+        password_confirmation: confirmPassword,
+      });
+
+      setSuccessMessage(res.message);
+      setTimeout(() => {
+        setMode('login');
+        setPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        setToken('');
+      }, 1500);
+    } catch (err: any) {
+      setErrorMessage(err.message || (isAr ? 'فشل إعادة تعيين كلمة المرور.' : 'Failed to reset password.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const modalTitle = mode === 'login'
+    ? (isAr ? 'تسجيل الدخول إلى GarmentOS Cloud' : 'Sign In to GarmentOS Cloud')
+    : mode === 'forgot'
+    ? (isAr ? 'استعادة كلمة المرور' : 'Recover Your Password')
+    : (isAr ? 'تعيين كلمة مرور جديدة' : 'Set New Password');
+
   return (
     <Modal
       isOpen={isOpen}
@@ -61,11 +142,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           onClose();
         }
       }}
-      title={isAr ? 'تسجيل الدخول إلى GarmentOS Cloud' : 'Sign In to GarmentOS Cloud'}
+      title={modalTitle}
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="space-y-4">
         <div
-          className="p-3.5 rounded-2xl border flex items-start gap-3"
+          className="p-3 rounded-xl border flex items-start gap-3"
           style={{
             backgroundColor: 'rgba(70, 8, 9, 0.08)',
             borderColor: 'rgba(70, 8, 9, 0.25)',
@@ -86,152 +167,257 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           </div>
         )}
 
-        <div>
-          <label className="block text-xs font-bold text-slate-900 dark:text-slate-200 mb-1.5">
-            {isAr ? 'البريد الإلكتروني للعمل' : 'Work Email'}
-          </label>
-          <div className="relative">
-            <Mail className={`w-4 h-4 text-slate-500 dark:text-slate-400 absolute ${isAr ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 pointer-events-none`} />
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="name@factory.com"
-              required
-              disabled={loading}
-              className={`w-full ${isAr ? 'pr-9 pl-3' : 'pl-9 pr-3'} py-2 bg-slate-50 dark:bg-[#111726] border border-slate-300 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-[var(--brand-primary)] focus:ring-1 focus:ring-[var(--brand-primary)] disabled:opacity-50 transition-colors`}
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold text-slate-900 dark:text-slate-200 mb-1.5">
-            {isAr ? 'كلمة المرور' : 'Password'}
-          </label>
-          <div className="relative">
-            <Lock className={`w-4 h-4 text-slate-500 dark:text-slate-400 absolute ${isAr ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 pointer-events-none`} />
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              required
-              disabled={loading}
-              className={`w-full ${isAr ? 'pr-9 pl-3' : 'pl-9 pr-3'} py-2 bg-slate-50 dark:bg-[#111726] border border-slate-300 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-[var(--brand-primary)] focus:ring-1 focus:ring-[var(--brand-primary)] disabled:opacity-50 transition-colors`}
-            />
-          </div>
-        </div>
-
-        {/* Quick Demo Credentials Box */}
-        <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs space-y-2">
-          <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-300">
-            <span>{isAr ? 'حسابات الاختبار التجريبية (اضغط للتعبئة الفورية):' : 'Demo Test Accounts (Click to Auto-fill):'}</span>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-40 overflow-y-auto">
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('qa_nile.owner@garmentos.test');
-                setPassword('Password123!@#');
-              }}
-              className={`p-1.5 ${isAr ? 'text-right' : 'text-left'} rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-[var(--brand-primary)] transition-colors cursor-pointer`}
-            >
-              <div className="font-bold text-[var(--brand-primary)] dark:text-[#f87171] text-[11px]">{isAr ? 'مالك المصنع' : 'Factory Owner'}</div>
-              <div className="text-[9px] text-slate-500 font-mono truncate">qa_nile.owner</div>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('admin@garmentos.com');
-                setPassword('password123');
-              }}
-              className={`p-1.5 ${isAr ? 'text-right' : 'text-left'} rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-[var(--brand-primary)] transition-colors cursor-pointer`}
-            >
-              <div className="font-bold text-slate-800 dark:text-white text-[11px]">{isAr ? 'مشرف المنصة' : 'Platform Admin'}</div>
-              <div className="text-[9px] text-slate-500 font-mono truncate">admin@garmentos</div>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('qa_nile.prod@garmentos.test');
-                setPassword('Password123!@#');
-              }}
-              className={`p-1.5 ${isAr ? 'text-right' : 'text-left'} rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-[var(--brand-primary)] transition-colors cursor-pointer`}
-            >
-              <div className="font-bold text-blue-700 dark:text-blue-400 text-[11px]">{isAr ? 'مهندس الإنتاج' : 'Production Eng'}</div>
-              <div className="text-[9px] text-slate-500 font-mono truncate">qa_nile.prod</div>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('qa_nile.stock@garmentos.test');
-                setPassword('Password123!@#');
-              }}
-              className={`p-1.5 ${isAr ? 'text-right' : 'text-left'} rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-[var(--brand-primary)] transition-colors cursor-pointer`}
-            >
-              <div className="font-bold text-amber-700 dark:text-amber-400 text-[11px]">{isAr ? 'أمين المخزن' : 'Storekeeper'}</div>
-              <div className="text-[9px] text-slate-500 font-mono truncate">qa_nile.stock</div>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('qa_nile.acct@garmentos.test');
-                setPassword('Password123!@#');
-              }}
-              className={`p-1.5 ${isAr ? 'text-right' : 'text-left'} rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-[var(--brand-primary)] transition-colors cursor-pointer`}
-            >
-              <div className="font-bold text-emerald-700 dark:text-emerald-400 text-[11px]">{isAr ? 'المحاسب المالي' : 'Accountant'}</div>
-              <div className="text-[9px] text-slate-500 font-mono truncate">qa_nile.acct</div>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('qa_nile.qc@garmentos.test');
-                setPassword('Password123!@#');
-              }}
-              className={`p-1.5 ${isAr ? 'text-right' : 'text-left'} rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-[var(--brand-primary)] transition-colors cursor-pointer`}
-            >
-              <div className="font-bold text-purple-700 dark:text-purple-400 text-[11px]">{isAr ? 'مفتش الجودة QC' : 'QC Inspector'}</div>
-              <div className="text-[9px] text-slate-500 font-mono truncate">qa_nile.qc</div>
-            </button>
-          </div>
-        </div>
-
-        {onSwitchToRegister && (
-          <div className="text-center pt-1">
-            <button
-              type="button"
-              className="text-xs text-[var(--brand-primary)] hover:underline font-semibold transition-colors"
-              onClick={() => {
-                if (onClose) onClose();
-                onSwitchToRegister();
-              }}
-            >
-              {isAr ? 'ليس لديك حساب مصنع؟ سجل مصنعك الآن وابدأ التجربة' : "Don't have an account? Register your factory now."}
-            </button>
+        {successMessage && (
+          <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-2 text-emerald-700 dark:text-emerald-400 text-xs font-medium">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{successMessage}</span>
           </div>
         )}
 
-        <div className="pt-2 flex items-center justify-between gap-3">
-          {isClosable && onClose && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-              disabled={loading}
-            >
-              {isAr ? 'إلغاء' : 'Cancel'}
-            </Button>
-          )}
-          <Button
-            type="submit"
-            disabled={loading}
-            className="w-full justify-center"
-          >
-            {loading ? (isAr ? 'جارِ التحقق والمصادقة...' : 'Authenticating...') : (isAr ? 'دخول إلى النظام' : 'Sign In')}
-          </Button>
-        </div>
-      </form>
+        {/* MODE 1: LOGIN FORM */}
+        {mode === 'login' && (
+          <form onSubmit={handleSubmitLogin} className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-900 dark:text-slate-200 mb-1.5">
+                {isAr ? 'البريد الإلكتروني للعمل' : 'Work Email'}
+              </label>
+              <div className="relative">
+                <Mail className={`w-4 h-4 text-slate-500 dark:text-slate-400 absolute ${isAr ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 pointer-events-none`} />
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@factory.com"
+                  required
+                  disabled={loading}
+                  className={`w-full ${isAr ? 'pr-9 pl-3' : 'pl-9 pr-3'} py-2 bg-slate-50 dark:bg-[#111726] border border-slate-300 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-[var(--brand-primary)] focus:ring-1 focus:ring-[var(--brand-primary)] disabled:opacity-50 transition-colors`}
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-bold text-slate-900 dark:text-slate-200">
+                  {isAr ? 'كلمة المرور' : 'Password'}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetState();
+                    setMode('forgot');
+                  }}
+                  className="text-[11px] font-semibold text-[var(--brand-primary)] hover:underline cursor-pointer"
+                >
+                  {isAr ? 'نسيت كلمة المرور؟' : 'Forgot password?'}
+                </button>
+              </div>
+              <div className="relative">
+                <Lock className={`w-4 h-4 text-slate-500 dark:text-slate-400 absolute ${isAr ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 pointer-events-none`} />
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  required
+                  disabled={loading}
+                  className={`w-full ${isAr ? 'pr-9 pl-3' : 'pl-9 pr-3'} py-2 bg-slate-50 dark:bg-[#111726] border border-slate-300 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-[var(--brand-primary)] focus:ring-1 focus:ring-[var(--brand-primary)] disabled:opacity-50 transition-colors`}
+                />
+              </div>
+            </div>
+
+            {onSwitchToRegister && (
+              <div className="text-center pt-1">
+                <button
+                  type="button"
+                  className="text-xs text-[var(--brand-primary)] hover:underline font-semibold transition-colors cursor-pointer"
+                  onClick={() => {
+                    if (onClose) onClose();
+                    onSwitchToRegister();
+                  }}
+                >
+                  {isAr ? 'ليس لديك حساب مصنع؟ سجل مصنعك الآن وابدأ التجربة' : "Don't have an account? Register your factory now."}
+                </button>
+              </div>
+            )}
+
+            <div className="pt-2 flex items-center justify-between gap-3">
+              {isClosable && onClose && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={onClose}
+                  disabled={loading}
+                >
+                  {isAr ? 'إلغاء' : 'Cancel'}
+                </Button>
+              )}
+              <Button
+                type="submit"
+                disabled={loading}
+                className="w-full justify-center"
+              >
+                {loading ? (isAr ? 'جارِ التحقق والمصادقة...' : 'Authenticating...') : (isAr ? 'دخول إلى النظام' : 'Sign In')}
+              </Button>
+            </div>
+          </form>
+        )}
+
+        {/* MODE 2: FORGOT PASSWORD */}
+        {mode === 'forgot' && (
+          <form onSubmit={handleForgotSubmit} className="space-y-4">
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              {isAr
+                ? 'أدخل البريد الإلكتروني للعمل المرتبط بحسابك، وسنرسل لك رمزاً آمناً لإعادة تعيين كلمة المرور.'
+                : 'Enter your registered work email and we will send you a secure password reset token.'}
+            </p>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-900 dark:text-slate-200 mb-1.5">
+                {isAr ? 'البريد الإلكتروني للعمل' : 'Work Email'}
+              </label>
+              <div className="relative">
+                <Mail className={`w-4 h-4 text-slate-500 dark:text-slate-400 absolute ${isAr ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 pointer-events-none`} />
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@factory.com"
+                  required
+                  disabled={loading}
+                  className={`w-full ${isAr ? 'pr-9 pl-3' : 'pl-9 pr-3'} py-2 bg-slate-50 dark:bg-[#111726] border border-slate-300 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-[var(--brand-primary)] focus:ring-1 focus:ring-[var(--brand-primary)] disabled:opacity-50 transition-colors`}
+                />
+              </div>
+            </div>
+
+            <div className="pt-2 flex items-center justify-between gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  resetState();
+                  setMode('login');
+                }}
+                disabled={loading}
+              >
+                {isAr ? 'العودة لتسجيل الدخول' : 'Back to Login'}
+              </Button>
+              <Button
+                type="submit"
+                disabled={loading}
+                className="justify-center"
+              >
+                {loading ? (isAr ? 'جارِ الإرسال...' : 'Sending...') : (isAr ? 'إرسال رمز الاستعادة' : 'Send Reset Token')}
+              </Button>
+            </div>
+          </form>
+        )}
+
+        {/* MODE 3: RESET PASSWORD FORM */}
+        {mode === 'reset' && (
+          <form onSubmit={handleResetSubmit} className="space-y-4">
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              {token
+                ? (isAr ? 'أدخل كلمة المرور الجديدة لتحديث حسابك والبدء في استخدامه فوراً.' : 'Enter your new password to update your account and sign in immediately.')
+                : (isAr ? 'أدخل رمز التحقق المكون من 6 أرقام المرسل إلى بريدك متبوعاً بكلمة المرور الجديدة.' : 'Enter the 6-digit verification code sent to your email followed by your new password.')}
+            </p>
+
+            {token ? (
+              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl flex items-center justify-between">
+                <div className="flex items-center gap-2.5 text-xs text-emerald-800 dark:text-emerald-300 font-medium">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <div>
+                    <span className="font-bold">{isAr ? 'تم التحقق من هوية الحساب بنجاح' : 'Account Identity Verified'}</span>
+                    <div className="text-[11px] text-emerald-700/80 dark:text-emerald-400/80 font-mono mt-0.5">{email}</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setToken('')}
+                  className="text-[11px] text-slate-500 hover:text-slate-700 dark:text-slate-400 underline cursor-pointer"
+                >
+                  {isAr ? 'إدخال رمز يدوي' : 'Enter manual code'}
+                </button>
+              </div>
+            ) : (
+              <div>
+                <label className="block text-xs font-bold text-slate-900 dark:text-slate-200 mb-1.5">
+                  {isAr ? 'رمز التحقق (مكون من 6 أرقام)' : 'Verification Code (6 Digits)'}
+                </label>
+                <div className="relative">
+                  <KeyRound className={`w-4 h-4 text-slate-500 dark:text-slate-400 absolute ${isAr ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 pointer-events-none`} />
+                  <input
+                    type="text"
+                    value={token}
+                    onChange={(e) => setToken(e.target.value.trim())}
+                    placeholder="e.g. 123456"
+                    maxLength={64}
+                    required
+                    disabled={loading}
+                    className={`w-full font-mono text-center tracking-widest text-sm font-bold ${isAr ? 'pr-9 pl-3' : 'pl-9 pr-3'} py-2 bg-slate-50 dark:bg-[#111726] border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-[var(--brand-primary)] focus:ring-1 focus:ring-[var(--brand-primary)] disabled:opacity-50 transition-colors`}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold text-slate-900 dark:text-slate-200 mb-1.5">
+                {isAr ? 'كلمة المرور الجديدة' : 'New Password'}
+              </label>
+              <div className="relative">
+                <Lock className={`w-4 h-4 text-slate-500 dark:text-slate-400 absolute ${isAr ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 pointer-events-none`} />
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="••••••••"
+                  required
+                  disabled={loading}
+                  className={`w-full ${isAr ? 'pr-9 pl-3' : 'pl-9 pr-3'} py-2 bg-slate-50 dark:bg-[#111726] border border-slate-300 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-[var(--brand-primary)] focus:ring-1 focus:ring-[var(--brand-primary)] disabled:opacity-50 transition-colors`}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-900 dark:text-slate-200 mb-1.5">
+                {isAr ? 'تأكيد كلمة المرور الجديدة' : 'Confirm New Password'}
+              </label>
+              <div className="relative">
+                <Lock className={`w-4 h-4 text-slate-500 dark:text-slate-400 absolute ${isAr ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 pointer-events-none`} />
+                <input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="••••••••"
+                  required
+                  disabled={loading}
+                  className={`w-full ${isAr ? 'pr-9 pl-3' : 'pl-9 pr-3'} py-2 bg-slate-50 dark:bg-[#111726] border border-slate-300 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-[var(--brand-primary)] focus:ring-1 focus:ring-[var(--brand-primary)] disabled:opacity-50 transition-colors`}
+                />
+              </div>
+            </div>
+
+            <div className="pt-2 flex items-center justify-between gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  resetState();
+                  setMode('login');
+                }}
+                disabled={loading}
+              >
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </Button>
+              <Button
+                type="submit"
+                disabled={loading}
+                className="justify-center"
+              >
+                {loading ? (isAr ? 'جارِ الحفظ...' : 'Saving...') : (isAr ? 'تحديث كلمة المرور' : 'Update Password')}
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
     </Modal>
   );
 };

@@ -21,10 +21,17 @@ import {
   TrendingUp,
   Clock,
   Check,
+  Crown,
+  Lock,
+  XCircle,
+  MapPin,
+  Calendar,
 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Pagination } from '../ui/Pagination';
 import { Modal } from '../ui/Modal';
+import { api } from '../../api/client';
+import { formatArabicDate } from '../../utils/dateUtils';
 import type {
   ProductionOrder,
   CuttingOrder,
@@ -87,9 +94,111 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
   const [selectedOrderForDetails, setSelectedOrderForDetails] = useState<ProductionOrder | null>(null);
 
   // Live Refresh State
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [lastRefreshedAt, setLastRefreshedAt] = useState<Date>(new Date());
+  const [lastRefreshedAt] = useState<Date>(new Date());
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Waslat Worsh Incoming Opportunities State
+  const [incomingRfqs, setIncomingRfqs] = useState<any[]>([]);
+  const [dismissedDashboardRfqIds, setDismissedDashboardRfqIds] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('garmentos_dismissed_rfqs') || '[]');
+    } catch {
+      return [];
+    }
+  });
+
+  const [isEnterpriseTier, setIsEnterpriseTier] = useState<boolean>(() => {
+    try {
+      const p = JSON.parse(localStorage.getItem('garmentos_tenant_profile') || '{}');
+      return p?.plan_tier === 'enterprise';
+    } catch {
+      return false;
+    }
+  });
+
+  const [isDirectAccepting, setIsDirectAccepting] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchRfqs = async () => {
+      try {
+        let res: any;
+        try {
+          res = await api.waslatWorsh.getRfqs();
+        } catch {
+          res = await api.waslatWorsh.getPublicRfqs();
+        }
+        if (isMounted && res?.data) {
+          setIncomingRfqs(res.data);
+        }
+      } catch (e) {
+        console.error('Failed loading dashboard waslat rfqs:', e);
+      }
+    };
+
+    // Verify enterprise VIP entitlement
+    (async () => {
+      try {
+        const elig = await api.waslatWorsh.getEligibility();
+        if (isMounted && (elig?.is_provider_eligible || elig?.entitlement?.plan_code === 'enterprise')) {
+          setIsEnterpriseTier(true);
+        }
+      } catch {}
+    })();
+
+    fetchRfqs();
+    const interval = setInterval(fetchRfqs, 5000);
+    const onFocus = () => fetchRfqs();
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
+
+  const handleDismissDashboardRfq = (rfqId: string) => {
+    setDismissedDashboardRfqIds((prev) => {
+      const updated = Array.from(new Set([...prev, rfqId]));
+      try {
+        localStorage.setItem('garmentos_dismissed_rfqs', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+    showToast(isAr ? 'تم استبعاد وتجاهل الطلب من لوحة القيادة.' : 'Opportunity dismissed.');
+  };
+
+  const handleDirectAcceptOpportunity = async (rfq: any) => {
+    if (!confirm(isAr
+      ? `هل تريد تقديم قبولك المباشر لطلب القص "${rfq.title}" لكمية ${Number(rfq.target_quantity).toLocaleString()} قطعة؟ لن يُسند الطلب ولن يتحول لأمر تشغيل إلا بعد موافقة طالب الخدمة أيضاً.`
+      : `Accept cutting order "${rfq.title}" for ${Number(rfq.target_quantity).toLocaleString()} pcs?`)) {
+      return;
+    }
+
+    setIsDirectAccepting(rfq.id);
+    try {
+      await api.waslatWorsh.directAcceptRfq(rfq.id, {
+        unit_rate: rfq.max_budget_per_piece || 15,
+        promised_lead_days: 7,
+      });
+
+      showToast(isAr
+        ? 'تم إرسال قبولك المباشر. الطلب بانتظار موافقة طالب الخدمة قبل أن يتحول لأمر تشغيل.'
+        : 'Direct acceptance sent. Awaiting the requester\'s approval before it becomes a Job Order.');
+
+      // Remove from incoming RFQs list immediately so it disappears from UI
+      setIncomingRfqs((prev) => prev.filter((item) => item.id !== rfq.id));
+    } catch (err: any) {
+      showToast(err?.message || (isAr ? 'فشل قبول الطلب' : 'Failed to accept RFQ'));
+    } finally {
+      setIsDirectAccepting(null);
+    }
+  };
+
+  const activeIncomingOpportunity = useMemo(() => {
+    return incomingRfqs.find((r) => !dismissedDashboardRfqIds.includes(r.id));
+  }, [incomingRfqs, dismissedDashboardRfqIds]);
 
   // Table Controls - Production Orders
   const [prodSearch, setProdSearch] = useState<string>('');
@@ -112,55 +221,20 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Manual Live Refresh Simulation
+  // Reload the dashboard so its parent data loaders fetch fresh server state.
   const handleLiveRefresh = () => {
-    setIsRefreshing(true);
-    setTimeout(() => {
-      setLastRefreshedAt(new Date());
-      setIsRefreshing(false);
-      showToast(isAr ? 'تم تحديث مؤشرات المصنع والخطوط اللحظية بنجاح' : 'Factory indicators refreshed successfully');
-    }, 600);
+    window.location.reload();
   };
 
-  // Quick Advance Stage Handler
+  // Stage transitions are owned by the production workflow, not simulated in the dashboard.
   const handleAdvanceStage = (orderId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    setLocalOrders((prev) =>
-      prev.map((ord) => {
-        if (ord.id !== orderId) return ord;
-        let nextStatus: ProductionOrder['status'] = ord.status;
-        let nextSewn = ord.sewn_quantity || 0;
-        const target = Number(ord.target_quantity || 0);
-
-        if (ord.status === 'cutting') {
-          nextStatus = 'sewing';
-          nextSewn = Math.round(target * 0.35);
-          showToast(isAr ? `تم تحويل الأمر ${ord.order_number} إلى مرحلة الخياطة والتجميع` : `Order ${ord.order_number} moved to Sewing stage`);
-        } else if (ord.status === 'sewing') {
-          nextStatus = 'qc' as any;
-          nextSewn = Math.round(target * 0.85);
-          showToast(isAr ? `تم تحويل الأمر ${ord.order_number} إلى مرحلة فحص الجودة QC` : `Order ${ord.order_number} moved to QC stage`);
-        } else if ((ord.status as string) === 'qc' || ord.status === 'in_progress') {
-          nextStatus = 'completed';
-          nextSewn = target;
-          showToast(isAr ? `تم اعتماد اكتمال تصنيع الأمر ${ord.order_number} بالكامل` : `Order ${ord.order_number} marked as Completed`);
-        } else {
-          showToast(isAr ? `الأمر ${ord.order_number} مكتمل بالفعل` : `Order is already completed`);
-        }
-
-        const updated = {
-          ...ord,
-          status: nextStatus,
-          sewn_quantity: nextSewn,
-        };
-
-        if (selectedOrderForDetails?.id === orderId) {
-          setSelectedOrderForDetails(updated);
-        }
-
-        return updated;
-      })
-    );
+    const order = localOrders.find((item) => item.id === orderId);
+    if (order) setSelectedOrderForDetails(order);
+    onTabChange('production');
+    showToast(isAr
+      ? 'تم فتح وحدة الإنتاج لإجراء التحديث الفعلي للمراحل.'
+      : 'Opening Production to perform the real workflow transition.');
   };
 
   // KPI Calculations
@@ -256,7 +330,7 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
     return filteredFabricItems.slice(start, start + fabricPerPage);
   }, [filteredFabricItems, fabricCurrentPage, fabricPerPage]);
 
-  const storeSlug = tenantSubdomain || tenantCode || 'garment-factory-store';
+  const storeSlug = tenantSubdomain || tenantCode || '';
 
   return (
     <div className="space-y-6 min-w-0 max-w-full overflow-hidden" dir={isAr ? 'rtl' : 'ltr'}>
@@ -283,7 +357,7 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-slate-300 border border-white/10 backdrop-blur-md">
                 <Activity className="w-3.5 h-3.5 text-emerald-400" />
-                {isAr ? 'متابعة لحظية نشطة 100%' : 'Real-Time Active'}
+                {isAr ? 'بيانات آخر تحميل من النظام' : 'Last server-loaded data'}
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono text-slate-400 bg-white/5 border border-white/10">
                 <Clock className="w-3 h-3 text-slate-400" />
@@ -308,15 +382,15 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
             <div className="flex items-center gap-3 pt-1 flex-wrap text-xs text-slate-300">
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/5 border border-white/10">
                 <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
-                <span>{isAr ? 'كفاءة الخطوط OEE:' : 'Line OEE:'} <strong className="text-white font-mono">88.5%</strong></span>
+                <span>{isAr ? 'كفاءة الخطوط OEE:' : 'Line OEE:'} <strong className="text-white font-mono">{isAr ? 'غير متاح' : 'N/A'}</strong></span>
               </div>
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/5 border border-white/10">
                 <Scissors className="w-3.5 h-3.5 text-[#ff8ba0]" />
-                <span>{isAr ? 'طاولات القص:' : 'Cutting Tables:'} <strong className="text-white font-mono">3 نشطة</strong></span>
+                <span>{isAr ? 'طاولات القص:' : 'Cutting Tables:'} <strong className="text-white font-mono">{cuttingOrders.filter((order) => !['completed', 'cancelled', 'archived'].includes(String(order.status))).length}</strong></span>
               </div>
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/5 border border-white/10">
                 <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
-                <span>{isAr ? 'نسبة الهالك:' : 'Scrap Rate:'} <strong className="text-emerald-400 font-mono">2.1% (ممتاز)</strong></span>
+                <span>{isAr ? 'نسبة الهالك:' : 'Scrap Rate:'} <strong className="text-emerald-400 font-mono">{isAr ? 'غير متاح' : 'N/A'}</strong></span>
               </div>
             </div>
           </div>
@@ -329,7 +403,7 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
               title={isAr ? 'تحديث لحظي لكافة مؤشرات الخطوط' : 'Refresh Floor Signals'}
               className="p-2.5 rounded-2xl bg-white/10 hover:bg-white/15 text-white border border-white/15 backdrop-blur-md transition-all cursor-pointer hover:border-[#ff8ba0]/50"
             >
-              <RefreshCw className={`w-4 h-4 text-[#ff8ba0] ${isRefreshing ? 'animate-spin' : ''}`} />
+              <RefreshCw className="w-4 h-4 text-[#ff8ba0]" />
             </button>
 
             <button
@@ -370,9 +444,12 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
 
             <button
               type="button"
-              onClick={() => window.open(`#/store/${storeSlug}`, '_blank')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs font-bold border border-emerald-500/30 backdrop-blur-md transition-all cursor-pointer"
-              title={isAr ? `فتح موقع ومتجر ${tenantName} الإلكتروني المستقل` : `Open Online Store`}
+              disabled={!storeSlug}
+              onClick={() => storeSlug && window.open(`#/store/${storeSlug}`, '_blank')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs font-bold border border-emerald-500/30 backdrop-blur-md transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              title={!storeSlug
+                ? (isAr ? 'لا يوجد معرّف متجر صالح لهذا المصنع' : 'This factory has no valid storefront identifier')
+                : (isAr ? `فتح موقع ومتجر ${tenantName} الإلكتروني المستقل` : `Open Online Store`)}
             >
               <Globe className="w-4 h-4 text-emerald-400" />
               <span>{isAr ? 'متجر وموقع المصنع' : 'Storefront'}</span>
@@ -380,6 +457,125 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
           </div>
         </div>
       </div>
+
+      {/* 1.5 WASLAT WORSH INCOMING CUTTING & PRODUCTION OPPORTUNITY BANNER */}
+      {activeIncomingOpportunity && (
+        <div className="relative overflow-hidden rounded-3xl p-5 sm:p-6 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-950 border border-indigo-500/30 text-white shadow-xl animate-fade-in">
+          <div className="absolute top-0 end-0 -mt-8 -me-8 w-48 h-48 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div className="space-y-2.5 max-w-3xl">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                  <Crown className="w-3.5 h-3.5" />
+                  <span>{isAr ? 'فرصة تشغيل وقص جديدة متاحة في وصلة ورش' : 'New Waslat Worsh Cutting Opportunity'}</span>
+                </span>
+                <span className="font-mono text-xs px-2.5 py-0.5 rounded-full bg-white/10 text-slate-300 border border-white/10">
+                  {activeIncomingOpportunity.rfq_number || 'RFQ'}
+                </span>
+                {isEnterpriseTier ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                    <Check className="w-3 h-3" />
+                    <span>{isAr ? '👑 أولوية كبار مصانع Enterprise VIP (قبول فوري)' : 'Enterprise VIP Priority'}</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    <Lock className="w-3 h-3" />
+                    <span>{isAr ? 'حصرية لباقة المجموعات الصناعية الكبرى (8,900 ج.م)' : 'Enterprise Exclusive (8,900 EGP)'}</span>
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-baseline gap-2">
+                <h3 className="text-base sm:text-lg font-black text-white">
+                  {activeIncomingOpportunity.title}
+                </h3>
+                {activeIncomingOpportunity.model_name && (
+                  <span className="text-xs text-slate-400">
+                    ({isAr ? 'الموديل:' : 'Model:'} {activeIncomingOpportunity.model_name})
+                  </span>
+                )}
+              </div>
+
+              {/* Specs Pills */}
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300 pt-1">
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/5 border border-white/10">
+                  <span className="text-slate-400">{isAr ? 'الكمية المستهدفة:' : 'Quantity:'}</span>
+                  <strong className="text-white font-mono font-bold">
+                    {Number(activeIncomingOpportunity.target_quantity).toLocaleString()} {isAr ? 'قطعة' : 'pcs'}
+                  </strong>
+                </div>
+
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/5 border border-white/10">
+                  <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="text-slate-400">{isAr ? 'مطلوب التسليم:' : 'Deadline:'}</span>
+                  <strong className="text-white font-mono font-bold">
+                    {formatArabicDate(activeIncomingOpportunity.expected_delivery_date, isAr)}
+                  </strong>
+                </div>
+
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/5 border border-white/10">
+                  <MapPin className="w-3.5 h-3.5 text-rose-400" />
+                  <span>
+                    {activeIncomingOpportunity.location?.pickup_governorate || 'القاهرة'}
+                    {activeIncomingOpportunity.location?.pickup_city ? ` • ${activeIncomingOpportunity.location.pickup_city}` : ''}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onTabChange('waslat_worsh')}
+                className="border-white/20 text-white hover:bg-white/10 text-xs font-bold"
+              >
+                <Eye className="w-3.5 h-3.5 me-1.5 text-sky-400" />
+                <span>{isAr ? 'عرض التفاصيل' : 'View Details'}</span>
+              </Button>
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleDismissDashboardRfq(activeIncomingOpportunity.id)}
+                className="border-rose-500/30 text-rose-300 hover:bg-rose-500/10 text-xs"
+                title={isAr ? 'تجاهل واستبعاد هذا الطلب من لوحة القيادة' : 'Dismiss opportunity'}
+              >
+                <XCircle className="w-3.5 h-3.5 me-1 text-rose-400" />
+                <span>{isAr ? 'تجاهل / رفض' : 'Dismiss'}</span>
+              </Button>
+
+              {isEnterpriseTier ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={isDirectAccepting === activeIncomingOpportunity.id}
+                  onClick={() => handleDirectAcceptOpportunity(activeIncomingOpportunity)}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-lg shadow-emerald-950/40"
+                >
+                  <Check className="w-3.5 h-3.5 me-1.5" />
+                  <span>
+                    {isDirectAccepting === activeIncomingOpportunity.id
+                      ? (isAr ? 'جاري إرسال القبول...' : 'Accepting...')
+                      : (isAr ? 'قبول مباشر (VIP) بانتظار موافقة الطالب' : 'Instant VIP Accept')}
+                  </span>
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onTabChange('subscription')}
+                  className="border-amber-500/60 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-bold text-xs"
+                >
+                  <Lock className="w-3.5 h-3.5 me-1.5 text-amber-400" />
+                  <span>{isAr ? '🔒 قبول الطلب (باقة 8,900 ج.م)' : '🔒 Enterprise Only (8,900 EGP)'}</span>
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 2. Bento-Grid 4 Real Traceable KPI Cards (Executive #7F1625 & #000000 Theme) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -858,10 +1054,10 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
                                   onClick={(e) => handleAdvanceStage(order.id, e)}
                                   title={
                                     order.status === 'cutting'
-                                      ? (isAr ? 'نقل الأمر لمرحلة الخياطة' : 'Advance to Sewing')
+                                      ? (isAr ? 'فتح أمر الإنتاج' : 'Open Production Order')
                                       : order.status === 'sewing'
-                                      ? (isAr ? 'نقل الأمر لفحص الجودة QC' : 'Advance to QC')
-                                      : (isAr ? 'اعتماد اكتمال الأمر' : 'Mark as Completed')
+                                      ? (isAr ? 'فتح أمر الإنتاج' : 'Open Production Order')
+                                      : (isAr ? 'فتح أمر الإنتاج' : 'Open Production Order')
                                   }
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#7F1625] hover:bg-[#961b2c] text-white text-[11px] font-bold shadow-xs transition-all cursor-pointer border border-[#ff8ba0]/20"
                                 >
@@ -1439,7 +1635,7 @@ export const FactoryCommandDashboard: React.FC<FactoryCommandDashboardProps> = (
                     className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#7F1625] hover:bg-[#961b2c] text-white text-xs font-bold shadow-md cursor-pointer transition-all border border-[#ff8ba0]/20"
                   >
                     <Zap className="w-4 h-4 text-amber-300" />
-                    <span>{isAr ? 'ترقية الأمر للمرحلة التالية' : 'Advance to Next Stage'}</span>
+                    <span>{isAr ? 'إدارة أمر الإنتاج' : 'Manage Production Order'}</span>
                   </button>
                 )}
 

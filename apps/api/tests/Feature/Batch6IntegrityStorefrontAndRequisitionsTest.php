@@ -155,6 +155,17 @@ class Batch6IntegrityStorefrontAndRequisitionsTest extends TestCase
             'average_cost' => 200.00,
             'is_customer_owned' => false,
         ]);
+
+        TenantStoreSetting::create([
+            'tenant_id' => $this->tenantA->id,
+            'store_name' => 'متجر الاختبار',
+            'is_store_enabled' => true,
+            'allow_cod' => true,
+            'allow_card_payment' => false,
+            'allow_instapay' => true,
+            'instapay_account_verified' => true,
+            'instapay_identifier' => 'factory-a@instapay',
+        ]);
     }
 
     /**
@@ -286,6 +297,7 @@ class Batch6IntegrityStorefrontAndRequisitionsTest extends TestCase
                 'store_name' => 'متجر مصنع الأهرام الرسمي',
                 'is_store_enabled' => true,
                 'allow_instapay' => true,
+                'instapay_account_verified' => true,
                 'instapay_identifier' => 'ahram_factory@instapay',
                 'instapay_display_name' => 'شركة مصنع الأهرام للملابس',
                 'instapay_instructions' => 'يرجى التحويل لمعرف إنستاباي الموضح وإدخال رقم العملية.',
@@ -298,6 +310,15 @@ class Batch6IntegrityStorefrontAndRequisitionsTest extends TestCase
         $response->assertStatus(200);
         $response->assertJsonPath('store_settings.instapay_identifier', 'ahram_factory@instapay');
         $response->assertJsonPath('store_settings.instapay_display_name', 'شركة مصنع الأهرام للملابس');
+
+        // Tenant B must have its own enabled public store before testing cross-tenant isolation.
+        TenantStoreSetting::create([
+            'tenant_id' => $this->tenantB->id,
+            'store_name' => 'متجر المصنع B',
+            'is_store_enabled' => true,
+            'allow_cod' => true,
+            'allow_instapay' => false,
+        ]);
 
         // التأكد من عدم تسرب إعدادات A إلى B
         $responseB = $this->withHeader('X-Tenant-ID', $this->tenantB->id)
@@ -314,11 +335,25 @@ class Batch6IntegrityStorefrontAndRequisitionsTest extends TestCase
     {
         Storage::fake('local');
 
+        TenantStoreSetting::where('tenant_id', $this->tenantA->id)->update([
+            'allow_instapay' => true,
+            'instapay_account_verified' => true,
+            'instapay_identifier' => 'factory-a@instapay',
+        ]);
+        $storeOrder = $this->storefrontService->placeStoreOrder($this->tenantA->id, [
+            'tenant_id' => $this->tenantA->id,
+            'customer_name' => 'عميل الإيصال',
+            'customer_phone' => '01012345678',
+            'shipping_address' => 'القاهرة',
+            'payment_method' => 'instapay',
+            'items' => [['variant_id' => $this->variantA->id, 'quantity' => 1, 'unit_price' => 450.00]],
+        ]);
+
         $file = UploadedFile::fake()->image('receipt.png', 600, 800);
 
         $response = $this->postJson("/api/v1/storefront/upload-receipt/{$this->tenantA->id}", [
             'receipt' => $file,
-            'order_number' => 'ORD-TEST-1234',
+            'order_number' => $storeOrder->order_number,
             'customer_phone' => '01012345678',
         ]);
 
@@ -340,6 +375,12 @@ class Batch6IntegrityStorefrontAndRequisitionsTest extends TestCase
      */
     public function test_instapay_payment_approval_creates_voucher_marks_paid_and_posts_gl_journal(): void
     {
+        TenantStoreSetting::where('tenant_id', $this->tenantA->id)->update([
+            'allow_instapay' => true,
+            'instapay_account_verified' => true,
+            'instapay_identifier' => 'factory-a@instapay',
+        ]);
+
         $payload = [
             'tenant_id' => $this->tenantA->id,
             'customer_name' => 'محمود سلامة',
@@ -398,6 +439,12 @@ class Batch6IntegrityStorefrontAndRequisitionsTest extends TestCase
      */
     public function test_instapay_payment_rejection_requires_mandatory_reason(): void
     {
+        TenantStoreSetting::where('tenant_id', $this->tenantA->id)->update([
+            'allow_instapay' => true,
+            'instapay_account_verified' => true,
+            'instapay_identifier' => 'factory-a@instapay',
+        ]);
+
         $payload = [
             'tenant_id' => $this->tenantA->id,
             'customer_name' => 'طارق عفيفي',
@@ -668,5 +715,27 @@ class Batch6IntegrityStorefrontAndRequisitionsTest extends TestCase
             ->count();
 
         $this->assertEquals(0, $existingJournals);
+    }
+
+    public function test_public_order_with_email_sends_confirmation_and_without_email_sends_none(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $base = [
+            'customer_name' => 'سارة أحمد',
+            'customer_phone' => '01011112222',
+            'shipping_address' => 'القاهرة',
+            'payment_method' => 'cod',
+            'items' => [['variant_id' => $this->variantA->id, 'quantity' => 1, 'unit_price' => 450.00]],
+        ];
+
+        $with = $this->postJson("/api/v1/storefront/order/{$this->tenantA->id}", $base + ['customer_email' => 'Sara@Example.com']);
+        $with->assertStatus(201);
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\OrderConfirmationMail::class, fn ($m) => $m->hasTo('sara@example.com'));
+
+        \Illuminate\Support\Facades\Mail::fake();
+        $this->postJson("/api/v1/storefront/order/{$this->tenantA->id}", $base)->assertStatus(201);
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+
+        $this->postJson("/api/v1/storefront/order/{$this->tenantA->id}", $base + ['customer_email' => 'not-an-email'])->assertStatus(422);
     }
 }

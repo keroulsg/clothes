@@ -53,8 +53,6 @@ export const PrintSalesInvoiceModal: React.FC<PrintSalesInvoiceModalProps> = ({
   isAr = true,
   autoPrint = false,
 }) => {
-  if (!isOpen || (!order && !invoice && !quotation)) return null;
-
   const isQuotation = !order && !invoice && !!quotation;
   const storedTenant = api.auth.getStoredTenant();
   const factoryName =
@@ -315,6 +313,8 @@ export const PrintSalesInvoiceModal: React.FC<PrintSalesInvoiceModalProps> = ({
       return () => clearTimeout(timer);
     }
   }, [isOpen, autoPrint]);
+
+  if (!isOpen || (!order && !invoice && !quotation)) return null;
 
   return (
     <div className="print-modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 print:p-0 print:bg-white print:static">

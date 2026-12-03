@@ -32,8 +32,6 @@ export const BundleTrackerModal: React.FC<BundleTrackerModalProps> = ({
   isAr = true,
   employees: propEmployees = [],
 }) => {
-  if (!bundle) return null;
-
   const formatLocalIso = (date: Date) => {
     const pad = (n: number) => n.toString().padStart(2, '0');
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
@@ -41,11 +39,11 @@ export const BundleTrackerModal: React.FC<BundleTrackerModalProps> = ({
 
   const [toStageCode, setToStageCode] = useState<'assembly' | 'sewing' | 'finishing' | 'ironing' | 'packing' | 'completed'>('sewing');
   const [employeesList, setEmployeesList] = useState<any[]>(propEmployees);
-  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>(bundle.assigned_employee_id || '');
-  const [operatorName, setOperatorName] = useState(bundle.assigned_employee_name || (isAr ? 'الأسطى إبراهيم حسن' : 'Ibrahim Hassan'));
-  const [workLine, setWorkLine] = useState(bundle.work_group || (isAr ? 'خط الإنتاج الرئيسي 1' : 'Main Sewing Line 1'));
-  const inputQuantity = bundle.quantity;
-  const [acceptedQuantity, setAcceptedQuantity] = useState(bundle.quantity);
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>(bundle?.assigned_employee_id || '');
+  const [operatorName, setOperatorName] = useState(bundle?.assigned_employee_name || (isAr ? 'الأسطى إبراهيم حسن' : 'Ibrahim Hassan'));
+  const [workLine, setWorkLine] = useState(bundle?.work_group || (isAr ? 'خط الإنتاج الرئيسي 1' : 'Main Sewing Line 1'));
+  const inputQuantity = bundle?.quantity || 0;
+  const [acceptedQuantity, setAcceptedQuantity] = useState(bundle?.quantity || 0);
   const [rejectedQuantity, setRejectedQuantity] = useState(0);
   const [reworkQuantity, setReworkQuantity] = useState(0);
   const [scrapQuantity, setScrapQuantity] = useState(0);
@@ -81,6 +79,8 @@ export const BundleTrackerModal: React.FC<BundleTrackerModalProps> = ({
   const sumCheck = acceptedQuantity + rejectedQuantity + reworkQuantity + scrapQuantity;
   const isQuantityValid = sumCheck === inputQuantity;
   const totalPieceWage = Math.round(acceptedQuantity * unitRate * 100) / 100;
+
+  if (!isOpen || !bundle) return null;
 
   const handleEmployeeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const empId = e.target.value;

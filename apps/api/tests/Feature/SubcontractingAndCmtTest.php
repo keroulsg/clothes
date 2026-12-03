@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Branch;
 use App\Models\Color;
 use App\Models\Customer;
 use App\Models\CustomerMaterial;
@@ -11,6 +12,7 @@ use App\Models\GarmentModel;
 use App\Models\InventoryItem;
 use App\Models\JobDeliveryNote;
 use App\Models\JobInvoice;
+use App\Models\JournalEntry;
 use App\Models\JobOrder;
 use App\Models\ProductionOrder;
 use App\Models\Size;
@@ -185,6 +187,81 @@ class SubcontractingAndCmtTest extends TestCase
             ->assertJsonPath('data.status', 'confirmed');
     }
 
+    public function test_staff_without_branch_assignment_cannot_view_subcontracting_jobs(): void
+    {
+        $branch = Branch::create([
+            'tenant_id' => $this->tenantA->id,
+            'name' => 'فرع محمي',
+            'code' => 'SUB-BRANCH-LOCKED',
+            'type' => 'factory',
+            'is_main' => true,
+            'is_active' => true,
+        ]);
+
+        $job = $this->subService->createJobOrder([
+            'tenant_id' => $this->tenantA->id,
+            'branch_id' => $branch->id,
+            'customer_id' => $this->customerA->id,
+            'customer_name' => $this->customerA->name,
+            'service_type' => 'contract_cutting',
+            'total_target_quantity' => 5,
+        ]);
+
+        $staff = User::create([
+            'tenant_id' => $this->tenantA->id,
+            'name' => 'موظف بلا تعيين فرع',
+            'email' => 'unassigned-branch-staff@nile.com',
+            'role' => 'production_manager',
+            'is_active' => true,
+            'password' => bcrypt('password123'),
+        ]);
+
+        $listResponse = $this->actingAs($staff)
+            ->withHeader('X-Tenant-Id', $this->tenantA->id)
+            ->getJson('/api/v1/subcontracting/jobs');
+
+        $listResponse->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $showResponse = $this->actingAs($staff)
+            ->withHeader('X-Tenant-Id', $this->tenantA->id)
+            ->getJson("/api/v1/subcontracting/jobs/{$job->id}");
+
+        $showResponse->assertStatus(403);
+    }
+
+    public function test_subcontracting_job_order_persists_its_branch_anchor(): void
+    {
+        $branch = Branch::create([
+            'tenant_id' => $this->tenantA->id,
+            'name' => 'فرع الاختبار',
+            'code' => 'SUB-BRANCH-01',
+            'type' => 'factory',
+            'is_main' => true,
+            'is_active' => true,
+        ]);
+
+        $job = $this->subService->createJobOrder([
+            'tenant_id' => $this->tenantA->id,
+            'branch_id' => $branch->id,
+            'customer_id' => $this->customerA->id,
+            'customer_name' => $this->customerA->name,
+            'service_type' => 'contract_cutting',
+            'garment_model_id' => $this->modelA->id,
+            'fabric_source' => 'customer_supplied',
+            'pricing_basis' => 'per_piece',
+            'unit_rate' => 6.50,
+            'total_target_quantity' => 10,
+        ]);
+
+        $this->assertSame($branch->id, $job->branch_id);
+        $this->assertDatabaseHas('job_orders', [
+            'id' => $job->id,
+            'tenant_id' => $this->tenantA->id,
+            'branch_id' => $branch->id,
+        ]);
+    }
+
     /**
      * 2. دورة كاملة لخدمة القص للغير: استلام خامة العميل، تنفيذ التسليم، وإصدار الفاتورة
      */
@@ -264,10 +341,26 @@ class SubcontractingAndCmtTest extends TestCase
         $this->assertEquals(1140.0, (float)$invoice->total_amount);
         $this->assertEquals('issued', $invoice->status);
 
+        // الترحيل المحاسبي لفاتورة التشغيل للغير: ذمم مدينة مقابل إيراد وضريبة مخرجات
+        $invoiceEntries = JournalEntry::where('tenant_id', $this->tenantA->id)
+            ->where('reference_type', 'job_invoice')
+            ->where('reference_id', $invoice->id)
+            ->get();
+        $this->assertCount(1, $invoiceEntries, 'A job invoice must reach the general ledger exactly once.');
+        $this->assertEquals(1140.0, (float) $invoiceEntries->first()->total_debit);
+        $this->assertEquals(1140.0, (float) $invoiceEntries->first()->total_credit);
+
         // سداد الفاتورة
         $paidInv = $this->subService->recordInvoicePayment($invoice->id, 1140.0);
         $this->assertEquals('paid', $paidInv->status);
         $this->assertEquals(1140.0, (float)$paidInv->paid_amount);
+
+        $paymentEntries = JournalEntry::where('tenant_id', $this->tenantA->id)
+            ->where('reference_type', 'job_invoice_payment')
+            ->where('reference_id', $invoice->id)
+            ->get();
+        $this->assertCount(1, $paymentEntries, 'A job invoice payment must be posted to the ledger.');
+        $this->assertEquals(1140.0, (float) $paymentEntries->first()->total_debit);
     }
 
     /**
@@ -297,18 +390,20 @@ class SubcontractingAndCmtTest extends TestCase
         ]);
 
         $this->assertEquals('dispatched', $extOp->status);
-        $this->assertEquals(350.0, (float)$extOp->total_cost);
+        $this->assertEquals(0.0, (float)$extOp->total_cost); // Dispatch is a commitment, not incurred receipt cost.
 
         // استلام المخرجات من ورشة التطريز: 98 سليم، 2 تالف
         $receivedOp = $this->subService->receiveExternalOperation($extOp->id, [
             'received_accepted_quantity' => 98,
             'received_rejected_quantity' => 0,
             'scrap_quantity' => 2,
+            'idempotency_key' => 'EXT-RECEIPT-CMT-01',
         ]);
 
         $this->assertEquals('completed', $receivedOp->status);
         $this->assertEquals(98, $receivedOp->received_accepted_quantity);
         $this->assertEquals(2, $receivedOp->scrap_quantity);
+        $this->assertEquals(350.0, (float) $receivedOp->total_cost);
 
         // تسليم الـ 98 قطعة الجاهزة للعميل
         $delivery = $this->subService->createDeliveryNote([

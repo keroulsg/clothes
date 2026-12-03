@@ -49,6 +49,7 @@ class Batch3ProductionAndPayrollTest extends TestCase
     protected User $ownerB;
     protected string $tokenB;
 
+    protected Branch $branchA;
     protected Warehouse $warehouseA;
     protected GarmentModel $modelA;
     protected Color $colorBlue;
@@ -70,6 +71,15 @@ class Batch3ProductionAndPayrollTest extends TestCase
             'plan_tier' => 'professional',
         ]);
 
+        $this->branchA = Branch::create([
+            'tenant_id' => $this->tenantA->id,
+            'name' => 'الفرع الرئيسي',
+            'code' => 'BR-BATCH3-MAIN',
+            'type' => 'factory',
+            'is_main' => true,
+            'is_active' => true,
+        ]);
+
         $this->ownerA = User::create([
             'tenant_id' => $this->tenantA->id,
             'name' => 'أحمد مالك المصنع A',
@@ -89,6 +99,7 @@ class Batch3ProductionAndPayrollTest extends TestCase
             'is_active' => true,
         ]);
         $this->tokenProdA = $this->prodManagerA->createToken('test')->plainTextToken;
+        $this->prodManagerA->branches()->sync([$this->branchA->id]);
 
         $this->accountantA = User::create([
             'tenant_id' => $this->tenantA->id,
@@ -99,6 +110,7 @@ class Batch3ProductionAndPayrollTest extends TestCase
             'is_active' => true,
         ]);
         $this->tokenAccountantA = $this->accountantA->createToken('test')->plainTextToken;
+        $this->accountantA->branches()->sync([$this->branchA->id]);
 
         // 2. إعداد الشركة B لاختبار العزل التام للبيانات (Multi-Tenant Isolation)
         $this->tenantB = Tenant::withoutGlobalScopes()->create([
@@ -122,6 +134,7 @@ class Batch3ProductionAndPayrollTest extends TestCase
         // مستودع وموديل وألوان وأصناف خام للشركة A
         $this->warehouseA = Warehouse::create([
             'tenant_id' => $this->tenantA->id,
+            'branch_id' => $this->branchA->id,
             'name' => 'مستودع الأقمشة المركزي A',
             'code' => 'WH-FAB-A',
             'type' => 'fabric',
@@ -179,12 +192,106 @@ class Batch3ProductionAndPayrollTest extends TestCase
     /**
      * Stage 3A: Production Orders CRUD, Search, Filter, Lifecycle, and Cancellation with Audit Log
      */
+    public function test_hr_employee_records_are_restricted_to_assigned_branches(): void
+    {
+        $otherBranch = Branch::create([
+            'tenant_id' => $this->tenantA->id,
+            'name' => 'فرع الموارد البشرية الآخر',
+            'code' => 'BR-HR-OTHER-' . uniqid(),
+            'type' => 'factory',
+            'is_active' => true,
+        ]);
+
+        $assignedEmployee = Employee::create([
+            'tenant_id' => $this->tenantA->id,
+            'branch_id' => $this->branchA->id,
+            'employee_code' => 'EMP-A-' . uniqid(),
+            'name' => 'عامل الفرع الرئيسي',
+            'department' => 'sewing',
+            'job_title' => 'sewing_operator',
+            'pay_type' => 'piece_rate',
+            'hire_date' => now()->toDateString(),
+            'is_active' => true,
+        ]);
+        $otherEmployee = Employee::create([
+            'tenant_id' => $this->tenantA->id,
+            'branch_id' => $otherBranch->id,
+            'employee_code' => 'EMP-B-' . uniqid(),
+            'name' => 'عامل الفرع الآخر',
+            'department' => 'sewing',
+            'job_title' => 'sewing_operator',
+            'pay_type' => 'piece_rate',
+            'hire_date' => now()->toDateString(),
+            'is_active' => true,
+        ]);
+
+        $list = $this->withHeader('Authorization', "Bearer {$this->tokenProdA}")
+            ->getJson('/api/v1/hr/employees');
+
+        $list->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $assignedEmployee->id);
+
+        $hidden = $this->withHeader('Authorization', "Bearer {$this->tokenProdA}")
+            ->getJson("/api/v1/hr/employees/{$otherEmployee->id}");
+
+        $hidden->assertNotFound();
+    }
+
+    public function test_production_orders_are_visible_only_in_assigned_branches(): void
+    {
+        $otherBranch = Branch::create([
+            'tenant_id' => $this->tenantA->id,
+            'name' => 'فرع الإنتاج الآخر',
+            'code' => 'BR-BATCH3-OTHER',
+            'type' => 'factory',
+            'is_active' => true,
+        ]);
+
+        $assignedOrder = ProductionOrder::create([
+            'tenant_id' => $this->tenantA->id,
+            'branch_id' => $this->branchA->id,
+            'order_number' => 'PO-BRANCH-A-' . uniqid(),
+            'garment_model_id' => $this->modelA->id,
+            'planned_start_date' => date('Y-m-d'),
+            'target_delivery_date' => date('Y-m-d', strtotime('+7 days')),
+            'total_planned_quantity' => 10,
+            'status' => 'draft',
+            'priority' => 'normal',
+        ]);
+
+        $otherOrder = ProductionOrder::create([
+            'tenant_id' => $this->tenantA->id,
+            'branch_id' => $otherBranch->id,
+            'order_number' => 'PO-BRANCH-B-' . uniqid(),
+            'garment_model_id' => $this->modelA->id,
+            'planned_start_date' => date('Y-m-d'),
+            'target_delivery_date' => date('Y-m-d', strtotime('+7 days')),
+            'total_planned_quantity' => 20,
+            'status' => 'draft',
+            'priority' => 'normal',
+        ]);
+
+        $list = $this->withHeader('Authorization', "Bearer {$this->tokenProdA}")
+            ->getJson('/api/v1/production-orders?page=1&per_page=20');
+
+        $list->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $assignedOrder->id);
+
+        $hidden = $this->withHeader('Authorization', "Bearer {$this->tokenProdA}")
+            ->getJson("/api/v1/production-orders/{$otherOrder->id}");
+
+        $hidden->assertNotFound();
+    }
+
     public function test_production_orders_complete_lifecycle_and_cancellation(): void
     {
         // 1. إنشاء أمر إنتاج جديد
         $res = $this->withHeader('Authorization', "Bearer {$this->tokenProdA}")
             ->postJson('/api/v1/production-orders', [
                 'garment_model_id' => $this->modelA->id,
+                'branch_id' => $this->branchA->id,
                 'planned_start_date' => date('Y-m-d'),
                 'target_delivery_date' => date('Y-m-d', strtotime('+10 days')),
                 'priority' => 'high',
@@ -274,6 +381,7 @@ class Batch3ProductionAndPayrollTest extends TestCase
         // تجهيز أمر إنتاج معتمد
         $prodOrder = ProductionOrder::create([
             'tenant_id' => $this->tenantA->id,
+            'branch_id' => $this->branchA->id,
             'order_number' => 'PO-PRD-TEST-CUT',
             'garment_model_id' => $this->modelA->id,
             'planned_start_date' => date('Y-m-d'),
@@ -322,8 +430,8 @@ class Batch3ProductionAndPayrollTest extends TestCase
                 ],
             ]);
 
-        $cutRes->assertStatus(201)
-            ->assertJsonPath('success', true);
+        $this->assertSame(201, $cutRes->status(), $cutRes->getContent());
+        $cutRes->assertJsonPath('success', true);
 
         $cuttingOrder = CuttingOrder::where('tenant_id', $this->tenantA->id)->latest()->first();
         $this->assertNotNull($cuttingOrder);
@@ -355,7 +463,7 @@ class Batch3ProductionAndPayrollTest extends TestCase
                 'cancellation_reason' => 'خطأ في فرد القماش وتلف في البداية',
             ]);
 
-        $cancelCutRes->assertStatus(200)
+        $cancelCutRes->assertStatus(200, $cancelCutRes->getContent())
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.status', 'cancelled');
 
@@ -405,6 +513,7 @@ class Batch3ProductionAndPayrollTest extends TestCase
 
         $prodOrder = ProductionOrder::create([
             'tenant_id' => $this->tenantA->id,
+            'branch_id' => $this->branchA->id,
             'order_number' => 'PO-CMT-01',
             'garment_model_id' => $this->modelA->id,
             'planned_start_date' => date('Y-m-d'),
@@ -461,6 +570,7 @@ class Batch3ProductionAndPayrollTest extends TestCase
     {
         $employee = Employee::create([
             'tenant_id' => $this->tenantA->id,
+            'branch_id' => $this->branchA->id,
             'employee_code' => 'EMP-SEW-01',
             'name' => 'خالد عبد الرحمن - خياط ماهر',
             'department' => 'production',
@@ -473,6 +583,7 @@ class Batch3ProductionAndPayrollTest extends TestCase
 
         $dummyProd = ProductionOrder::create([
             'tenant_id' => $this->tenantA->id,
+            'branch_id' => $this->branchA->id,
             'order_number' => 'PO-PRD-DUMMY',
             'garment_model_id' => $this->modelA->id,
             'planned_start_date' => date('Y-m-d'),
@@ -681,6 +792,7 @@ class Batch3ProductionAndPayrollTest extends TestCase
     {
         $employee = Employee::create([
             'tenant_id' => $this->tenantA->id,
+            'branch_id' => $this->branchA->id,
             'employee_code' => 'EMP-Q-01',
             'name' => 'عصام عبد الله - خياط',
             'department' => 'production',
@@ -712,6 +824,7 @@ class Batch3ProductionAndPayrollTest extends TestCase
 
         $prodOrder = ProductionOrder::create([
             'tenant_id' => $this->tenantA->id,
+            'branch_id' => $this->branchA->id,
             'order_number' => 'PO-DEFECT-01',
             'garment_model_id' => $this->modelA->id,
             'planned_start_date' => date('Y-m-d'),
@@ -773,6 +886,7 @@ class Batch3ProductionAndPayrollTest extends TestCase
         // 1. عامل أسبوعي (1000 جنيه للأسبوع)
         $empWeekly = Employee::create([
             'tenant_id' => $this->tenantA->id,
+            'branch_id' => $this->branchA->id,
             'employee_code' => 'EMP-P-WK',
             'name' => 'ياسر ممدوح',
             'department' => 'cutting',
@@ -785,6 +899,7 @@ class Batch3ProductionAndPayrollTest extends TestCase
         // 2. عامل وردية (150 جنيه للوردية، حضر يومين = 300 جنيه)
         $empShift = Employee::create([
             'tenant_id' => $this->tenantA->id,
+            'branch_id' => $this->branchA->id,
             'employee_code' => 'EMP-P-SH',
             'name' => 'أنس إبراهيم',
             'department' => 'packing',
@@ -796,6 +911,7 @@ class Batch3ProductionAndPayrollTest extends TestCase
 
         Attendance::create([
             'tenant_id' => $this->tenantA->id,
+            'branch_id' => $this->branchA->id,
             'employee_id' => $empShift->id,
             'attendance_date' => '2026-11-01',
             'status' => 'present',
@@ -804,6 +920,7 @@ class Batch3ProductionAndPayrollTest extends TestCase
 
         Attendance::create([
             'tenant_id' => $this->tenantA->id,
+            'branch_id' => $this->branchA->id,
             'employee_id' => $empShift->id,
             'attendance_date' => '2026-11-02',
             'status' => 'present',
@@ -854,7 +971,7 @@ class Batch3ProductionAndPayrollTest extends TestCase
                 'period_end' => '2026-11-07',
             ]);
 
-        $blockedGenRes->assertStatus(500); // InvalidArgumentException thrown
+        $blockedGenRes->assertStatus(422)->assertJsonPath('error', 'PayrollPeriodLocked');
     }
 
     /**
@@ -865,6 +982,7 @@ class Batch3ProductionAndPayrollTest extends TestCase
         // إنشاء أمر إنتاج في الشركة A
         $orderA = ProductionOrder::create([
             'tenant_id' => $this->tenantA->id,
+            'branch_id' => $this->branchA->id,
             'order_number' => 'PO-ISO-A',
             'garment_model_id' => $this->modelA->id,
             'planned_start_date' => date('Y-m-d'),
@@ -887,4 +1005,157 @@ class Batch3ProductionAndPayrollTest extends TestCase
 
         $updateB->assertStatus(404);
     }
+
+    /**
+     * صافي الأجر لا ينزل تحت الصفر، والعجز يُرحّل إلى الفترة التالية ويُخصم منها.
+     */
+    public function test_negative_net_pay_carries_forward_to_the_next_period(): void
+    {
+        $employee = Employee::create([
+            'tenant_id' => $this->tenantA->id,
+            'employee_code' => 'EMP-CARRY-01',
+            'name' => 'عامل براتب ثابت',
+            'department' => 'sewing',
+            'job_title' => 'عامل',
+            'pay_type' => 'fixed_salary',
+            'base_salary' => 1000,
+            'is_active' => true,
+        ]);
+
+        // خصم عام معتمد أكبر من الأجر
+        EmployeeAdjustment::create([
+            'tenant_id' => $this->tenantA->id,
+            'employee_id' => $employee->id,
+            'type' => 'deduction',
+            'amount' => 1500,
+            'adjustment_date' => '2026-12-05',
+            'reason' => 'خصم تجاوز الأجر',
+            'status' => 'approved',
+        ]);
+
+        $payrollService = app(\App\Services\PayrollService::class);
+
+        $first = $payrollService->generatePayroll($this->tenantA->id, '2026-12-M1', '2026-12-01', '2026-12-15', 'draft');
+        $item = PayrollItem::where('payroll_id', $first->id)->where('employee_id', $employee->id)->first();
+
+        $this->assertEquals(0.0, (float) $item->net_salary);
+        $this->assertEquals(500.0, (float) $item->carried_deduction_out);
+        $this->assertEquals(0.0, (float) $item->carried_deduction_in);
+
+        $carry = \App\Models\PayrollCarryForward::where('tenant_id', $this->tenantA->id)
+            ->where('employee_id', $employee->id)
+            ->where('status', 'open')
+            ->first();
+        $this->assertNotNull($carry);
+        $this->assertEquals(500.0, (float) $carry->remaining_amount);
+
+        // الفترة التالية بلا خصومات: يُخصم الرصيد المرحّل ويُسوّى
+        $second = $payrollService->generatePayroll($this->tenantA->id, '2026-12-M2', '2026-12-16', '2026-12-31', 'draft');
+        $item2 = PayrollItem::where('payroll_id', $second->id)->where('employee_id', $employee->id)->first();
+
+        $this->assertEquals(500.0, (float) $item2->carried_deduction_in);
+        $this->assertEquals(0.0, (float) $item2->carried_deduction_out);
+        $this->assertEquals(500.0, (float) $item2->net_salary);
+        $this->assertEquals('settled', $carry->fresh()->status);
+    }
+
+
+    /**
+     * لا تُقفل حزمة كمنتج تام قبل فحص جودة نهائي معتمد.
+     */
+    public function test_bundle_cannot_complete_without_a_passed_quality_inspection(): void
+    {
+        $employee = Employee::create([
+            'tenant_id' => $this->tenantA->id,
+            'branch_id' => $this->branchA->id,
+            'employee_code' => 'EMP-QC-01',
+            'name' => 'عامل فحص',
+            'department' => 'quality',
+            'job_title' => 'فاحص جودة',
+            'pay_type' => 'fixed_salary',
+            'is_active' => true,
+        ]);
+
+        app(\App\Services\ProductionService::class)->ensureDefaultStages($this->tenantA->id);
+
+        $prod = ProductionOrder::create([
+            'tenant_id' => $this->tenantA->id,
+            'branch_id' => $this->branchA->id,
+            'order_number' => 'PO-QC-GATE',
+            'garment_model_id' => $this->modelA->id,
+            'planned_start_date' => date('Y-m-d'),
+            'target_delivery_date' => date('Y-m-d', strtotime('+7 days')),
+            'total_planned_quantity' => 10,
+            'status' => 'approved',
+        ]);
+
+        $cut = CuttingOrder::create([
+            'tenant_id' => $this->tenantA->id,
+            'production_order_id' => $prod->id,
+            'warehouse_id' => $this->warehouseA->id,
+            'cutting_order_number' => 'CUT-QC-GATE',
+            'table_number' => 'Table-2',
+            'lay_length_meters' => 1.0,
+            'layers_count' => 10,
+            'total_cut_pieces' => 10,
+            'status' => 'cut_completed',
+        ]);
+
+        $bundle = CuttingBundle::create([
+            'tenant_id' => $this->tenantA->id,
+            'cutting_order_id' => $cut->id,
+            'production_order_id' => $prod->id,
+            'bundle_code' => 'BND-QC-GATE-01',
+            'bundle_number' => 1,
+            'color_id' => $this->colorBlue->id,
+            'size_id' => $this->sizeM->id,
+            'quantity' => 10,
+            'current_stage_code' => 'packing',
+            'status' => 'active',
+        ]);
+
+        // بدون فحص جودة: الرفض
+        $blocked = $this->withHeader('Authorization', "Bearer {$this->tokenProdA}")
+            ->postJson("/api/v1/bundles/{$bundle->id}/transfer", [
+                'to_stage_code' => 'completed',
+                'input_quantity' => 10,
+                'output_accepted_quantity' => 10,
+                'output_rejected_quantity' => 0,
+                'rework_quantity' => 0,
+                'scrap_quantity' => 0,
+                'employee_id' => $employee->id,
+            ]);
+
+        $blocked->assertStatus(422)->assertJsonPath('success', false);
+        $this->assertStringContainsString('فحص جودة', $blocked->json('message'));
+
+        // بعد تسجيل فحص ناجح: يُسمح بالإقفال
+        QualityInspection::create([
+            'tenant_id' => $this->tenantA->id,
+            'inspection_number' => 'QC-GATE-01',
+            'production_order_id' => $prod->id,
+            'cutting_bundle_id' => $bundle->id,
+            'inspector_name' => 'فاحص الجودة',
+            'inspection_type' => 'final_audit',
+            'inspected_quantity' => 10,
+            'passed_quantity' => 10,
+            'rejected_quantity' => 0,
+            'rework_quantity' => 0,
+            'decision' => 'passed',
+        ]);
+
+        $allowed = $this->withHeader('Authorization', "Bearer {$this->tokenProdA}")
+            ->postJson("/api/v1/bundles/{$bundle->id}/transfer", [
+                'to_stage_code' => 'completed',
+                'input_quantity' => 10,
+                'output_accepted_quantity' => 10,
+                'output_rejected_quantity' => 0,
+                'rework_quantity' => 0,
+                'scrap_quantity' => 0,
+                'employee_id' => $employee->id,
+            ]);
+
+        $allowed->assertStatus(200)->assertJsonPath('success', true);
+    }
+
 }

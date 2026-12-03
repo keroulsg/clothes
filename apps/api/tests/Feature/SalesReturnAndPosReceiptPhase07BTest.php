@@ -574,6 +574,40 @@ class SalesReturnAndPosReceiptPhase07BTest extends TestCase
     }
 
     /**
+     * 8.1 إعادة إرسال نفس عملية البيع السريع بمفتاح عدم تكرار لا تُصدر إيصالاً ثانياً
+     * ولا تخصم المخزون مرتين.
+     */
+    public function test_repeated_pos_sale_with_same_idempotency_key_does_not_duplicate(): void
+    {
+        Sanctum::actingAs($this->salesRepA);
+        app()->instance('current_tenant_id', $this->tenantA->id);
+
+        $initialBalance = (float) $this->inventoryItemA->current_balance;
+        $payload = [
+            'customer_name' => 'عميل مفتاح التكرار',
+            'payment_method' => 'cash',
+            'idempotency_key' => 'POS-RETRY-0001',
+            'items' => [
+                [
+                    'variant_id' => $this->variantA->id,
+                    'quantity' => 3.0,
+                    'unit_price' => 150.0,
+                    'tax_rate' => 0.0,
+                ],
+            ],
+        ];
+
+        $first = $this->postJson('/api/v1/pos/sale', $payload);
+        $first->assertStatus(201);
+        $second = $this->postJson('/api/v1/pos/sale', $payload);
+        $second->assertStatus(201);
+
+        $this->assertSame($first->json('invoice.id'), $second->json('invoice.id'), 'A retried POS sale must return the original receipt.');
+        $this->assertSame(1, SalesInvoice::where('tenant_id', $this->tenantA->id)->where('idempotency_key', 'POS-RETRY-0001')->count());
+        $this->assertEquals($initialBalance - 3.0, (float) $this->inventoryItemA->fresh()->current_balance, 'Stock must be deducted once only.');
+    }
+
+    /**
      * 9. ضمان ذرية المعاملة (Atomicity): أي فشل يلغي كل التغييرات دون بقاء سجلات جزئية
      */
     public function test_transaction_rollback_prevents_partial_records(): void
@@ -742,7 +776,7 @@ class SalesReturnAndPosReceiptPhase07BTest extends TestCase
 
         // 3. المحاسب المالي المعتمد ينفذ الصرف النقدي الفعلي بنجاح (200)
         Sanctum::actingAs($this->accountantA);
-        $cashAccount = ChartOfAccount::where('tenant_id', $this->tenantA->id)->where('code', '1010')->first();
+        $cashAccount = ChartOfAccount::where('tenant_id', $this->tenantA->id)->where('code', '1011')->first();
         $initialCash = (float) $cashAccount->current_balance;
 
         $refundRes = $this->postJson("/api/v1/sales/returns/{$returnId}/refund", [
@@ -750,7 +784,7 @@ class SalesReturnAndPosReceiptPhase07BTest extends TestCase
             'payment_method' => 'cash',
         ]);
 
-        $refundRes->assertStatus(200);
+        $this->assertSame(200, $refundRes->status(), json_encode($refundRes->json(), JSON_UNESCAPED_UNICODE));
         $refundRes->assertJsonPath('sales_return.refund_status', 'refunded');
 
         // تحقق من حالة الفاتورة بعد الصرف الفعلي
@@ -1805,7 +1839,16 @@ class SalesReturnAndPosReceiptPhase07BTest extends TestCase
         $initialJournals = JournalEntry::count();
 
         // محاكاة فشل خدمة المحاسبة أثناء إنشاء قيد اليومية
-        $this->mock(AccountingService::class, function ($mock) {
+        $cashAccount = ChartOfAccount::where('tenant_id', $this->tenantA->id)->where('code', '1011')->firstOrFail();
+        $arAccount = ChartOfAccount::where('tenant_id', $this->tenantA->id)->where('code', '1110')->firstOrFail();
+
+        $this->mock(AccountingService::class, function ($mock) use ($cashAccount, $arAccount) {
+            $mock->shouldReceive('getMappedAccount')
+                ->with($this->tenantA->id, 'default_cash')
+                ->andReturn($cashAccount);
+            $mock->shouldReceive('getMappedAccount')
+                ->with($this->tenantA->id, 'ar_control')
+                ->andReturn($arAccount);
             $mock->shouldReceive('createJournalEntry')
                 ->andThrow(new InvalidArgumentException('فشل محاكاة قيد اليومية غير المتوازن'));
         });

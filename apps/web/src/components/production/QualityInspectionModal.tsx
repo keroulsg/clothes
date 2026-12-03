@@ -23,9 +23,7 @@ export const QualityInspectionModal: React.FC<QualityInspectionModalProps> = ({
   onSuccess,
   isAr = true,
 }) => {
-  if (!productionOrder) return null;
-
-  const defaultTotal = bundle ? bundle.quantity : (productionOrder.target_quantity || 100);
+  const defaultTotal = bundle ? bundle.quantity : (productionOrder?.target_quantity || 100);
 
   const [inspectorName, setInspectorName] = useState(isAr ? 'م. نادية سمير (مديرة الجودة)' : 'QC Manager');
   const [inspectionType, setInspectionType] = useState<'inline' | 'end_of_line' | 'final_audit'>('final_audit');
@@ -48,6 +46,8 @@ export const QualityInspectionModal: React.FC<QualityInspectionModalProps> = ({
 
   const sumCheck = passedQuantity + reworkQuantity + rejectedQuantity;
   const isQuantityValid = sumCheck === inspectedQuantity;
+
+  if (!isOpen || !productionOrder) return null;
 
   const handleAddDefect = () => {
     setDefects((prev) => [

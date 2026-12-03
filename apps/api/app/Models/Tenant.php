@@ -70,7 +70,19 @@ class Tenant extends Model
 
     public function isPaid(): bool
     {
-        return (bool) ($this->settings['subscription']['is_paid'] ?? false);
+        if ((bool) ($this->settings['subscription']['is_paid'] ?? false)) {
+            return true;
+        }
+
+        if ($this->tenant_type === 'marketplace_requester' || str_starts_with((string) $this->plan_tier, 'ww_')) {
+            $reqSub = \App\Models\MarketplaceRequesterSubscription::withoutGlobalScopes()
+                ->where('tenant_id', $this->id)
+                ->where('status', 'active')
+                ->first();
+            return (bool) ($reqSub && $reqSub->isValidForPublish());
+        }
+
+        return false;
     }
 
     public function getIsPaidAttribute(): bool
@@ -108,17 +120,40 @@ class Tenant extends Model
         return now()->greaterThan(\Illuminate\Support\Carbon::parse($trialEndsAt));
     }
 
+    public function isSubscriptionExpired(): bool
+    {
+        if ($this->tenant_type === 'marketplace_requester' || str_starts_with((string) $this->plan_tier, 'ww_')) {
+            $reqSub = \App\Models\MarketplaceRequesterSubscription::withoutGlobalScopes()
+                ->where('tenant_id', $this->id)
+                ->where('status', 'active')
+                ->first();
+            if ($reqSub && $reqSub->expires_at && now()->greaterThan($reqSub->expires_at)) {
+                return true;
+            }
+            return false;
+        }
+
+        $expiresAt = $this->settings['subscription']['expires_at'] ?? null;
+        if ($expiresAt && now()->greaterThan(\Illuminate\Support\Carbon::parse($expiresAt))) {
+            return true;
+        }
+        return false;
+    }
+
     public function hasActiveAccess(): bool
     {
-        if (in_array($this->status, ['suspended', 'cancelled'])) {
+        if (in_array($this->status, ['suspended', 'cancelled', 'pending_payment', 'pending_review', 'expired'])) {
             return false;
         }
 
         if ($this->isPaid()) {
-            return true;
+            return !$this->isSubscriptionExpired();
         }
 
         if ($this->isTrial()) {
+            if (!config('app.allow_unpaid_trials', false)) {
+                return false;
+            }
             return !$this->isTrialExpired();
         }
 

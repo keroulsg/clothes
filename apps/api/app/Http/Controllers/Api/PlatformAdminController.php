@@ -4,11 +4,16 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\FactorySubscription;
+use App\Models\MarketplaceRequesterSubscription;
+use App\Models\SubscriptionPaymentRequest;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\SubscriptionUsageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class PlatformAdminController extends Controller
 {
@@ -121,10 +126,39 @@ class PlatformAdminController extends Controller
         }
 
         $totalTenants = Tenant::withoutGlobalScopes()->count();
-        $activeTenants = Tenant::withoutGlobalScopes()->where('status', 'active')->count();
+        $activeSubscribers = Tenant::withoutGlobalScopes()->where('status', 'active')->count();
         $trialTenants = Tenant::withoutGlobalScopes()->where('status', 'trial')->count();
         $suspendedTenants = Tenant::withoutGlobalScopes()->where('status', 'suspended')->count();
-        $totalUsers = \App\Models\User::withoutGlobalScopes()->count();
+        $pendingPaymentTenants = Tenant::withoutGlobalScopes()->whereIn('status', ['pending_payment', 'pending_review', 'pending_approval'])->count();
+        $totalUsers = User::withoutGlobalScopes()->count();
+
+        // Subscriptions
+        $activeErpSubscriptions = FactorySubscription::withoutGlobalScopes()->where('status', 'active')->count();
+        $activeWwSubscriptions = MarketplaceRequesterSubscription::withoutGlobalScopes()->where('status', 'active')->count();
+
+        // Expired Subscriptions
+        $expiredSubscriptions = FactorySubscription::withoutGlobalScopes()
+            ->where(function ($q) {
+                $q->where('status', 'expired')
+                  ->orWhere(function ($sub) {
+                      $sub->whereNotNull('current_period_end')->where('current_period_end', '<', now());
+                  });
+            })->count();
+
+        // Payment Requests
+        $pendingReviews = SubscriptionPaymentRequest::withoutGlobalScopes()->where('status', 'pending')->count();
+        $approvedPaymentsCount = SubscriptionPaymentRequest::withoutGlobalScopes()->where('status', 'approved')->count();
+        $rejectedPaymentsCount = SubscriptionPaymentRequest::withoutGlobalScopes()->where('status', 'rejected')->count();
+
+        // Real Verified Revenue from approved payment requests only
+        $verifiedRevenue = (float) SubscriptionPaymentRequest::withoutGlobalScopes()
+            ->where('status', 'approved')
+            ->sum('submitted_amount');
+
+        // Pending Revenue
+        $pendingRevenue = (float) SubscriptionPaymentRequest::withoutGlobalScopes()
+            ->where('status', 'pending')
+            ->sum('submitted_amount');
 
         $tierCounts = [
             'starter' => Tenant::withoutGlobalScopes()->where('plan_tier', 'starter')->count(),
@@ -141,9 +175,20 @@ class PlatformAdminController extends Controller
         return response()->json([
             'metrics' => [
                 'total_tenants' => $totalTenants,
-                'active_tenants' => $activeTenants,
+                'active_tenants' => $activeSubscribers,
+                'active_subscribers' => $activeSubscribers,
                 'trial_tenants' => $trialTenants,
                 'suspended_tenants' => $suspendedTenants,
+                'pending_payment_tenants' => $pendingPaymentTenants,
+                'pending_payment_reviews' => $pendingReviews,
+                'pending_reviews_count' => $pendingReviews,
+                'approved_payments_count' => $approvedPaymentsCount,
+                'rejected_payments_count' => $rejectedPaymentsCount,
+                'active_erp_subscriptions' => $activeErpSubscriptions,
+                'active_ww_subscriptions' => $activeWwSubscriptions,
+                'expired_subscriptions' => $expiredSubscriptions,
+                'verified_revenue' => $verifiedRevenue,
+                'pending_revenue' => $pendingRevenue,
                 'total_users' => $totalUsers,
                 'tier_counts' => $tierCounts,
             ],
@@ -153,7 +198,7 @@ class PlatformAdminController extends Controller
     }
 
     /**
-     * دليل المستأجرين والمصانع المسجلة في النظام (Tenants Directory)
+     * دليل المشتركين والمستأجرين في النظام (Subscribers Directory)
      */
     public function tenants(Request $request): JsonResponse
     {
@@ -170,10 +215,11 @@ class PlatformAdminController extends Controller
             ->orderBy('created_at', 'desc');
 
         if ($request->filled('search')) {
-            $search = $request->query('search');
+            $search = trim($request->query('search'));
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
                   ->orWhere('code', 'like', "%{$search}%")
+                  ->orWhere('id', 'like', "%{$search}%")
                   ->orWhere('subdomain', 'like', "%{$search}%");
             });
         }
@@ -186,10 +232,74 @@ class PlatformAdminController extends Controller
             $query->where('plan_tier', $request->query('plan_tier'));
         }
 
-        $perPage = min(max((int) $request->query('per_page', 15), 5), 50);
-        $tenants = $query->paginate($perPage);
+        if ($request->filled('payment_status') && $request->query('payment_status') !== 'all') {
+            if ($request->query('payment_status') === 'paid') {
+                $query->where(function ($q) {
+                    $q->where('settings->subscription->is_paid', true)
+                      ->orWhere('settings->subscription->is_paid', 1)
+                      ->orWhere('settings->subscription->is_paid', '1')
+                      ->orWhere('settings->subscription->is_paid', 'true');
+                });
+            } elseif ($request->query('payment_status') === 'unpaid') {
+                $query->where(function ($q) {
+                    $q->where('settings->subscription->is_paid', false)
+                      ->orWhere('settings->subscription->is_paid', 0)
+                      ->orWhere('settings->subscription->is_paid', '0')
+                      ->orWhere('settings->subscription->is_paid', 'false')
+                      ->orWhereNull('settings->subscription->is_paid')
+                      ->orWhereNull('settings');
+                });
+            }
+        }
 
-        return response()->json($tenants);
+        $perPage = min(max((int) $request->query('per_page', 15), 5), 50);
+        $paginated = $query->paginate($perPage);
+
+        // Enhance collection with live subscription and payment info
+        $paginated->getCollection()->transform(function ($tenant) {
+            $latestPayment = SubscriptionPaymentRequest::withoutGlobalScopes()
+                ->where('tenant_id', $tenant->id)
+                ->latest()
+                ->first();
+
+            $pendingPaymentsCount = SubscriptionPaymentRequest::withoutGlobalScopes()
+                ->where('tenant_id', $tenant->id)
+                ->where('status', 'pending')
+                ->count();
+
+            $erpSub = FactorySubscription::withoutGlobalScopes()
+                ->where('tenant_id', $tenant->id)
+                ->with('plan')
+                ->first();
+
+            return [
+                'id' => $tenant->id,
+                'name' => $tenant->name,
+                'code' => $tenant->code,
+                'subdomain' => $tenant->subdomain,
+                'domain' => $tenant->subdomain ? "{$tenant->subdomain}.garmentos.cloud" : null,
+                'tenant_type' => $tenant->tenant_type ?? 'factory',
+                'status' => $tenant->status,
+                'plan_tier' => $tenant->plan_tier,
+                'is_paid' => $tenant->isPaid(),
+                'has_active_access' => $tenant->hasActiveAccess(),
+                'users_count' => $tenant->users_count,
+                'branches_count' => $tenant->branches_count,
+                'created_at' => $tenant->created_at?->toIso8601String(),
+                'expires_at' => $tenant->settings['subscription']['expires_at'] ?? $erpSub?->current_period_end?->toIso8601String(),
+                'latest_payment' => $latestPayment ? [
+                    'id' => $latestPayment->id,
+                    'status' => $latestPayment->status,
+                    'amount' => (float) $latestPayment->submitted_amount,
+                    'payment_method' => $latestPayment->payment_method,
+                    'transfer_reference' => $latestPayment->transfer_reference,
+                    'created_at' => $latestPayment->created_at?->toIso8601String(),
+                ] : null,
+                'pending_payment_requests_count' => $pendingPaymentsCount,
+            ];
+        });
+
+        return response()->json($paginated);
     }
 
     /**
@@ -211,16 +321,121 @@ class PlatformAdminController extends Controller
             }])
             ->findOrFail($id);
 
+        $erpSub = FactorySubscription::withoutGlobalScopes()
+            ->where('tenant_id', $id)
+            ->with(['plan.meters'])
+            ->first();
+
+        $wwSub = MarketplaceRequesterSubscription::withoutGlobalScopes()
+            ->where('tenant_id', $id)
+            ->first();
+
+        $paymentRequests = SubscriptionPaymentRequest::withoutGlobalScopes()
+            ->where('tenant_id', $id)
+            ->with('reviewer:id,name,email')
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        $usageReport = null;
+        try {
+            $usageReport = app(SubscriptionUsageService::class)->getTenantUsageReport($id);
+        } catch (\Throwable $e) {
+            // Safe fallback
+        }
+
         $auditLogs = AuditLog::withoutGlobalScopes()
             ->where('tenant_id', $id)
             ->with('user:id,name,email')
             ->orderBy('created_at', 'desc')
-            ->take(15)
+            ->take(20)
             ->get();
 
         return response()->json([
-            'tenant' => $tenant,
+            'tenant' => [
+                'id' => $tenant->id,
+                'name' => $tenant->name,
+                'code' => $tenant->code,
+                'subdomain' => $tenant->subdomain,
+                'status' => $tenant->status,
+                'plan_tier' => $tenant->plan_tier,
+                'currency' => $tenant->currency,
+                'timezone' => $tenant->timezone,
+                'tenant_type' => $tenant->tenant_type ?? 'factory',
+                'is_paid' => $tenant->isPaid(),
+                'has_active_access' => $tenant->hasActiveAccess(),
+                'created_at' => $tenant->created_at?->toIso8601String(),
+                'settings' => $tenant->settings,
+                'branches' => $tenant->branches,
+                'users' => $tenant->users,
+            ],
+            'erp_subscription' => $erpSub,
+            'marketplace_subscription' => $wwSub,
+            'payment_history' => $paymentRequests,
+            'usage_report' => $usageReport,
             'audit_logs' => $auditLogs,
+        ]);
+    }
+
+    /**
+     * الدخول كمدير للمصنع واستعراض شاشاته وبياناته (Impersonate Tenant ERP)
+     */
+    public function impersonateTenant(Request $request, string $id): JsonResponse
+    {
+        $adminUser = $request->user();
+        if (!$adminUser || $adminUser->role !== 'platform_admin') {
+            return response()->json([
+                'error' => 'UnauthorizedPlatformAdmin',
+                'message' => 'هذه العملية تتطلب صلاحيات مدير المنصة الأعلى.',
+            ], 403);
+        }
+
+        $tenant = Tenant::withoutGlobalScopes()->findOrFail($id);
+        $user = User::withoutGlobalScopes()
+            ->where('tenant_id', $tenant->id)
+            ->where('role', 'company_owner')
+            ->first();
+
+        if (!$user) {
+            $user = User::withoutGlobalScopes()->where('tenant_id', $tenant->id)->first();
+        }
+
+        if (!$user) {
+            // حساب دخول للمشرف فقط: كلمة المرور عشوائية ولا تُعاد لأحد، فلا يمكن استخدام الحساب لتسجيل دخول عادي.
+            $user = User::create([
+                'tenant_id' => $tenant->id,
+                'name' => 'مالك ' . $tenant->name,
+                'email' => 'owner.' . ($tenant->subdomain ?: strtolower($tenant->code)) . '.' . Str::lower(Str::random(6)) . '@garmentos.local',
+                'password' => bcrypt(Str::password(40)),
+                'role' => 'company_owner',
+            ]);
+        }
+
+        // Store impersonation metadata in token name
+        $auth = \App\Support\WebSessionAuth::establish($request, $user, 'admin-impersonate');
+
+        return response()->json([
+            'message' => 'تم الانتقال لواجهة المصنع بنجاح.',
+            'access_token' => $auth['access_token'],
+            'token_type' => $auth['token_type'],
+            'auth_mode' => $auth['auth_mode'],
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->role,
+                'tenant_id' => $user->tenant_id,
+            ],
+            'tenant' => [
+                'id' => $tenant->id,
+                'code' => $tenant->code,
+                'name' => $tenant->name,
+                'subdomain' => $tenant->subdomain,
+                'tenant_type' => $tenant->tenant_type ?? 'factory',
+                'status' => $tenant->status,
+                'plan_tier' => $tenant->plan_tier,
+                'is_paid' => $tenant->isPaid(),
+                'has_active_access' => true,
+            ],
         ]);
     }
 
@@ -386,7 +601,7 @@ class PlatformAdminController extends Controller
             $totalTenants = Tenant::withoutGlobalScopes()->count();
         } catch (\Throwable $e) {
             $dbStatus = 'degraded';
-            $dbError = $e->getMessage();
+            $dbError = \App\Support\SafeExceptionMessage::for($e);
             $totalTenants = 0;
         }
 
@@ -399,7 +614,7 @@ class PlatformAdminController extends Controller
                 $isolationStatus = 'breached';
             }
         } catch (\Throwable $e) {
-            $isolationStatus = 'error: ' . $e->getMessage();
+            $isolationStatus = 'error: ' . \App\Support\SafeExceptionMessage::for($e);
         }
 
         return response()->json([
@@ -570,7 +785,7 @@ class PlatformAdminController extends Controller
         } catch (\InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'InvalidSubdomain',
-                'message' => $e->getMessage(),
+                'message' => \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -626,7 +841,7 @@ class PlatformAdminController extends Controller
             } catch (\InvalidArgumentException $e) {
                 return response()->json([
                     'error' => 'InvalidCustomDomain',
-                    'message' => $e->getMessage(),
+                    'message' => \App\Support\SafeExceptionMessage::for($e),
                 ], 422);
             }
         }
@@ -788,6 +1003,209 @@ class PlatformAdminController extends Controller
         return response()->json([
             'message' => $newEnabled ? 'تم تفعيل توجيه النطاق المخصص.' : 'تم إيقاف توجيه النطاق المخصص بأمان دون مساس بالبيانات.',
             'custom_domain_enabled' => $newEnabled,
+        ]);
+    }
+
+    /**
+     * لوحة المشرف العام: قائمة جميع عمولات منصة وصلة ورش (Marketplace Commissions Queue)
+     */
+    public function adminListCommissions(Request $request): JsonResponse
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        $waslatService = app(\App\Services\WaslatWorshService::class);
+        $filters = $request->only(['status', 'payer_type', 'search', 'per_page']);
+        $commissions = $waslatService->adminListCommissions($filters);
+
+        return response()->json($commissions);
+    }
+
+    /**
+     * لوحة المشرف العام: تفاصيل عمولة معينة
+     */
+    public function adminShowCommission(Request $request, string $id): JsonResponse
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        $waslatService = app(\App\Services\WaslatWorshService::class);
+        try {
+            $commission = $waslatService->getCommission($id, '', true);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], $e->getStatusCode());
+        }
+
+        return response()->json(['commission' => $commission]);
+    }
+
+    /**
+     * لوحة المشرف العام: معاينة أو تنزيل إيصال سداد العمولة
+     */
+    public function adminCommissionReceipt(Request $request, string $id)
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        $waslatService = app(\App\Services\WaslatWorshService::class);
+        try {
+            $fileData = $waslatService->getCommissionReceiptForDownload($id, '', true);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], $e->getStatusCode());
+        }
+
+        return \Illuminate\Support\Facades\Storage::disk('local')->response(
+            $fileData['storage_path'],
+            $fileData['filename'],
+            ['Content-Type' => $fileData['mime_type']],
+            'inline'
+        );
+    }
+
+    /**
+     * لوحة المشرف العام: اعتماد وتأكيد استلام تحويل إنستاباي يدوياً
+     */
+    public function adminApproveCommission(Request $request, string $id): JsonResponse
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        $validated = $request->validate([
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $waslatService = app(\App\Services\WaslatWorshService::class);
+        try {
+            $commission = $waslatService->adminApproveCommission($id, $admin->id, $validated['notes'] ?? null);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 422);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 500);
+        }
+
+        return response()->json([
+            'message' => 'تم تأكيد استلام تحويل إنستاباي واعتماد العمولة بنجاح.',
+            'commission' => $commission,
+        ]);
+    }
+
+    /**
+     * لوحة المشرف العام: رفض إثبات سداد العمولة مع إلزامية السبب
+     */
+    public function adminRejectCommission(Request $request, string $id): JsonResponse
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        $validated = $request->validate([
+            'rejection_reason' => 'required|string|min:5|max:500',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $waslatService = app(\App\Services\WaslatWorshService::class);
+        try {
+            $commission = $waslatService->adminRejectCommission($id, $admin->id, $validated['rejection_reason'], $validated['notes'] ?? null);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 422);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 500);
+        }
+
+        return response()->json([
+            'message' => 'تم رفض إثبات سداد العمولة مع حفظ السبب وإتاحته للمستأجر لتعديله.',
+            'commission' => $commission,
+        ]);
+    }
+
+    /**
+     * لوحة المشرف العام: إعفاء العمولة بقرار إداري
+     */
+    public function adminWaiveCommission(Request $request, string $id): JsonResponse
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        $validated = $request->validate([
+            'waive_reason' => 'required|string|min:5|max:500',
+        ]);
+
+        $waslatService = app(\App\Services\WaslatWorshService::class);
+        try {
+            $commission = $waslatService->adminWaiveCommission($id, $admin->id, $validated['waive_reason']);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 422);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 500);
+        }
+
+        return response()->json([
+            'message' => 'تم إعفاء العمولة بنجاح وتسجيل القرار في سجل التدقيق.',
+            'commission' => $commission,
+        ]);
+    }
+
+    /**
+     * لوحة المشرف العام: منح تمديد استثنائي لمهلة سداد العمولة
+     */
+    public function adminGrantCommissionExtension(Request $request, string $id): JsonResponse
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        $validated = $request->validate([
+            'new_due_date' => 'required|date|after:today',
+            'reason' => 'required|string|min:5|max:500',
+        ]);
+
+        $waslatService = app(\App\Services\WaslatWorshService::class);
+        try {
+            $commission = $waslatService->adminGrantExtension($id, $admin->id, $validated['new_due_date'], $validated['reason']);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 422);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 500);
+        }
+
+        return response()->json([
+            'message' => 'تم تمديد مهلة سداد العمولة بنجاح وتسجيل السبب في سجل التدقيق.',
+            'commission' => $commission,
+        ]);
+    }
+
+    /**
+     * لوحة المشرف العام: تشغيل دورة الفحص وتصعيد الإنذارات للمتأخرات يدوياً
+     */
+    public function adminEnforceCommissions(Request $request): JsonResponse
+    {
+        $admin = $request->user();
+        if (!$admin || $admin->role !== 'platform_admin') {
+            return response()->json(['error' => 'PlatformAdminOnly'], 403);
+        }
+
+        $waslatService = app(\App\Services\WaslatWorshService::class);
+        try {
+            $results = $waslatService->checkAndEnforceOverdueCommissions();
+        } catch (\Throwable $e) {
+            return response()->json(['message' => \App\Support\SafeExceptionMessage::for($e)], 500);
+        }
+
+        return response()->json([
+            'message' => 'تم تنفيذ دورة فحص وتصعيد متأخرات العمولات بنجاح.',
+            'results' => $results,
         ]);
     }
 }

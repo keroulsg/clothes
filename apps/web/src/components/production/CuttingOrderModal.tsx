@@ -28,8 +28,6 @@ export const CuttingOrderModal: React.FC<CuttingOrderModalProps> = ({
   onSuccess,
   isAr = true,
 }) => {
-  if (!productionOrder) return null;
-
   const [tableNumber, setTableNumber] = useState(isAr ? 'طاولة القص 1' : 'Cutting Table 1');
   const [fabricSource, setFabricSource] = useState<'factory_owned' | 'customer_deposit'>('factory_owned');
   const [warehouseId, setWarehouseId] = useState(warehouses[0]?.id || '');
@@ -73,10 +71,12 @@ export const CuttingOrderModal: React.FC<CuttingOrderModalProps> = ({
   // Calculations
   const theoreticalFabricMeters = Math.round(layLengthMeters * layersCount * 100) / 100;
   const actualFabricMetersUsed = Math.round((theoreticalFabricMeters + (endLossMeters * layersCount) + remnantMeters) * 100) / 100;
-  const totalCutPieces = layersCount * (productionOrder.items?.length || 2);
+  const totalCutPieces = layersCount * (productionOrder?.items?.length || 2);
 
   const selectedFabric = fabricItems.find((f) => f.id === selectedFabricId) || fabricItems[0];
   const selectedCustMat = customerMaterials.find((c) => c.id === selectedCustomerId) || customerMaterials[0];
+
+  if (!isOpen || !productionOrder) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

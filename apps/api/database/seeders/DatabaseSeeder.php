@@ -15,11 +15,15 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
+        // Seed canonical SaaS plans, meters, and 17 features
+        app(\App\Services\SubscriptionUsageService::class)->seedDefaultPlans();
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        // Demo user only outside production: it has a known email and factory password.
+        if (! app()->environment('production')) {
+            User::firstOrCreate(
+                ['email' => 'test@example.com'],
+                User::factory()->make(['name' => 'Test User', 'email' => 'test@example.com'])->getAttributes()
+            );
+        }
     }
 }

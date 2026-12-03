@@ -146,7 +146,7 @@ class WaslatWorshPublicController extends Controller
             'service_type' => $rfq->service_type,
             'priority' => $rfq->priority ?? 'normal',
             'target_quantity' => (int) $rfq->target_quantity,
-            'expected_delivery_date' => $rfq->expected_delivery_date,
+            'expected_delivery_date' => $rfq->expected_delivery_date ? (is_string($rfq->expected_delivery_date) ? substr($rfq->expected_delivery_date, 0, 10) : $rfq->expected_delivery_date->toDateString()) : null,
             'max_budget_per_piece' => $rfq->max_budget_per_piece ? (float) $rfq->max_budget_per_piece : null,
             'fabric_summary' => [
                 'fabric_type' => $fabric['fabric_type'] ?? null,

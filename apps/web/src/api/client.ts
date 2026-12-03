@@ -34,8 +34,10 @@ export interface ApiTenant {
 
 export interface LoginResponse {
   message: string;
-  access_token: string;
-  token_type: string;
+  /** Always null for web logins: the session lives in an httpOnly cookie the page cannot read. */
+  access_token?: string | null;
+  token_type?: string | null;
+  auth_mode?: 'cookie' | 'bearer';
   user: ApiUser;
   tenant: ApiTenant;
 }
@@ -85,7 +87,8 @@ export class ApiError extends Error {
 
 class ApiClient {
   private baseUrl: string;
-  private token: string | null = null;
+  /** Non-secret flag: the web session cookie (httpOnly) was issued. The credential itself is never readable from JS. */
+  private sessionActive = false;
   private currentTenantId: string | null = null;
   private onUnauthorizedCallback?: () => void;
 
@@ -96,11 +99,14 @@ class ApiClient {
 
   private loadPersistedAuth(): void {
     try {
-      this.token = localStorage.getItem('garmentos_auth_token');
+      // Tokens used to live in localStorage (readable by any injected script). Purge them: those users sign in once more.
+      localStorage.removeItem('garmentos_auth_token');
+      localStorage.removeItem('garmentos_token');
+      this.sessionActive = localStorage.getItem('garmentos_session_active') === '1';
       this.currentTenantId = localStorage.getItem('garmentos_tenant_id');
     } catch {
       // In private browsing mode or restrictive storage environments
-      this.token = null;
+      this.sessionActive = false;
       this.currentTenantId = null;
     }
   }
@@ -109,11 +115,11 @@ class ApiClient {
     this.onUnauthorizedCallback = callback;
   }
 
-  public setAuth(token: string, tenantId?: string | null): void {
-    this.token = token;
+  public setAuth(tenantId?: string | null): void {
+    this.sessionActive = true;
     this.currentTenantId = tenantId || null;
     try {
-      localStorage.setItem('garmentos_auth_token', token);
+      localStorage.setItem('garmentos_session_active', '1');
       if (tenantId) {
         localStorage.setItem('garmentos_tenant_id', tenantId);
       } else {
@@ -125,9 +131,10 @@ class ApiClient {
   }
 
   public clearAuth(): void {
-    this.token = null;
+    this.sessionActive = false;
     this.currentTenantId = null;
     try {
+      localStorage.removeItem('garmentos_session_active');
       localStorage.removeItem('garmentos_auth_token');
       localStorage.removeItem('garmentos_tenant_id');
       localStorage.removeItem('garmentos_user_profile');
@@ -138,11 +145,34 @@ class ApiClient {
   }
 
   public isAuthenticated(): boolean {
-    return !!this.token;
+    return this.sessionActive;
   }
 
-  public getToken(): string | null {
-    return this.token;
+  private readCookie(name: string): string | null {
+    const match = document.cookie.split('; ').find((c) => c.startsWith(`${name}=`));
+    return match ? decodeURIComponent(match.slice(name.length + 1)) : null;
+  }
+
+  /** Ask the API to set the XSRF-TOKEN cookie (needed before the first state-changing request). */
+  private async ensureCsrfCookie(force = false): Promise<void> {
+    if (!force && this.readCookie('XSRF-TOKEN')) return;
+    try {
+      await fetch(`${this.baseUrl}/auth/csrf-cookie`, { credentials: 'include', headers: { Accept: 'application/json' } });
+    } catch {
+      // network errors surface on the real request
+    }
+  }
+
+  /** The API must answer web logins with a cookie session. Anything else means the site domain is not in SANCTUM_STATEFUL_DOMAINS. */
+  private requireCookieSession(res: { auth_mode?: string }): void {
+    if (res.auth_mode !== 'cookie') {
+      this.clearAuth();
+      throw new ApiError(
+        'تعذر إنشاء جلسة آمنة: دومين الموقع غير مضاف في إعدادات SANCTUM_STATEFUL_DOMAINS على السيرفر.',
+        500,
+        'SessionNotCookie'
+      );
+    }
   }
 
   public getTenantId(): string | null {
@@ -161,8 +191,12 @@ class ApiClient {
       headers['Content-Type'] = 'application/json';
     }
 
-    if (this.token) {
-      headers['Authorization'] = `Bearer ${this.token}`;
+    const method = (options.method || 'GET').toUpperCase();
+    const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+    if (isMutation) {
+      await this.ensureCsrfCookie();
+      const xsrf = this.readCookie('XSRF-TOKEN');
+      if (xsrf) headers['X-XSRF-TOKEN'] = xsrf;
     }
 
     if (this.currentTenantId && !headers['X-Tenant-ID']) {
@@ -174,7 +208,15 @@ class ApiClient {
       response = await fetch(url, {
         ...options,
         headers,
+        credentials: 'include',
       });
+      if (response.status === 419 && isMutation) {
+        // XSRF cookie expired or missing: refresh it and retry once
+        await this.ensureCsrfCookie(true);
+        const fresh = this.readCookie('XSRF-TOKEN');
+        if (fresh) headers['X-XSRF-TOKEN'] = fresh;
+        response = await fetch(url, { ...options, headers, credentials: 'include' });
+      }
     } catch (networkError) {
       throw new ApiError(
         'تعذر الاتصال بخادم GarmentOS Cloud. يرجى التحقق من اتصال الإنترنت أو حالة الخادم.',
@@ -212,13 +254,10 @@ class ApiClient {
   public async downloadFile(endpoint: string, defaultFilename: string): Promise<void> {
     const url = endpoint.startsWith('http') ? endpoint : `${this.baseUrl}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
     const headers: Record<string, string> = {};
-    if (this.token) {
-      headers['Authorization'] = `Bearer ${this.token}`;
-    }
     if (this.currentTenantId) {
       headers['X-Tenant-ID'] = this.currentTenantId;
     }
-    const response = await fetch(url, { headers });
+    const response = await fetch(url, { headers, credentials: 'include' });
     if (!response.ok) {
       throw new ApiError('فشل تنزيل التقرير المالي من الخادم', response.status, 'DownloadError');
     }
@@ -241,8 +280,9 @@ class ApiClient {
         body: JSON.stringify(credentials),
       });
 
-      if (res.access_token) {
-        this.setAuth(res.access_token, res.tenant?.id || null);
+      {
+        this.requireCookieSession(res);
+        this.setAuth(res.tenant?.id || null);
         try {
           localStorage.setItem('garmentos_user_profile', JSON.stringify(res.user));
           if (res.tenant) {
@@ -256,6 +296,18 @@ class ApiClient {
       return res;
     },
 
+    setSession: (user: any, tenant: any): void => {
+      this.setAuth(tenant?.id || null);
+      try {
+        localStorage.setItem('garmentos_user_profile', JSON.stringify(user));
+        if (tenant) {
+          localStorage.setItem('garmentos_tenant_profile', JSON.stringify(tenant));
+        } else {
+          localStorage.removeItem('garmentos_tenant_profile');
+        }
+      } catch {}
+    },
+
     logout: async (): Promise<{ message: string }> => {
       try {
         const res = await this.request<{ message: string }>('/auth/logout', {
@@ -267,14 +319,29 @@ class ApiClient {
       }
     },
 
+    forgotPassword: async (email: string): Promise<{ message: string; status: string; debug_token?: string }> => {
+      return this.request('/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      });
+    },
+
+    resetPassword: async (payload: { email: string; token: string; password: string; password_confirmation: string }): Promise<{ message: string; status: string }> => {
+      return this.request('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+
     registerCompany: async (payload: { company_name: string; subdomain?: string; owner_name: string; email: string; password: string; phone?: string; plan_tier?: string }): Promise<LoginResponse> => {
       const res = await this.request<any>('/auth/register-company', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
 
-      if (res.access_token && res.tenant?.id) {
-        this.setAuth(res.access_token, res.tenant.id);
+      if (res.tenant?.id) {
+        this.requireCookieSession(res);
+        this.setAuth(res.tenant.id);
         try {
           localStorage.setItem('garmentos_user_profile', JSON.stringify(res.user));
           localStorage.setItem('garmentos_tenant_profile', JSON.stringify(res.tenant));
@@ -299,8 +366,9 @@ class ApiClient {
         body: JSON.stringify(payload),
       });
 
-      if (res.access_token && res.tenant?.id) {
-        this.setAuth(res.access_token, res.tenant.id);
+      if (res.tenant?.id) {
+        this.requireCookieSession(res);
+        this.setAuth(res.tenant.id);
         try {
           localStorage.setItem('garmentos_user_profile', JSON.stringify(res.user));
           localStorage.setItem('garmentos_tenant_profile', JSON.stringify(res.tenant));
@@ -327,6 +395,16 @@ class ApiClient {
         return null;
       }
     },
+  };
+
+  public getMediaUrl = (url: string | null | undefined, fallback = ''): string => {
+    if (!url) return fallback;
+    if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) {
+      return url;
+    }
+    const cleanUrl = url.startsWith('/') ? url : `/${url}`;
+    const base = this.baseUrl.replace(/\/api\/v1\/?$/, '');
+    return `${base}${cleanUrl}`;
   };
 
   // --- Tenant Profile & Settings ---
@@ -373,7 +451,8 @@ class ApiClient {
       driver: string;
       size_bytes: number;
       size_human: string;
-      latest_backup_date: string;
+      latest_backup_date: string | null;
+      has_backup?: boolean;
       records_summary: {
         journals: number;
         cutting_orders: number;
@@ -391,11 +470,10 @@ class ApiClient {
     },
 
     downloadBackup: async (): Promise<void> => {
-      const token = this.token || localStorage.getItem('garmentos_token');
       const tenantId = localStorage.getItem('garmentos_tenant_id') || '';
       const response = await fetch(`${this.baseUrl}/tenant/backup/download`, {
+        credentials: 'include',
         headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(tenantId ? { 'X-Tenant-ID': tenantId } : {}),
         },
       });
@@ -797,7 +875,7 @@ class ApiClient {
       });
     },
 
-    recordPayment: async (id: string, payload: { amount: number; payment_method: string; voucher_date?: string; reference_number?: string; supplier_invoice_id?: string; notes?: string }): Promise<{ message: string; voucher: any; supplier_current_balance: number }> => {
+    recordPayment: async (id: string, payload: { amount: number; payment_method: string; voucher_date?: string; reference_number?: string; supplier_invoice_id?: string; account_id?: string; notes?: string }): Promise<{ message: string; voucher: any; supplier_current_balance: number }> => {
       return this.request<{ message: string; voucher: any; supplier_current_balance: number }>(`/suppliers/${id}/payments`, {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -947,10 +1025,10 @@ class ApiClient {
       return this.request<any>(`/supplier-invoices${qs ? `?${qs}` : ''}`);
     },
 
-    createSupplierInvoice: async (payload: any, idempotencyKey?: string): Promise<{ message: string; is_duplicate: boolean; supplier_invoice: any }> => {
+    createSupplierInvoice: async (payload: any, idempotencyKey?: string): Promise<{ message: string; is_duplicate: boolean; is_posted: boolean; supplier_invoice: any }> => {
       const headers: Record<string, string> = {};
       if (idempotencyKey) headers['X-Idempotency-Key'] = idempotencyKey;
-      return this.request<{ message: string; is_duplicate: boolean; supplier_invoice: any }>('/supplier-invoices', {
+      return this.request<{ message: string; is_duplicate: boolean; is_posted: boolean; supplier_invoice: any }>('/supplier-invoices', {
         method: 'POST',
         headers,
         body: JSON.stringify(payload),
@@ -1459,6 +1537,12 @@ class ApiClient {
       });
     },
 
+    impersonateTenant: async (id: string): Promise<{ access_token?: string | null; auth_mode?: string; user: any; tenant: any; message: string }> => {
+      return this.request(`/platform-admin/tenants/${id}/impersonate`, {
+        method: 'POST',
+      });
+    },
+
     activateSubscription: async (id: string, payload: { authorization_code: string; authorized_by: string; reason: string; plan_tier: string }): Promise<any> => {
       return this.request(`/platform-admin/tenants/${id}/activate-subscription`, {
         method: 'POST',
@@ -1932,12 +2016,13 @@ class ApiClient {
 
   // --- HR & Payroll Endpoints ---
   public hr = {
-    getEmployees: async (page = 1, params: { search?: string; department?: string; pay_type?: string; is_active?: boolean } = {}): Promise<PaginatedResponse<any>> => {
+    getEmployees: async (page = 1, params: { search?: string; department?: string; pay_type?: string; is_active?: boolean; per_page?: number } = {}): Promise<PaginatedResponse<any>> => {
       const searchParams = new URLSearchParams({ page: page.toString() });
       if (params.search) searchParams.append('search', params.search);
       if (params.department && params.department !== 'all') searchParams.append('department', params.department);
       if (params.pay_type && params.pay_type !== 'all') searchParams.append('pay_type', params.pay_type);
       if (params.is_active !== undefined) searchParams.append('is_active', params.is_active.toString());
+      if (params.per_page) searchParams.append('per_page', params.per_page.toString());
       return this.request(`/hr/employees?${searchParams.toString()}`);
     },
     getEmployee: async (id: string): Promise<any> => {
@@ -2273,14 +2358,113 @@ class ApiClient {
         method: 'POST',
       });
     },
+    uploadMedia: async (file: File, category?: string, title?: string): Promise<{ message: string; media: any }> => {
+      const formData = new FormData();
+      formData.append('file', file);
+      if (category) formData.append('category', category);
+      if (title) formData.append('title', title);
+      return this.request('/storefront/media/upload', {
+        method: 'POST',
+        body: formData,
+      });
+    },
+    uploadMultipleMedia: async (files: File[], category?: string): Promise<{ message: string; media: any[] }> => {
+      const formData = new FormData();
+      for (let i = 0; i < files.length; i++) {
+        formData.append('files[]', files[i]);
+      }
+      if (category) formData.append('category', category);
+      return this.request('/storefront/media/upload-multiple', {
+        method: 'POST',
+        body: formData,
+      });
+    },
+    importMediaFromUrl: async (url: string, category?: string, title?: string): Promise<{ message: string; media: any }> => {
+      return this.request('/storefront/media/import-url', {
+        method: 'POST',
+        body: JSON.stringify({ url, category, title }),
+      });
+    },
+    listMedia: async (): Promise<{ media: any[] }> => {
+      return this.request('/storefront/media');
+    },
+    deleteMedia: async (pathOrUrl: string, force = false): Promise<any> => {
+      return this.request('/storefront/media', {
+        method: 'DELETE',
+        body: JSON.stringify({ path: pathOrUrl, url: pathOrUrl, force }),
+      });
+    },
+
+    // --- Wholesale Accounts & Pricing Tiers (Phase 2, 3 & 6) ---
+    getWholesaleApplications: async (status?: string): Promise<{ success: boolean; data: any[] }> => {
+      const q = status ? `?status=${encodeURIComponent(status)}` : '';
+      return this.request(`/storefront/wholesale/applications${q}`);
+    },
+    approveWholesaleApplication: async (id: string): Promise<any> => {
+      return this.request(`/storefront/wholesale/applications/${id}/approve`, { method: 'POST' });
+    },
+    rejectWholesaleApplication: async (id: string, reason: string): Promise<any> => {
+      return this.request(`/storefront/wholesale/applications/${id}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      });
+    },
+    suspendWholesaleApplication: async (id: string, reason: string): Promise<any> => {
+      return this.request(`/storefront/wholesale/applications/${id}/suspend`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      });
+    },
+    reactivateWholesaleApplication: async (id: string): Promise<any> => {
+      return this.request(`/storefront/wholesale/applications/${id}/reactivate`, { method: 'POST' });
+    },
+    getVariantWholesaleTiers: async (variantId: string): Promise<any> => {
+      return this.request(`/catalog/variants/${variantId}/wholesale-tiers`);
+    },
+    saveVariantWholesaleTiers: async (variantId: string, tiers: any[], moq = 1): Promise<any> => {
+      return this.request(`/catalog/variants/${variantId}/wholesale-tiers`, {
+        method: 'POST',
+        body: JSON.stringify({ tiers, moq }),
+      });
+    },
+    registerWholesale: async (payload: any, tenantIdOrSlug?: string): Promise<any> => {
+      const endpoint = tenantIdOrSlug ? `/storefront/wholesale/register/${encodeURIComponent(tenantIdOrSlug)}` : '/storefront/wholesale/register';
+      return this.request(endpoint, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    loginWholesale: async (payload: any, tenantIdOrSlug?: string): Promise<any> => {
+      const endpoint = tenantIdOrSlug ? `/storefront/wholesale/login/${encodeURIComponent(tenantIdOrSlug)}` : '/storefront/wholesale/login';
+      return this.request(endpoint, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    getWholesaleProfile: async (token?: string, tenantIdOrSlug?: string): Promise<any> => {
+      const endpoint = tenantIdOrSlug ? `/storefront/wholesale/profile/${encodeURIComponent(tenantIdOrSlug)}` : '/storefront/wholesale/profile';
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers['X-Wholesale-Token'] = token;
+      }
+      return this.request(endpoint, { headers });
+    },
 
     // Public Consumer Storefront API
-    getPublicStore: async (tenantIdOrSlug?: string, preview?: boolean): Promise<any> => {
+    getPublicStore: async (tenantIdOrSlug?: string, preview?: boolean, wholesaleToken?: string): Promise<any> => {
       let endpoint = tenantIdOrSlug ? `/storefront/public/${encodeURIComponent(tenantIdOrSlug)}` : '/storefront/public';
-      if (preview) {
-        endpoint += `${endpoint.includes('?') ? '&' : '?'}preview=1`;
+      const params = new URLSearchParams();
+      if (preview) params.append('preview', '1');
+      if (wholesaleToken) params.append('wholesale_token', wholesaleToken);
+      const qs = params.toString();
+      if (qs) {
+        endpoint += `${endpoint.includes('?') ? '&' : '?'}${qs}`;
       }
-      return this.request(endpoint);
+      const headers: Record<string, string> = {};
+      if (wholesaleToken) {
+        headers['X-Wholesale-Token'] = wholesaleToken;
+      }
+      return this.request(endpoint, { headers });
     },
     placePublicOrder: async (payload: any, tenantIdOrSlug?: string): Promise<{ message: string; order: any }> => {
       const endpoint = tenantIdOrSlug ? `/storefront/order/${encodeURIComponent(tenantIdOrSlug)}` : '/storefront/order';
@@ -2342,6 +2526,24 @@ class ApiClient {
     },
     getActiveOverrides: async (): Promise<{ overrides: any[] }> => {
       return this.request('/subscription/overrides');
+    },
+    submitPaymentRequest: async (formData: FormData): Promise<{ message: string; payment_request: any }> => {
+      return this.request('/subscriptions/payment-requests', {
+        method: 'POST',
+        body: formData,
+      });
+    },
+    getMyLatestPaymentRequest: async (): Promise<{ latest_payment_request: any }> => {
+      return this.request('/subscriptions/payment-requests/my-latest');
+    },
+    getMySubscriptionStatus: async (): Promise<any> => {
+      return this.request('/subscriptions/my-status');
+    },
+    getPublicPaymentSettings: async (): Promise<{ settings: any; payment_instructions: any }> => {
+      return this.request('/saas/payment-settings');
+    },
+    getMyInvoices: async (): Promise<{ tenant: any; invoices: any[] }> => {
+      return this.request('/subscriptions/invoices');
     },
   };
 
@@ -2442,6 +2644,17 @@ class ApiClient {
         method: 'POST',
       });
     },
+    rejectDirectOffer: async (rfqId: string, bidId: string): Promise<{ message: string }> => {
+      return this.request(`/waslat-worsh/rfqs/${rfqId}/bids/${bidId}/reject`, {
+        method: 'POST',
+      });
+    },
+    directAcceptRfq: async (rfqId: string, data?: { unit_rate?: number; promised_lead_days?: number; notes?: string }): Promise<{ message: string; result: any }> => {
+      return this.request(`/waslat-worsh/rfqs/${rfqId}/direct-accept`, {
+        method: 'POST',
+        body: JSON.stringify(data || {}),
+      });
+    },
     submitReview: async (payload: any): Promise<{ message: string; review: any }> => {
       return this.request('/waslat-worsh/reviews', {
         method: 'POST',
@@ -2464,6 +2677,12 @@ class ApiClient {
     getMySubscriptionStatus: async (): Promise<any> => {
       return this.request('/subscriptions/my-status');
     },
+    getPublicPaymentSettings: async (): Promise<{ settings: any; payment_instructions: any }> => {
+      return this.request('/saas/payment-settings');
+    },
+    getMyInvoices: async (): Promise<{ tenant: any; invoices: any[] }> => {
+      return this.request('/subscriptions/invoices');
+    },
     // P4: Factory Cutting Workspace Operations & Bids
     getMyBids: async (): Promise<{ bids: any[]; total: number }> => {
       return this.request('/waslat-worsh/my-bids');
@@ -2482,6 +2701,49 @@ class ApiClient {
         body: JSON.stringify({ status, notes }),
       });
     },
+    downloadRfqAttachment: async (rfqId: string, attachmentId: string): Promise<Blob> => {
+      const headers: HeadersInit = { Accept: 'application/octet-stream' };
+
+      const response = await fetch(
+        `${this.baseUrl}/waslat-worsh/rfqs/${rfqId}/attachments/${attachmentId}`,
+        { headers, credentials: 'include' }
+      );
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.message || 'فشل تحميل الملف');
+      }
+
+      return response.blob();
+    },
+    // العمولات المستحقة وسداد إنستاباي
+    getMyCommissions: async (params: { status?: string; page?: number } = {}): Promise<{ commissions: any[]; summary: any }> => {
+      const q = new URLSearchParams();
+      if (params.status) q.append('status', params.status);
+      if (params.page) q.append('page', String(params.page));
+      return this.request(`/waslat-worsh/commissions?${q.toString()}`);
+    },
+    getCommission: async (id: string): Promise<{ commission: any }> => {
+      return this.request(`/waslat-worsh/commissions/${id}`);
+    },
+    submitCommissionPayment: async (id: string, formData: FormData): Promise<{ message: string; commission: any }> => {
+      return this.request(`/waslat-worsh/commissions/${id}/payment`, {
+        method: 'POST',
+        body: formData,
+      });
+    },
+    downloadCommissionReceipt: async (id: string): Promise<Blob> => {
+      const headers: HeadersInit = { Accept: 'application/octet-stream' };
+      const response = await fetch(`${this.baseUrl}/waslat-worsh/commissions/${id}/receipt`, { headers, credentials: 'include' });
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.message || 'فشل تحميل ملف الإيصال');
+      }
+      return response.blob();
+    },
+    getCommissionInstructions: async (): Promise<{ instructions: any }> => {
+      return this.request('/waslat-worsh/commission-instructions');
+    },
   };
 
   // --- Stage C.4 & P2: لوحة المشرف العام لمراجعة واعتماد طلبات السداد وإدارة الباقات ---
@@ -2494,7 +2756,7 @@ class ApiClient {
       if (params.per_page) q.append('per_page', String(params.per_page));
       return this.request(`/platform-admin/subscription-requests?${q.toString()}`);
     },
-    approve: async (id: string): Promise<{ message: string; payment_request: any }> => {
+    approve: async (id: string): Promise<{ message: string; payment_request: any; invoice_number?: string }> => {
       return this.request(`/platform-admin/subscription-requests/${id}/approve`, {
         method: 'POST',
       });
@@ -2506,11 +2768,10 @@ class ApiClient {
       });
     },
     getReceiptBlobUrl: async (id: string): Promise<string> => {
-      const token = this.token;
       const headers: HeadersInit = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
       const res = await fetch(`${this.baseUrl}/platform-admin/subscription-requests/${id}/receipt`, {
         headers,
+        credentials: 'include',
       });
       if (!res.ok) {
         throw new Error('فشل تحميل ملف الإيصال');
@@ -2540,6 +2801,70 @@ class ApiClient {
       return this.request(`/platform-admin/packages/${id}/toggle-active`, {
         method: 'PATCH',
       });
+    },
+    getPaymentSettings: async (): Promise<{ settings: any }> => {
+      return this.request('/platform-admin/payment-settings');
+    },
+    updatePaymentSettings: async (settings: any): Promise<{ message: string; settings: any }> => {
+      return this.request('/platform-admin/payment-settings', {
+        method: 'POST',
+        body: JSON.stringify(settings),
+      });
+    },
+    getInvoices: async (params: { search?: string; page?: number; per_page?: number } = {}): Promise<any> => {
+      const q = new URLSearchParams();
+      if (params.search) q.append('search', params.search);
+      if (params.page) q.append('page', String(params.page));
+      if (params.per_page) q.append('per_page', String(params.per_page));
+      return this.request(`/platform-admin/invoices?${q.toString()}`);
+    },
+    // مراجعة واعتماد عمولات سوق وصلة ورش
+    getMarketplaceCommissions: async (params: { status?: string; payer_type?: string; search?: string; page?: number; per_page?: number } = {}): Promise<any> => {
+      const q = new URLSearchParams();
+      if (params.status && params.status !== 'all') q.append('status', params.status);
+      if (params.payer_type && params.payer_type !== 'all') q.append('payer_type', params.payer_type);
+      if (params.search) q.append('search', params.search);
+      if (params.page) q.append('page', String(params.page));
+      if (params.per_page) q.append('per_page', String(params.per_page));
+      return this.request(`/platform-admin/marketplace-commissions?${q.toString()}`);
+    },
+    approveMarketplaceCommission: async (id: string, adminNotes?: string): Promise<{ message: string; commission: any }> => {
+      return this.request(`/platform-admin/marketplace-commissions/${id}/approve`, {
+        method: 'POST',
+        body: JSON.stringify({ admin_notes: adminNotes }),
+      });
+    },
+    rejectMarketplaceCommission: async (id: string, rejectionReason: string, adminNotes?: string): Promise<{ message: string; commission: any }> => {
+      return this.request(`/platform-admin/marketplace-commissions/${id}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ rejection_reason: rejectionReason, admin_notes: adminNotes }),
+      });
+    },
+    waiveMarketplaceCommission: async (id: string, adminNotes: string): Promise<{ message: string; commission: any }> => {
+      return this.request(`/platform-admin/marketplace-commissions/${id}/waive`, {
+        method: 'POST',
+        body: JSON.stringify({ admin_notes: adminNotes }),
+      });
+    },
+    extendMarketplaceCommission: async (id: string, newDueDate: string, reason: string): Promise<{ message: string; commission: any }> => {
+      return this.request(`/platform-admin/marketplace-commissions/${id}/extend`, {
+        method: 'POST',
+        body: JSON.stringify({ new_due_date: newDueDate, reason }),
+      });
+    },
+    enforceMarketplaceCommissions: async (): Promise<{ message: string; results: any }> => {
+      return this.request('/platform-admin/marketplace-commissions/enforce', {
+        method: 'POST',
+      });
+    },
+    getAdminCommissionReceiptBlobUrl: async (id: string): Promise<string> => {
+      const headers: HeadersInit = {};
+      const res = await fetch(`${this.baseUrl}/platform-admin/marketplace-commissions/${id}/receipt`, { headers, credentials: 'include' });
+      if (!res.ok) {
+        throw new Error('فشل تحميل ملف إيصال العمولة');
+      }
+      const blob = await res.blob();
+      return URL.createObjectURL(blob);
     },
   };
 

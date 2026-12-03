@@ -11,6 +11,10 @@ import {
   MessageCircle,
   RefreshCw,
   XCircle,
+  Copy,
+  Check,
+  Truck,
+  X,
 } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -48,9 +52,123 @@ export const PublicOrderTracker: React.FC<PublicOrderTrackerProps> = ({
   const [isSubmittingReceipt, setIsSubmittingReceipt] = useState(false);
   const [receiptSuccessMsg, setReceiptSuccessMsg] = useState<string | null>(null);
 
-  const handleTrackOrder = async (e?: React.FormEvent) => {
+  const [isCopied, setIsCopied] = useState(false);
+  const [liveStatusNotification, setLiveStatusNotification] = useState<string | null>(null);
+
+  const handleCopyText = (text: string) => {
+    try {
+      navigator.clipboard.writeText(text);
+      setIsCopied(true);
+      setTimeout(() => setIsCopied(false), 2500);
+    } catch {}
+  };
+
+  const silentRefreshOrder = async (targetOrder?: string, targetPhone?: string) => {
+    const queryOrder = (targetOrder !== undefined ? targetOrder : orderNumber).trim();
+    const queryPhone = (targetPhone !== undefined ? targetPhone : phone).trim();
+    if (!queryOrder || !queryPhone) return;
+
+    try {
+      const res = await api.storefront.trackOrder({
+        order_number: queryOrder,
+        customer_phone: queryPhone,
+        tenant_id: tenantIdentifier,
+      });
+
+      if (res?.order) {
+        setOrderData((prevOrder: any) => {
+          if (prevOrder && prevOrder.status !== res.order.status) {
+            const statusLabelsAr: Record<string, string> = {
+              confirmed: 'مؤكد وموافق عليه من المصنع',
+              preparing: 'جاري التجهيز والتعبئة بالمستودع',
+              shipped: 'تم الشحن والشحنة في طريقها إليك 🚚',
+              delivered: 'تم تسليم الشحنة بنجاح للعميل ✓',
+              cancelled: 'تم إلغاء الطلب',
+            };
+            const label = statusLabelsAr[res.order.status] || res.order.status;
+            setLiveStatusNotification(
+              isAr
+                ? `⚡ تحديث فوري مباشر: تم تغيير حالة الشحنة إلى (${label})`
+                : `⚡ Live Update: Order status changed to (${res.order.status})`
+            );
+            setTimeout(() => setLiveStatusNotification(null), 7000);
+          }
+          return res.order;
+        });
+        if (res.store_info) setStoreInfo(res.store_info);
+      }
+    } catch {}
+  };
+
+  // 1. Live Background Polling (Every 3.5s while active order is in progress)
+  useEffect(() => {
+    if (!orderData || !orderNumber || !phone) return;
+    if (orderData.status === 'delivered' || orderData.status === 'cancelled') return;
+
+    const interval = setInterval(() => {
+      silentRefreshOrder();
+    }, 3500);
+
+    return () => clearInterval(interval);
+  }, [orderData?.id, orderData?.status, orderNumber, phone]);
+
+  // 2. Real-Time Instant BroadcastChannel & Storage Event Listener (0ms latency across tabs)
+  useEffect(() => {
+    if (!orderData) return;
+
+    const handleBroadcast = (event: MessageEvent) => {
+      const data = event.data;
+      if (!data) return;
+      if (data.type === 'ORDER_STATUS_UPDATED') {
+        if (
+          data.orderId === orderData.id ||
+          (data.orderNumber && data.orderNumber === orderData.order_number)
+        ) {
+          silentRefreshOrder();
+        }
+      }
+    };
+
+    let bc: BroadcastChannel | null = null;
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      bc = new BroadcastChannel('garmentos_order_tracking_channel');
+      bc.addEventListener('message', handleBroadcast);
+    }
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'garmentos_last_order_update' && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (
+            parsed.orderId === orderData.id ||
+            parsed.orderNumber === orderData.order_number
+          ) {
+            silentRefreshOrder();
+          }
+        } catch {}
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+
+    return () => {
+      if (bc) {
+        bc.removeEventListener('message', handleBroadcast);
+        bc.close();
+      }
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, [orderData?.id, orderData?.order_number]);
+
+  const handleTrackOrder = async (
+    e?: React.FormEvent,
+    overrideOrder?: string,
+    overridePhone?: string
+  ) => {
     if (e) e.preventDefault();
-    if (!orderNumber.trim() || !phone.trim()) {
+    const queryOrder = (overrideOrder !== undefined ? overrideOrder : orderNumber).trim();
+    const queryPhone = (overridePhone !== undefined ? overridePhone : phone).trim();
+
+    if (!queryOrder || !queryPhone) {
       setErrorMsg(isAr ? 'يرجى إدخال رقم الطلب ورقم الهاتف المسجل' : 'Please enter order number and registered phone');
       return;
     }
@@ -61,8 +179,8 @@ export const PublicOrderTracker: React.FC<PublicOrderTrackerProps> = ({
 
     try {
       const res = await api.storefront.trackOrder({
-        order_number: orderNumber.trim(),
-        customer_phone: phone.trim(),
+        order_number: queryOrder,
+        customer_phone: queryPhone,
         tenant_id: tenantIdentifier,
       });
 
@@ -84,8 +202,27 @@ export const PublicOrderTracker: React.FC<PublicOrderTrackerProps> = ({
   };
 
   useEffect(() => {
-    if (initialOrderNumber && initialPhone) {
-      handleTrackOrder();
+    let activeOrder = initialOrderNumber;
+    let activePhone = initialPhone;
+
+    // Fallback: Read query parameters from hash if props are empty
+    if (!activeOrder || !activePhone) {
+      try {
+        const hashStr = window.location.hash;
+        const queryIdx = hashStr.indexOf('?');
+        if (queryIdx !== -1) {
+          const params = new URLSearchParams(hashStr.substring(queryIdx + 1));
+          if (!activeOrder) activeOrder = params.get('order_number') || params.get('order') || '';
+          if (!activePhone) activePhone = params.get('customer_phone') || params.get('phone') || '';
+        }
+      } catch {}
+    }
+
+    if (activeOrder) setOrderNumber(activeOrder);
+    if (activePhone) setPhone(activePhone);
+
+    if (activeOrder && activePhone) {
+      handleTrackOrder(undefined, activeOrder, activePhone);
     }
   }, [initialOrderNumber, initialPhone]);
 
@@ -250,6 +387,23 @@ export const PublicOrderTracker: React.FC<PublicOrderTrackerProps> = ({
         {/* Tracking Results View */}
         {orderData && (
           <div className="space-y-6">
+            {/* Live Instant Update Notification Banner */}
+            {liveStatusNotification && (
+              <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white text-xs font-bold shadow-lg flex items-center justify-between gap-3 animate-pulse">
+                <div className="flex items-center gap-2.5">
+                  <Truck className="w-5 h-5 shrink-0" />
+                  <span className="text-sm">{liveStatusNotification}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLiveStatusNotification(null)}
+                  className="p-1 rounded-lg hover:bg-white/20 text-white transition shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
             {/* Status Header Card */}
             <Card className="p-6 border border-slate-200 dark:border-slate-800">
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
@@ -257,13 +411,32 @@ export const PublicOrderTracker: React.FC<PublicOrderTrackerProps> = ({
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-slate-400">{isAr ? 'طلب رقم:' : 'Order #:'}</span>
                     <span className="font-mono font-bold text-base text-primary">{orderData.order_number}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyText(orderData.order_number)}
+                      className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 transition"
+                      title={isAr ? 'نسخ رقم الطلب' : 'Copy Order Number'}
+                    >
+                      {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                    </button>
                   </div>
                   <p className="text-xs text-slate-500 mt-1">
                     {isAr ? 'تاريخ الطلب:' : 'Order Date:'} {new Date(orderData.created_at).toLocaleDateString(isAr ? 'ar-EG' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' })}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  {/* Live Active Poller Badge */}
+                  {orderData.status !== 'delivered' && orderData.status !== 'cancelled' && (
+                    <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                      <span className="relative flex h-2 w-2">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                      </span>
+                      <span>{isAr ? 'تتبع لحظي مباشر' : 'Live Tracking'}</span>
+                    </div>
+                  )}
+
                   {orderData.status === 'new' && <Badge variant="warning">{isAr ? 'طلب جديد قيد التجهيز' : 'New Order'}</Badge>}
                   {orderData.status === 'confirmed' && <Badge variant="info">{isAr ? 'مؤكد من إدارة المصنع' : 'Confirmed'}</Badge>}
                   {orderData.status === 'preparing' && <Badge variant="brand">{isAr ? 'جاري تجهيز وتغليف الشحنة' : 'Packaging'}</Badge>}
@@ -399,9 +572,19 @@ export const PublicOrderTracker: React.FC<PublicOrderTrackerProps> = ({
 
                   {(storeInfo?.instapay_identifier || storeInfo?.instapay_handle) && (
                     <div className="mb-3 p-3 rounded-lg bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-900 text-xs space-y-1">
-                      <div className="flex justify-between">
-                        <span className="text-purple-800 dark:text-purple-300 font-semibold">{isAr ? 'معرف التحويل (InstaPay):' : 'InstaPay Handle:'}</span>
-                        <span className="font-mono font-bold text-purple-900 dark:text-purple-100">{storeInfo.instapay_identifier || storeInfo.instapay_handle}</span>
+                      <div className="flex justify-between items-center">
+                        <span className="text-purple-800 dark:text-purple-300 font-semibold">{isAr ? 'معرف / رقم التحويل (InstaPay):' : 'InstaPay Handle/Phone:'}</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-bold text-purple-900 dark:text-purple-100">{storeInfo.instapay_identifier || storeInfo.instapay_handle}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyText(storeInfo.instapay_identifier || storeInfo.instapay_handle)}
+                            className="p-1 rounded text-purple-600 hover:bg-purple-100 dark:hover:bg-purple-900 transition"
+                            title={isAr ? 'نسخ الحساب' : 'Copy'}
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-purple-800 dark:text-purple-300">{isAr ? 'اسم المستفيد:' : 'Beneficiary:'}</span>

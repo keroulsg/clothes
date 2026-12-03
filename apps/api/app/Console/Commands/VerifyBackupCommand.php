@@ -27,7 +27,7 @@ class VerifyBackupCommand extends Command
             $manifestPath = $target;
         } elseif (file_exists($target)) {
             // Target is a dump file
-            $manifestPath = dirname($target) . '/' . preg_replace('/\.(sql\.gz|sqlite)(\.enc)?$/', '', basename($target)) . '.manifest.json';
+            $manifestPath = dirname($target) . '/' . preg_replace('/\.(sql\.gz|sql|sqlite)(\.enc)?$/', '', basename($target)) . '.manifest.json';
         } else {
             // Target is a backup ID
             $manifestPath = "{$backupDir}/{$target}.manifest.json";
@@ -38,14 +38,25 @@ class VerifyBackupCommand extends Command
             return Command::FAILURE;
         }
 
-        $manifest = json_decode(file_get_contents($manifestPath), true);
-        if (!$manifest || !isset($manifest['sha256'], $manifest['dump_file'])) {
-            $this->error("Corrupted or invalid manifest structure: {$manifestPath}");
+        $manifestContents = file_get_contents($manifestPath);
+        $manifest = $manifestContents === false ? null : json_decode($manifestContents, true);
+        if (
+            !is_array($manifest)
+            || !isset($manifest['backup_id'], $manifest['sha256'], $manifest['dump_file'], $manifest['file_size_bytes'])
+            || !is_string($manifest['backup_id'])
+            || !is_string($manifest['sha256'])
+            || !preg_match('/^[a-f0-9]{64}$/i', $manifest['sha256'])
+            || !is_string($manifest['dump_file'])
+            || basename($manifest['dump_file']) !== $manifest['dump_file']
+            || !is_int($manifest['file_size_bytes'])
+            || $manifest['file_size_bytes'] <= 0
+        ) {
+            $this->error("Corrupted, incomplete, or unsafe manifest structure: {$manifestPath}");
             return Command::FAILURE;
         }
 
-        $dumpPath = dirname($manifestPath) . '/' . $manifest['dump_file'];
-        if (!file_exists($dumpPath)) {
+        $dumpPath = dirname($manifestPath) . DIRECTORY_SEPARATOR . $manifest['dump_file'];
+        if (!file_exists($dumpPath) || !is_file($dumpPath)) {
             $this->error("Dump file referenced in manifest does not exist: {$dumpPath}");
             return Command::FAILURE;
         }
@@ -78,6 +89,25 @@ class VerifyBackupCommand extends Command
 
         $this->info("✓ SHA-256 Checksum Verified: {$actualSha}");
         $this->info("✓ Status: VERIFIED & INTEGRAL");
+
+        // Verify media archive if present in manifest
+        if (!empty($manifest['media_archive']) && is_array($manifest['media_archive'])) {
+            $mediaFileName = $manifest['media_archive']['file'] ?? '';
+            $mediaPath = dirname($manifestPath) . DIRECTORY_SEPARATOR . $mediaFileName;
+            if (file_exists($mediaPath)) {
+                $actualMediaSha = hash_file('sha256', $mediaPath);
+                $expectedMediaSha = $manifest['media_archive']['sha256'] ?? '';
+                if (hash_equals($expectedMediaSha, $actualMediaSha)) {
+                    $filesCount = $manifest['media_archive']['total_files_count'] ?? 0;
+                    $this->info("✓ Media Archive Verified: {$mediaFileName} ({$filesCount} files, SHA-256: {$actualMediaSha})");
+                } else {
+                    $this->error("FAILED: Media archive SHA-256 mismatch!");
+                    return Command::FAILURE;
+                }
+            } else {
+                $this->warn("Note: Media archive {$mediaFileName} not found locally.");
+            }
+        }
 
         if (!empty($manifest['integrity_snapshot'])) {
             $this->line("Snapshot details: " . json_encode($manifest['integrity_snapshot']));

@@ -80,7 +80,7 @@ class GarmentModelController extends Controller
                 'code' => strtoupper($validated['code']),
                 'name' => $validated['name'],
                 'category' => $validated['category'],
-                'season' => $validated['season'] ?? 'صيف 2026',
+                'season' => $validated['season'] ?? null,
                 'description' => $validated['description'] ?? null,
                 'target_cost' => $validated['target_cost'] ?? 0,
                 'wholesale_price' => $validated['wholesale_price'] ?? 0,
@@ -153,6 +153,7 @@ class GarmentModelController extends Controller
     {
         $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
         $driverCode = $e->errorInfo[1] ?? null;
+        // internal matching only: never run the driver message through the user-facing filter
         $message = $e->getMessage();
 
         // 1. PostgreSQL: SQLSTATE 23505 (unique_violation)

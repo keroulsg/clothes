@@ -114,14 +114,19 @@ class DomainResolutionService
                       ->orWhereRaw('LOWER(code) = ?', [$lowerIdentifier])
                       ->orWhereRaw('LOWER(subdomain) = ?', [$lowerIdentifier])
                       ->orWhereRaw('LOWER(name) = ?', [$lowerIdentifier])
-                      ->orWhereRaw('LOWER(REPLACE(name, " ", "-")) = ?', [$lowerIdentifier])
-                      ->orWhereRaw('LOWER(REPLACE(name, " ", "")) = ?', [$lowerIdentifier]);
+                      // ملاحظة: علامات الاقتباس المفردة هنا مقصودة — PostgreSQL يعتبر
+                      // علامات الاقتباس المزدوجة معرّفات أعمدة وليست نصوصاً، فيفشل الاستعلام عليه.
+                      ->orWhereRaw("LOWER(REPLACE(name, ' ', '-')) = ?", [$lowerIdentifier])
+                      ->orWhereRaw("LOWER(REPLACE(name, ' ', '')) = ?", [$lowerIdentifier]);
                 })
                 ->first();
 
             if ($tenant) {
                 return $tenant;
             }
+
+            // لا يوجد أي معرّف تجريبي بديل: slug غير معروف يعني عدم وجود متجر،
+            // حتى لا يظهر متجر شركة ما لزائر كان يقصد شركة أخرى.
         }
 
         // 4. لا يوجد مستأجر مطابق حتمياً — لا يوجد أي Fallback عشوائي!

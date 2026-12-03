@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
+use App\Support\DocumentNumber;
 use App\Models\Attendance;
 use App\Models\CuttingBundle;
 use App\Models\Employee;
 use App\Models\EmployeeAdjustment;
 use App\Models\Payroll;
+use App\Models\PayrollCarryForward;
 use App\Models\PayrollItem;
 use App\Models\PayrollPayment;
 use App\Models\PieceRate;
@@ -82,7 +84,8 @@ class PayrollService
                 }
             }
 
-            $status = $data['status'] ?? 'verified';
+            // Manual piece logs always start pending; only approve/reject endpoints change status.
+            $status = 'pending';
 
             $log = PieceWorkLog::create([
                 'tenant_id' => $tenantId,
@@ -95,8 +98,8 @@ class PayrollService
                 'unit_rate' => $rate,
                 'total_amount' => $totalAmount,
                 'status' => $status,
-                'approved_by' => $data['approved_by'] ?? null,
-                'approved_at' => !empty($data['approved_by']) ? now() : null,
+                'approved_by' => $status === 'approved' ? auth()->id() : null,
+                'approved_at' => $status === 'approved' ? now() : null,
             ]);
 
             return $log->load('employee');
@@ -166,7 +169,7 @@ class PayrollService
         }
 
         return DB::transaction(function () use ($data, $userId, $tenantId) {
-            $employee = Employee::where('tenant_id', $tenantId)->findOrFail($data['employee_id']);
+            $employee = Employee::where('tenant_id', $tenantId)->whereKey($data['employee_id'])->lockForUpdate()->firstOrFail();
             $date = $data['attendance_date'] ?? now()->toDateString();
 
             // فحص التكرار (Unique per employee and date)
@@ -188,10 +191,7 @@ class PayrollService
             // احتساب ساعات العمل تلقائياً إذا توفرت طوابع الدخول والخروج
             if ($checkIn && $checkOut && $workingHours <= 0) {
                 try {
-                    $in = Carbon::parse($checkIn);
-                    $out = Carbon::parse($checkOut);
-                    $diffMinutes = abs($out->diffInMinutes($in, false));
-                    $totalHours = round($diffMinutes / 60, 2);
+                    [$totalHours] = $this->attendanceHours($checkIn, $checkOut);
                     // معيار الوردية الأساسية: 8 ساعات وما زاد يعتبر إضافي
                     if ($totalHours > 8) {
                         $workingHours = 8.0;
@@ -211,23 +211,8 @@ class PayrollService
                 $isPayable = (bool)$data['is_payable'];
             }
 
-            // إذا كان مسجلاً بالفعل، يتم التحديث الفوري (Upsert) بدلاً من إلقاء خطأ لمنع تعطيل المستخدم
             if ($existing) {
-                $existing->update([
-                    'branch_id' => $data['branch_id'] ?? $existing->branch_id ?? $employee->branch_id,
-                    'check_in' => $checkIn ?? $existing->check_in,
-                    'check_out' => $checkOut ?? $existing->check_out,
-                    'status' => $status,
-                    'working_hours' => $workingHours >= 0 ? $workingHours : $existing->working_hours,
-                    'overtime_hours' => $overtimeHours >= 0 ? $overtimeHours : $existing->overtime_hours,
-                    'late_minutes' => isset($data['late_minutes']) ? (int)$data['late_minutes'] : $existing->late_minutes,
-                    'early_departure_minutes' => isset($data['early_departure_minutes']) ? (int)$data['early_departure_minutes'] : $existing->early_departure_minutes,
-                    'is_payable' => $isPayable,
-                    'notes' => $data['notes'] ?? $existing->notes,
-                    'created_by' => $userId,
-                ]);
-
-                return $existing->fresh();
+                throw new InvalidArgumentException('تم تسجيل حضور هذا العامل لهذا اليوم بالفعل. استخدم مسار تصحيح الحضور مع سبب موثق بدلاً من إنشاء سجل مكرر.');
             }
 
             return Attendance::create([
@@ -244,9 +229,32 @@ class PayrollService
                 'early_departure_minutes' => (int)($data['early_departure_minutes'] ?? 0),
                 'is_payable' => $isPayable,
                 'notes' => $data['notes'] ?? null,
-                'created_by' => $userId,
+                'created_by_user_id' => $userId,
             ]);
         });
+    }
+
+    /**
+     * ساعات الوردية من طابعي الدخول والخروج، مع معالجة الوردية الليلية:
+     * انصراف بعد منتصف الليل (أقل من وقت الدخول) يُحسب في اليوم التالي،
+     * وإلا صار الفرق 16 ساعة بدل 8 وأصبح نصفها ساعات إضافية وهمية.
+     *
+     * @return array{0: float, 1: float} [totalHours, crossesMidnight]
+     */
+    protected function attendanceHours(string $checkIn, string $checkOut): array
+    {
+        $in = Carbon::parse($checkIn);
+        $out = Carbon::parse($checkOut);
+        $crossesMidnight = false;
+
+        if ($out->lessThanOrEqualTo($in)) {
+            $out = $out->copy()->addDay();
+            $crossesMidnight = true;
+        }
+
+        $totalHours = round($in->diffInMinutes($out) / 60, 2);
+
+        return [$totalHours, $crossesMidnight];
     }
 
     /**
@@ -271,10 +279,7 @@ class PayrollService
                 $attendance->working_hours = (float)$data['working_hours'];
             } elseif ($attendance->check_in && $attendance->check_out) {
                 try {
-                    $in = Carbon::parse($attendance->check_in);
-                    $out = Carbon::parse($attendance->check_out);
-                    $diffMinutes = abs($out->diffInMinutes($in, false));
-                    $totalHours = round($diffMinutes / 60, 2);
+                    [$totalHours] = $this->attendanceHours($attendance->check_in, $attendance->check_out);
                     if ($totalHours > 8) {
                         $attendance->working_hours = 8.0;
                         if (!isset($data['overtime_hours'])) {
@@ -293,7 +298,7 @@ class PayrollService
             if (isset($data['late_minutes'])) $attendance->late_minutes = (int)$data['late_minutes'];
             if (isset($data['is_payable'])) $attendance->is_payable = (bool)$data['is_payable'];
             $attendance->notes = $newNotes;
-            $attendance->updated_by = $userId;
+            $attendance->updated_by_user_id = $userId;
             $attendance->save();
 
             return $attendance->load('employee');
@@ -334,7 +339,7 @@ class PayrollService
                 'reason' => $data['reason'],
                 'notes' => $data['notes'] ?? null,
                 'status' => 'pending_approval',
-                'created_by' => $userId,
+                'created_by_user_id' => $userId,
             ]);
         });
     }
@@ -353,7 +358,7 @@ class PayrollService
             }
 
             $adj->status = 'approved';
-            $adj->approved_by = $userId;
+            $adj->approved_by_user_id = $userId;
             $adj->approved_at = now();
             $adj->save();
 
@@ -596,6 +601,13 @@ class PayrollService
                 'settled_payroll_id' => null,
                 'settled_payroll_item_id' => null,
             ]);
+
+        // 4. فك أرصدة الخصومات المرحّلة: حذف ما أنشأه هذا المسير وإعادة فتح ما سدده
+        PayrollCarryForward::where('tenant_id', $tenantId)->where('origin_payroll_id', $payrollId)->delete();
+        PayrollCarryForward::where('tenant_id', $tenantId)->where('settled_payroll_id', $payrollId)->update([
+            'status' => 'open',
+            'settled_payroll_id' => null,
+        ]);
     }
 
     /**
@@ -613,7 +625,7 @@ class PayrollService
 
             // قاعدة الحصانة التاريخية: المسيرات المقفلة والمدفوعة نهائياً لا يعاد احتسابها
             if ($existing) {
-                if (in_array($existing->status, ['finalized', 'paid'], true) || (float)$existing->total_paid > 0) {
+                if (in_array($existing->status, ['approved', 'finalized', 'paid', 'partially_paid'], true) || (float)$existing->total_paid > 0) {
                     throw new InvalidArgumentException("مسير الرواتب للفترة {$period} مقفل مالياً بحالة ({$existing->status}) أو تم صرف دفعات منه ولا يمكن تعديله.");
                 }
 
@@ -667,7 +679,9 @@ class PayrollService
                 $payableDays = 0;
 
                 // 1. احتساب أجر القطعة (Piece-Rate Compensation)
-                $loggedPieceEarnings = (float) PieceWorkLog::where('tenant_id', $tenantId)
+                // نحتفظ بمعرّفات السجلات المحتسبة تحديداً حتى تُسوّى عند الصرف،
+                // بدل تعليم كل سجل في نطاق التاريخ (وهو ما كان يدفع سجلات لم تُحتسب أصلاً).
+                $pieceLogQuery = PieceWorkLog::where('tenant_id', $tenantId)
                     ->where('employee_id', $employee->id)
                     ->where(function ($q) use ($startDateStr, $endDateStr, $startOfDay, $endOfDay) {
                         $q->whereBetween('work_date', [$startOfDay, $endOfDay])
@@ -676,8 +690,10 @@ class PayrollService
                                   ->whereDate('work_date', '<=', $endDateStr);
                           });
                     })
-                    ->whereIn('status', ['verified', 'approved'])
-                    ->sum('total_amount');
+                    ->where('status', 'approved');
+
+                $loggedPieceEarnings = (float) (clone $pieceLogQuery)->sum('total_amount');
+                $pieceLogIds = (clone $pieceLogQuery)->pluck('id')->all();
 
                 if (in_array($payType, ['piece_rate', 'hybrid'], true) || $loggedPieceEarnings > 0) {
                     $pieceRateEarnings = $loggedPieceEarnings;
@@ -699,14 +715,29 @@ class PayrollService
                     $payableDays = $attendances->where('is_payable', true)->where('status', '!=', 'absent')->count();
                     $dailyRate = (float) ($employee->daily_rate > 0 ? $employee->daily_rate : ($baseSalary / 26));
                     $dailyEarnings = round($payableDays * $dailyRate, 4);
+                    // الأجر الإضافي للعمالة اليومية: أجر الساعة من الأجر اليومي (8 ساعات) بمعامل 1.5
+                    $overtimeHours = (float) $attendances->where('is_payable', true)->sum('overtime_hours');
+                    if ($overtimeHours > 0) {
+                        $hourlyEquivalent = (float) ($employee->hourly_rate > 0 ? $employee->hourly_rate : ($dailyRate / 8));
+                        $overtimeEarnings = round($overtimeHours * $hourlyEquivalent * 1.5, 4);
+                    }
                 } elseif ($payType === 'shift_based') {
                     $payableDays = $attendances->where('is_payable', true)->where('status', '!=', 'absent')->count();
                     $shiftRate = (float) ($employee->shift_rate > 0 ? $employee->shift_rate : ($employee->daily_rate > 0 ? $employee->daily_rate : ($baseSalary / 26)));
                     $dailyEarnings = round($payableDays * $shiftRate, 4);
+                    // نفس القاعدة لعمالة الورديات: أجر الساعة من قيمة الوردية بمعامل 1.5
+                    $overtimeHours = (float) $attendances->where('is_payable', true)->sum('overtime_hours');
+                    if ($overtimeHours > 0) {
+                        $hourlyEquivalent = (float) ($employee->hourly_rate > 0 ? $employee->hourly_rate : ($shiftRate / 8));
+                        $overtimeEarnings = round($overtimeHours * $hourlyEquivalent * 1.5, 4);
+                    }
                 } elseif ($payType === 'weekly') {
                     $startC = Carbon::parse($startDate);
                     $endC = Carbon::parse($endDate);
-                    $weeks = max(1, (int) ceil($startC->diffInDays($endC) / 7));
+                    // أسبوع العمل 6 أيام عمل + يوم إجازة أسبوعية مدفوع، فالأجر الأسبوعي يغطي 7 أيام تقويمية.
+                    // عدد الأيام شامل لطرفي الفترة (7 أيام = أسبوع واحد، 8 أيام = أسبوعان).
+                    $periodDays = $startC->copy()->startOfDay()->diffInDays($endC->copy()->startOfDay()) + 1;
+                    $weeks = max(1, (int) ceil($periodDays / 7));
                     $weeklyRate = (float) ($employee->weekly_rate > 0 ? $employee->weekly_rate : ($baseSalary / 4));
                     $baseAmount = round($weeks * $weeklyRate, 4);
                 } elseif ($payType === 'hourly') {
@@ -743,7 +774,38 @@ class PayrollService
 
                 $bonusesTotal = (float) $approvedBonuses->sum('amount');
 
-                // 4. احتساب سداد السلف والأقساط الشهرية المعتمدة (Advances & Installment Deductions)
+                // 4. الاستحقاقات المكتسبة قبل الاستقطاعات ورصيد الخصومات المرحّل من فترات سابقة
+                $grossBeforeDeductions = round($baseAmount + $pieceRateEarnings + $dailyEarnings + $hourlyEarnings + $overtimeEarnings + $bonusesTotal, 4);
+
+                $carriedIn = round((float) PayrollCarryForward::where('tenant_id', $tenantId)
+                    ->where('employee_id', $employee->id)
+                    ->where('status', 'open')
+                    ->sum('remaining_amount'), 4);
+
+                // 4b. الخصومات العامة المعتمدة (General Deductions)
+                $approvedDeductions = EmployeeAdjustment::where('tenant_id', $tenantId)
+                    ->where('employee_id', $employee->id)
+                    ->where('type', 'deduction')
+                    ->where('status', 'approved')
+                    ->where(function ($q) use ($payroll) {
+                        $q->whereNull('settled_payroll_id')
+                          ->orWhere('settled_payroll_id', $payroll->id);
+                    })
+                    ->get();
+
+                $generalDeductionsTotal = (float) $approvedDeductions->sum('amount');
+
+                // 5. احتساب خصومات عيوب الجودة المعتمدة حصراً وغير المسواة سابقاً
+                $approvedQualityAdjustments = QualityDefectAdjustment::where('tenant_id', $tenantId)
+                    ->where('employee_id', $employee->id)
+                    ->where('status', 'approved')
+                    ->where(function ($q) use ($payroll) {
+                        $q->whereNull('settled_payroll_id')
+                          ->orWhere('settled_payroll_id', $payroll->id);
+                    })
+                    ->get();
+
+                $defectDeductions = (float) $approvedQualityAdjustments->sum('proposed_penalty_amount');                // 4. احتساب سداد السلف والأقساط الشهرية المعتمدة (Advances & Installment Deductions)
                 $approvedAdvances = EmployeeAdjustment::where('tenant_id', $tenantId)
                     ->where('employee_id', $employee->id)
                     ->whereIn('type', ['advance', 'advance_repayment'])
@@ -762,6 +824,10 @@ class PayrollService
                 $advancesList = [];
                 $advancesToUpdate = [];
 
+                // لا يُخصم من العامل أكثر من أجره: السلف تُسدد في حدود المتاح بعد الخصومات الثابتة
+                // ورصيد الفترات السابقة، وإلا سُجّل سداد لم يحدث فعلاً.
+                $capacityForAdvances = max(0.0, round($grossBeforeDeductions - ($generalDeductionsTotal + $defectDeductions + $carriedIn), 4));
+
                 foreach ($approvedAdvances as $adv) {
                     $totalAdv = (float)$adv->amount;
                     $instCount = max(1, (int)($adv->installments_count ?? 1));
@@ -773,8 +839,12 @@ class PayrollService
                         continue;
                     }
 
-                    // الاستقطاع الشهري هو قيمة القسط أو الرصيد المتبقي أيهما أقل
-                    $deductAmount = round(min($instAmount, $remBefore), 4);
+                    // الاستقطاع الشهري هو قيمة القسط أو الرصيد المتبقي أو المتاح أيهما أقل
+                    $deductAmount = round(min($instAmount, $remBefore, $capacityForAdvances), 4);
+                    if ($deductAmount <= 0.0001) {
+                        continue;
+                    }
+                    $capacityForAdvances = round(max(0, $capacityForAdvances - $deductAmount), 4);
                     $remAfter = round(max(0, $remBefore - $deductAmount), 4);
                     $paidAfter = round($paidBefore + $deductAmount, 4);
 
@@ -805,35 +875,15 @@ class PayrollService
                     ];
                 }
 
-                // 4b. الخصومات العامة المعتمدة (General Deductions)
-                $approvedDeductions = EmployeeAdjustment::where('tenant_id', $tenantId)
-                    ->where('employee_id', $employee->id)
-                    ->where('type', 'deduction')
-                    ->where('status', 'approved')
-                    ->where(function ($q) use ($payroll) {
-                        $q->whereNull('settled_payroll_id')
-                          ->orWhere('settled_payroll_id', $payroll->id);
-                    })
-                    ->get();
 
-                $generalDeductionsTotal = (float) $approvedDeductions->sum('amount');
-
-                // 5. احتساب خصومات عيوب الجودة المعتمدة حصراً وغير المسواة سابقاً
-                $approvedQualityAdjustments = QualityDefectAdjustment::where('tenant_id', $tenantId)
-                    ->where('employee_id', $employee->id)
-                    ->where('status', 'approved')
-                    ->where(function ($q) use ($payroll) {
-                        $q->whereNull('settled_payroll_id')
-                          ->orWhere('settled_payroll_id', $payroll->id);
-                    })
-                    ->get();
-
-                $defectDeductions = (float) $approvedQualityAdjustments->sum('proposed_penalty_amount');
 
                 // إجمالي الاستحقاقات والاستقطاعات والصافي
-                $gross = round($baseAmount + $pieceRateEarnings + $dailyEarnings + $hourlyEarnings + $overtimeEarnings + $bonusesTotal, 4);
-                $totalEmpDeductions = round(max(0, $advancesRepaidTotal + $generalDeductionsTotal + $defectDeductions), 4);
+                $gross = $grossBeforeDeductions;
+                $totalEmpDeductions = round(max(0, $advancesRepaidTotal + $generalDeductionsTotal + $defectDeductions + $carriedIn), 4);
                 $net = round(max(0, $gross - $totalEmpDeductions), 4);
+
+                // صافي الأجر لا ينزل تحت الصفر: ما لا يغطيه الأجر يُرحّل ديناً على العامل للفترة القادمة
+                $carriedOut = round(max(0, $totalEmpDeductions - $gross), 4);
 
                 // قوائم تفصيلية للبدلات والخصومات
                 $bonusesList = $approvedBonuses->map(function ($a) {
@@ -872,11 +922,14 @@ class PayrollService
                     'defect_deductions' => $defectDeductions,
                     'general_deductions' => $generalDeductionsTotal,
                     'gross_amount' => $gross,
+                    'carried_deduction_in' => $carriedIn,
+                    'carried_deduction_out' => $carriedOut,
                     'total_deductions' => $totalEmpDeductions,
                     'net_salary' => $net,
                     'advances_list' => $advancesList,
                     'bonuses_list' => $bonusesList,
                     'deductions_list' => $deductionsList,
+                    'piece_log_ids' => $pieceLogIds,
                 ];
 
                 $payrollItem = PayrollItem::create([
@@ -893,6 +946,8 @@ class PayrollService
                     'defect_deductions' => $defectDeductions,
                     'general_deductions' => $generalDeductionsTotal,
                     'deductions_and_advances' => $totalEmpDeductions,
+                    'carried_deduction_in' => $carriedIn,
+                    'carried_deduction_out' => $carriedOut,
                     'gross_amount' => $gross,
                     'net_salary' => $net,
                     'paid_amount' => 0,
@@ -900,6 +955,23 @@ class PayrollService
                     'calculation_breakdown' => $breakdown,
                     'is_paid' => false,
                 ]);
+
+                // رصيد الفترات السابقة يُسوّى بعد أن يغطيه هذا المسير، والعجز الحالي يُنشئ رصيداً جديداً
+                PayrollCarryForward::where('tenant_id', $tenantId)
+                    ->where('employee_id', $employee->id)
+                    ->where('status', 'open')
+                    ->update(['status' => 'settled', 'settled_payroll_id' => $payroll->id, 'updated_at' => now()]);
+
+                if ($carriedOut > 0) {
+                    PayrollCarryForward::create([
+                        'tenant_id' => $tenantId,
+                        'employee_id' => $employee->id,
+                        'origin_payroll_id' => $payroll->id,
+                        'original_amount' => $carriedOut,
+                        'remaining_amount' => $carriedOut,
+                        'status' => 'open',
+                    ]);
+                }
 
                 // تحديث السلف وأرصدتها المتبقية
                 foreach ($advancesToUpdate as $advData) {
@@ -960,7 +1032,7 @@ class PayrollService
             }
 
             $payroll->status = 'approved';
-            $payroll->approved_by = $userId;
+            $payroll->approved_by_user_id = $userId;
             $payroll->approved_at = now();
             $payroll->rejection_reason = null;
             $payroll->save();
@@ -1007,7 +1079,7 @@ class PayrollService
             }
 
             $payroll->status = 'finalized';
-            $payroll->finalized_by = $userId;
+            $payroll->finalized_by_user_id = $userId;
             $payroll->finalized_at = now();
             $payroll->save();
 
@@ -1031,6 +1103,18 @@ class PayrollService
                 throw new InvalidArgumentException('لا يمكن صرف دفعات لمسير رواتب غير معتمد.');
             }
 
+            // إعادة إرسال نفس سند الصرف (نفس المفتاح) تُرجع السند الأصلي بدل خصم المبلغ مرتين
+            $idempotencyKey = $data['idempotency_key'] ?? request()?->header('X-Idempotency-Key');
+            if ($idempotencyKey) {
+                $existingPayment = PayrollPayment::where('tenant_id', $tenantId)
+                    ->where('idempotency_key', $idempotencyKey)
+                    ->lockForUpdate()
+                    ->first();
+                if ($existingPayment) {
+                    return $existingPayment->load(['payroll', 'employee']);
+                }
+            }
+
             $amount = (float) $data['amount'];
             if ($amount <= 0) {
                 throw new InvalidArgumentException('مبلغ الدفعة يجب أن يكون أكبر من الصفر.');
@@ -1049,9 +1133,10 @@ class PayrollService
                 'payment_date' => $data['payment_date'] ?? now()->toDateString(),
                 'amount' => $amount,
                 'payment_method' => $data['payment_method'] ?? 'cash',
-                'reference_number' => $data['reference_number'] ?? ('PAY-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4))),
+                'reference_number' => $data['reference_number'] ?? DocumentNumber::next(null, 'payroll_payment', 'PAY'),
                 'notes' => $data['notes'] ?? 'صرف مستحقات أجور عمال',
-                'paid_by' => $userId,
+                'paid_by_user_id' => $userId,
+                'idempotency_key' => $idempotencyKey,
             ]);
 
             $payroll->total_paid = round((float)$payroll->total_paid + $amount, 4);
@@ -1064,16 +1149,7 @@ class PayrollService
                 $paidStartStr = Carbon::parse($payroll->period_start)->toDateString();
                 $paidEndStr = Carbon::parse($payroll->period_end)->toDateString();
 
-                PieceWorkLog::where('tenant_id', $tenantId)
-                    ->where(function ($q) use ($paidStartStr, $paidEndStr, $paidStart, $paidEnd) {
-                        $q->whereBetween('work_date', [$paidStart, $paidEnd])
-                          ->orWhere(function ($sub) use ($paidStartStr, $paidEndStr) {
-                              $sub->whereDate('work_date', '>=', $paidStartStr)
-                                  ->whereDate('work_date', '<=', $paidEndStr);
-                          });
-                    })
-                    ->whereIn('status', ['verified', 'approved'])
-                    ->update(['status' => 'paid']);
+                $this->settlePayrollPieceLogs($payroll, $tenantId);
             } else {
                 $payroll->status = 'partially_paid';
             }
@@ -1115,7 +1191,7 @@ class PayrollService
                     'payment_date' => now()->toDateString(),
                     'amount' => $remaining,
                     'payment_method' => 'cash',
-                    'reference_number' => 'PAY-FULL-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4)),
+                    'reference_number' => DocumentNumber::next(null, 'payroll_payment', 'PAY-FULL'),
                     'notes' => 'صرف كامل مستحقات مسير الرواتب',
                 ]);
             }
@@ -1133,19 +1209,33 @@ class PayrollService
             $paidStartStr = Carbon::parse($payroll->period_start)->toDateString();
             $paidEndStr = Carbon::parse($payroll->period_end)->toDateString();
 
-            PieceWorkLog::where('tenant_id', $tenantId)
-                ->where(function ($q) use ($paidStartStr, $paidEndStr, $paidStart, $paidEnd) {
-                    $q->whereBetween('work_date', [$paidStart, $paidEnd])
-                      ->orWhere(function ($sub) use ($paidStartStr, $paidEndStr) {
-                          $sub->whereDate('work_date', '>=', $paidStartStr)
-                              ->whereDate('work_date', '<=', $paidEndStr);
-                      });
-                })
-                ->whereIn('status', ['verified', 'approved'])
-                ->update(['status' => 'paid']);
+            $this->settlePayrollPieceLogs($payroll, $tenantId);
 
             return $payroll->load('items.employee');
         });
+    }
+
+    /**
+     * تسوية سجلات أجر القطعة التي احتسبها هذا المسير فقط، ومن حالة (معتمد) إلى (مدفوع).
+     * السجلات التي أُضيفت أو اعتُمدت بعد إنشاء المسير تبقى معتمدة لفترة لاحقة.
+     */
+    protected function settlePayrollPieceLogs(Payroll $payroll, string $tenantId): int
+    {
+        $settled = 0;
+
+        foreach ($payroll->items()->get() as $item) {
+            $logIds = $item->calculation_breakdown['piece_log_ids'] ?? [];
+            if (empty($logIds) || !is_array($logIds)) {
+                continue;
+            }
+
+            $settled += PieceWorkLog::where('tenant_id', $tenantId)
+                ->whereIn('id', $logIds)
+                ->where('status', 'approved')
+                ->update(['status' => 'paid']);
+        }
+
+        return $settled;
     }
 
     /**

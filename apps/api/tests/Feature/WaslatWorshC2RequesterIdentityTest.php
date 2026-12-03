@@ -40,7 +40,7 @@ class WaslatWorshC2RequesterIdentityTest extends TestCase
         $this->assertDatabaseHas('tenants', [
             'name' => 'براند الشاذلي كوتور',
             'tenant_type' => 'marketplace_requester',
-            'status' => 'active',
+            'status' => 'pending_payment',
         ]);
 
         $this->assertDatabaseHas('users', [

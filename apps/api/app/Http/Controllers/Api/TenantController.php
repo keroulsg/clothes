@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class TenantController extends Controller
 {
@@ -27,46 +28,65 @@ class TenantController extends Controller
             'email' => 'required|email|max:255|unique:users,email',
             'password' => 'required|string|min:8',
             'phone' => 'nullable|string|max:30',
-            'plan_tier' => 'nullable|string|in:starter,professional,enterprise',
+            'plan_tier' => 'nullable|string|max:64',
         ]);
 
         return DB::transaction(function () use ($validated, $request) {
-            $tenantCode = 'MFG-' . strtoupper(Str::random(6));
-            $planTier = $validated['plan_tier'] ?? 'professional';
+            $rawPlanTier = $validated['plan_tier'] ?? 'pro';
+            $planTier = $rawPlanTier === 'professional' ? 'pro' : $rawPlanTier;
+            $plan = \App\Models\SubscriptionPlan::where('code', $planTier)->first();
+            $isWaslatWorsh = ($plan && in_array($plan->product_category, ['waslat_worsh', 'waslat_worsh_requester'])) || str_starts_with($planTier, 'ww_');
+
+            $tenantCode = ($isWaslatWorsh ? 'REQ-' : 'MFG-') . strtoupper(Str::random(6));
+            $tenantType = $isWaslatWorsh ? 'marketplace_requester' : 'factory';
 
             $tenant = Tenant::create([
                 'code' => $tenantCode,
                 'name' => $validated['company_name'],
                 'subdomain' => $validated['subdomain'] ?? strtolower(Str::slug($validated['company_name'])) . '-' . rand(100, 999),
-                'status' => 'trial', // حساب تجريبي جديد يتطلب سداد الاشتراك للتفعيل التجاري
+                'tenant_type' => $tenantType,
+                'status' => 'pending_payment', // حساب جديد بانتظار سداد وتأكيد الاشتراك عبر إنستاباي
                 'plan_tier' => $planTier,
                 'currency' => 'EGP',
                 'timezone' => 'Africa/Cairo',
                 'settings' => [
+                    'account_type' => $tenantType,
                     'fiscal_year_start' => '01-01',
                     'default_cutting_waste_tolerance_pct' => 3.5,
                     'piece_rate_approval_required' => true,
                     'subscription' => [
-                        'status' => 'trial',
+                        'status' => 'pending_payment',
                         'is_paid' => false,
-                        'trial_started_at' => now()->toIso8601String(),
-                        'trial_ends_at' => now()->addDays(14)->toIso8601String(),
+                        'registered_at' => now()->toIso8601String(),
+                        'plan_tier' => $planTier,
                     ],
                 ],
             ]);
 
-            // إنشاء الفرع والمصنع الرئيسي
+            // إنشاء الفرع الرئيسي
             $branch = Branch::withoutGlobalScopes()->create([
                 'tenant_id' => $tenant->id,
-                'name' => 'المصنع الرئيسي',
+                'name' => $isWaslatWorsh ? 'المركز الرئيسي' : 'المصنع الرئيسي',
                 'code' => 'HQ-01',
-                'type' => 'factory',
+                'type' => $isWaslatWorsh ? 'workshop' : 'factory',
                 'is_main' => true,
                 'phone' => $validated['phone'] ?? null,
             ]);
 
-            // إذا تم تفعيل خيار بيانات العرض التجريبية صراحة، يتم تهيئة بيانات نموذجية
-            if ($request->boolean('with_sample_data')) {
+            // إذا كان حساب وصلة ورش، ننشئ سجل اشتراك مبدئي معلق بانتظار سداد الباقة
+            if ($isWaslatWorsh) {
+                \App\Models\MarketplaceRequesterSubscription::create([
+                    'tenant_id' => $tenant->id,
+                    'plan_id' => $plan?->id,
+                    'plan_code' => $planTier,
+                    'status' => 'pending_approval',
+                    'allowed_rfq_count' => 0,
+                    'consumed_rfq_count' => 0,
+                ]);
+            }
+
+            // إذا تم تفعيل خيار بيانات العرض التجريبية صراحة لمصنع ERP، يتم تهيئة بيانات نموذجية
+            if (!$isWaslatWorsh && $request->boolean('with_sample_data')) {
                 \App\Models\Warehouse::withoutGlobalScopes()->firstOrCreate(
                     ['tenant_id' => $tenant->id, 'code' => 'WH-FAB-01'],
                     [
@@ -132,21 +152,37 @@ class TenantController extends Controller
             ]);
 
             // إصدار رمز المصادقة Sanctum Token
-            $token = $user->createToken('auth-token')->plainTextToken;
+            $auth = \App\Support\WebSessionAuth::establish($request, $user);
+
+            $plan = \App\Models\SubscriptionPlan::where('code', $planTier)->first();
+            $planPrice = $plan ? (float) $plan->monthly_price : match($planTier) {
+                'starter' => 1850,
+                'enterprise' => 8900,
+                'ww_starter_5' => 300,
+                'ww_pro_15' => 750,
+                'ww_enterprise_50' => 2000,
+                default => 3800,
+            };
 
             return response()->json([
-                'message' => 'تم إنشاء حساب المصنع والشركة بنجاح (فترة تجريبية 14 يوماً).',
-                'token' => $token,
-                'access_token' => $token,
-                'token_type' => 'Bearer',
+                'message' => $isWaslatWorsh
+                    ? 'تم إنشاء حساب وصلة ورش بنجاح وهو بانتظار سداد وتأكيد الباقة عبر إنستاباي أو التحويل البنكي.'
+                    : 'تم إنشاء حساب المصنع بنجاح وهو بانتظار سداد وتأكيد الاشتراك عبر إنستاباي.',
+                'token' => $auth['token'],
+                'access_token' => $auth['access_token'],
+                'token_type' => $auth['token_type'],
+                'auth_mode' => $auth['auth_mode'],
                 'tenant' => [
                     'id' => $tenant->id,
                     'code' => $tenant->code,
                     'name' => $tenant->name,
                     'subdomain' => $tenant->subdomain,
+                    'tenant_type' => $tenant->tenant_type,
                     'status' => $tenant->status,
                     'plan_tier' => $tenant->plan_tier,
                     'is_paid' => false,
+                    'payment_required' => true,
+                    'has_active_access' => false,
                 ],
                 'user' => [
                     'id' => $user->id,
@@ -159,13 +195,27 @@ class TenantController extends Controller
                     'name' => $branch->name,
                     'code' => $branch->code,
                 ],
+                'payment_instructions' => [
+                    'instapay_address' => 'garmentos@instapay',
+                    'bank_name' => 'البنك الأهلي المصري (NBE)',
+                    'account_number' => '12345678901234',
+                    'account_name' => 'شركة GarmentOS للحلول الرقمية',
+                    'phone_support' => '01220821706',
+                    'vodafone_cash' => '01220821706',
+                    'instapay_mobile' => '01220821706',
+                    'currency' => 'EGP',
+                    'plan_code' => $planTier,
+                    'plan_name' => $plan?->name_ar ?? ($isWaslatWorsh ? 'باقة وصلة ورش' : 'باقة المصنع'),
+                    'plan_price' => $planPrice,
+                    'notes_ar' => 'يرجى تحويل قيمة الباقة المختارة عبر تطبيق إنستاباي أو فودافون كاش أو التحويل البنكي ثم رفع صورة الإيصال لاعتماد وتفعيل الحساب.',
+                ],
             ], 201);
         });
     }
 
     /**
      * تسجيل طالب خدمة مستقل جديد في منصة وصلة ورش (Stage C.2: Independent Requester Registration)
-     * يُنشئ هوية مستخدم موحدة وحاوية مستأجر دائمة بنوع marketplace_requester دون دخول لوحدات الـ ERP
+     * يُنشئ هوية مستخدم موحدة وحاوية مستأجر دائمة بنوع marketplace_requester بانتظار سداد وتأكيد الباقة
      */
     public function registerRequester(Request $request): JsonResponse
     {
@@ -179,9 +229,19 @@ class TenantController extends Controller
             'password' => 'required|string|min:8',
             'phone' => 'nullable|string|max:30',
             'brand_name' => 'nullable|string|max:255',
+            'plan_tier' => 'nullable|string|max:64',
+            'plan_code' => 'nullable|string|max:64',
         ]);
 
-        return DB::transaction(function () use ($validated) {
+        return DB::transaction(function () use ($validated, $request) {
+            $planCode = $validated['plan_code'] ?? $validated['plan_tier'] ?? 'ww_starter_5';
+            $plan = \App\Models\SubscriptionPlan::where('code', $planCode)->first();
+            $planPrice = $plan ? (float) $plan->monthly_price : match($planCode) {
+                'ww_pro_15' => 750,
+                'ww_enterprise_50' => 2000,
+                default => 300,
+            };
+
             $reqCode = 'REQ-' . strtoupper(Str::random(6));
             $accountName = !empty($validated['brand_name']) ? $validated['brand_name'] : $validated['name'];
 
@@ -190,14 +250,29 @@ class TenantController extends Controller
                 'name' => $accountName,
                 'subdomain' => 'req-' . strtolower(Str::slug($accountName)) . '-' . rand(100, 999),
                 'tenant_type' => 'marketplace_requester',
-                'status' => 'active',
-                'plan_tier' => 'none',
+                'status' => 'pending_payment',
+                'plan_tier' => $planCode,
                 'currency' => 'EGP',
                 'timezone' => 'Africa/Cairo',
                 'settings' => [
                     'account_type' => 'marketplace_requester',
                     'registered_at' => now()->toIso8601String(),
+                    'subscription' => [
+                        'status' => 'pending_payment',
+                        'is_paid' => false,
+                        'registered_at' => now()->toIso8601String(),
+                        'plan_tier' => $planCode,
+                    ],
                 ],
+            ]);
+
+            $branch = Branch::withoutGlobalScopes()->create([
+                'tenant_id' => $tenant->id,
+                'name' => 'المركز الرئيسي',
+                'code' => 'HQ-01',
+                'type' => 'workshop',
+                'is_main' => true,
+                'phone' => $validated['phone'] ?? null,
             ]);
 
             $user = User::create([
@@ -213,26 +288,32 @@ class TenantController extends Controller
             // إنشاء سجل اشتراك أولي بانتظار سداد الباقة
             \App\Models\MarketplaceRequesterSubscription::create([
                 'tenant_id' => $tenant->id,
-                'plan_code' => 'ww_starter_5',
+                'plan_id' => $plan?->id,
+                'plan_code' => $planCode,
                 'status' => 'pending_approval',
                 'allowed_rfq_count' => 0,
                 'consumed_rfq_count' => 0,
             ]);
 
-            $token = $user->createToken('auth-token')->plainTextToken;
+            $auth = \App\Support\WebSessionAuth::establish($request, $user);
 
             return response()->json([
-                'message' => 'تم إنشاء حساب طالب الخدمة في وصلة ورش بنجاح. يرجى اختيار وتفعيل باقة طلبات القص.',
-                'token' => $token,
-                'access_token' => $token,
-                'token_type' => 'Bearer',
+                'message' => 'تم إنشاء حساب طالب الخدمة في وصلة ورش بنجاح وهو بانتظار سداد وتأكيد الباقة عبر إنستاباي أو التحويل البنكي.',
+                'token' => $auth['token'],
+                'access_token' => $auth['access_token'],
+                'token_type' => $auth['token_type'],
+                'auth_mode' => $auth['auth_mode'],
                 'tenant' => [
                     'id' => $tenant->id,
                     'code' => $tenant->code,
                     'name' => $tenant->name,
+                    'subdomain' => $tenant->subdomain,
                     'tenant_type' => $tenant->tenant_type,
                     'status' => $tenant->status,
-                    'plan_tier' => 'none',
+                    'plan_tier' => $tenant->plan_tier,
+                    'is_paid' => false,
+                    'payment_required' => true,
+                    'has_active_access' => false,
                 ],
                 'user' => [
                     'id' => $user->id,
@@ -240,6 +321,25 @@ class TenantController extends Controller
                     'email' => $user->email,
                     'role' => $user->role,
                     'tenant_id' => $user->tenant_id,
+                ],
+                'main_branch' => [
+                    'id' => $branch->id,
+                    'name' => $branch->name,
+                    'code' => $branch->code,
+                ],
+                'payment_instructions' => [
+                    'instapay_address' => 'garmentos@instapay',
+                    'bank_name' => 'البنك الأهلي المصري (NBE)',
+                    'account_number' => '12345678901234',
+                    'account_name' => 'شركة GarmentOS للحلول الرقمية',
+                    'phone_support' => '01220821706',
+                    'vodafone_cash' => '01220821706',
+                    'instapay_mobile' => '01220821706',
+                    'currency' => 'EGP',
+                    'plan_code' => $planCode,
+                    'plan_name' => $plan?->name_ar ?? 'باقة وصلة ورش الأساسية',
+                    'plan_price' => $planPrice,
+                    'notes_ar' => 'يرجى تحويل قيمة الباقة المختارة عبر تطبيق إنستاباي أو فودافون كاش أو التحويل البنكي ثم رفع صورة الإيصال لاعتماد وتفعيل الحساب.',
                 ],
             ], 201);
         });
@@ -296,12 +396,13 @@ class TenantController extends Controller
             }
         }
 
-        $token = $user->createToken('auth-token')->plainTextToken;
+        $auth = \App\Support\WebSessionAuth::establish($request, $user);
 
         return response()->json([
             'message' => 'تم تسجيل الدخول بنجاح.',
-            'access_token' => $token,
-            'token_type' => 'Bearer',
+            'access_token' => $auth['access_token'],
+            'token_type' => $auth['token_type'],
+            'auth_mode' => $auth['auth_mode'],
             'user' => [
                 'id' => $user->id,
                 'name' => $user->name,
@@ -316,7 +417,9 @@ class TenantController extends Controller
                 'tenant_type' => $tenant->tenant_type ?? 'factory',
                 'status' => $tenant->status,
                 'plan_tier' => $tenant->plan_tier,
-                'is_paid' => $tenant->settings['subscription']['is_paid'] ?? false,
+                'is_paid' => $tenant->isPaid(),
+                'has_active_access' => $tenant->hasActiveAccess(),
+                'payment_required' => !$tenant->hasActiveAccess(),
             ] : null,
         ]);
     }
@@ -326,10 +429,7 @@ class TenantController extends Controller
      */
     public function logout(Request $request): JsonResponse
     {
-        $user = $request->user();
-        if ($user && $user->currentAccessToken()) {
-            $user->currentAccessToken()->delete();
-        }
+        \App\Support\WebSessionAuth::terminate($request);
 
         return response()->json([
             'message' => 'تم تسجيل الخروج بنجاح وإلغاء رمز الدخول.',
@@ -361,7 +461,7 @@ class TenantController extends Controller
         $tenant = Tenant::findOrFail($tenantId);
 
         $validated = $request->validate([
-            'plan_tier' => 'nullable|string|in:starter,professional,enterprise',
+            'plan_tier' => 'nullable|string|in:starter,pro,professional,enterprise',
             'payment_reference' => 'nullable|string|max:100', // تجاهل أي ادعاء بالدفع من العميل
         ]);
 
@@ -404,18 +504,27 @@ class TenantController extends Controller
         $tenant->settings = array_merge($settings, ['subscription' => $subscription]);
         $tenant->save();
 
+        // لا نُرسل رابط دفع وهمي: الرابط يُبنى فقط من بوابة دفع مضبوطة فعلياً في الإعدادات.
+        // بدونها يدفع العميل بتحويل إنستاباي/بنكي مقابل رقم الطلب.
+        $checkoutBase = rtrim((string) config('services.payment_gateway.checkout_url', ''), '/');
+
         return response()->json([
-            'message' => 'تم إنشاء طلب سداد الاشتراك بنجاح. يرجى استكمال عملية الدفع عبر بوابة الدفع المعتمدة.',
+            'message' => $checkoutBase !== ''
+                ? 'تم إنشاء طلب سداد الاشتراك بنجاح. يرجى استكمال عملية الدفع عبر بوابة الدفع المعتمدة.'
+                : 'تم إنشاء طلب سداد الاشتراك بنجاح. لا توجد بوابة دفع إلكترونية مفعّلة حالياً؛ حوّل المبلغ عبر إنستاباي أو تحويل بنكي مقابل رقم الطلب وأرسل الإيصال للاعتماد.',
             'is_paid' => false,
             'subscription_status' => 'payment_pending',
-            'payment_order' => [
+            'payment_order' => array_filter([
                 'order_reference' => $orderReference,
                 'plan_tier' => $planTier,
                 'amount' => $amount,
                 'currency' => 'EGP',
-                'checkout_url' => 'https://checkout.garmentos.cloud/pay/' . $orderReference,
+                'checkout_url' => $checkoutBase !== '' ? $checkoutBase . '/' . $orderReference : null,
+                'payment_instructions' => $checkoutBase === ''
+                    ? 'تحويل إنستاباي أو بنكي مقابل رقم الطلب، ثم إرسال الإيصال لاعتماده من إدارة المنصة.'
+                    : null,
                 'status' => 'pending_verification',
-            ],
+            ], fn ($value) => $value !== null),
             'tenant' => [
                 'id' => $tenant->id,
                 'name' => $tenant->name,
@@ -442,7 +551,7 @@ class TenantController extends Controller
 
         $validated = $request->validate([
             'reason' => 'required|string|min:10|max:500',
-            'plan_tier' => 'nullable|string|in:starter,professional,enterprise',
+            'plan_tier' => 'nullable|string|in:starter,pro,professional,enterprise',
             'authorized_by' => 'required|string|max:255',
         ]);
 
@@ -626,7 +735,10 @@ class TenantController extends Controller
         $backupDir = storage_path('app/private/backups/database');
         $latestBackupDate = null;
         if (is_dir($backupDir)) {
-            $files = glob("{$backupDir}/*.{sqlite,sql,gz}", GLOB_BRACE);
+            $files = array_values(array_filter(
+                glob("{$backupDir}/*") ?: [],
+                fn ($f) => is_file($f) && preg_match('/\.(sqlite|sql|gz)$/', $f)
+            ));
             if (!empty($files)) {
                 usort($files, fn($a, $b) => filemtime($b) - filemtime($a));
                 $latestBackupDate = date('Y-m-d H:i:s', filemtime($files[0]));
@@ -638,7 +750,8 @@ class TenantController extends Controller
             'driver' => $connection,
             'size_bytes' => $sizeBytes,
             'size_human' => $sizeHuman,
-            'latest_backup_date' => $latestBackupDate ?? date('Y-m-d H:i:s'),
+            'latest_backup_date' => $latestBackupDate,
+            'has_backup' => $latestBackupDate !== null,
             'records_summary' => [
                 'journals' => $journalsCount,
                 'cutting_orders' => $cuttingCount,
@@ -650,32 +763,66 @@ class TenantController extends Controller
                 'name' => $tenant?->name ?? 'مصنع البطل الروماني',
                 'subdomain' => $tenant?->subdomain ?? 'albatal',
             ],
-            'integrity_status' => 'SECURE_AND_VERIFIED',
+            'integrity_status' => $latestBackupDate !== null ? 'BACKUP_PRESENT' : 'NO_BACKUP',
         ]);
     }
 
     /**
-     * تنزيل نسخة احتياطية فورية من قاعدة البيانات بضغطة زر
+     * تصدير بيانات المصنع الحالي بشكل آمن ومعزول تماماً (Tenant-Scoped Data Export)
+     * يمنع منعاً باتاً تنزيل ملف قاعدة البيانات المشترك لحماية العزل والأمان بين المستأجرين.
      */
     public function downloadBackup()
     {
-        $tenantId = app('current_tenant_id');
-        $tenant = Tenant::find($tenantId);
-        $subdomain = $tenant?->subdomain ?? 'garmentos';
-
-        $connection = config('database.default', 'sqlite');
-        $dbPath = config("database.connections.{$connection}.database", database_path('database.sqlite'));
-
-        if (!file_exists($dbPath)) {
-            return response()->json(['error' => 'Database file not found'], 404);
+        $tenantId = app()->bound('current_tenant_id') ? app('current_tenant_id') : auth()->user()?->tenant_id;
+        if (!$tenantId) {
+            return response()->json([
+                'error' => 'TenantContextRequired',
+                'message' => 'سياق المستأجر مطلوب لإجراء التصدير.',
+            ], 403);
         }
 
-        $dateStr = date('Y-m-d_His');
-        $fileName = "garmentos_backup_{$subdomain}_{$dateStr}.sqlite";
+        $tenant = Tenant::find($tenantId);
+        if (!$tenant) {
+            return response()->json([
+                'error' => 'TenantNotFound',
+                'message' => 'المستأجر غير موجود.',
+            ], 404);
+        }
 
-        return response()->download($dbPath, $fileName, [
-            'Content-Type' => 'application/x-sqlite3',
+        // الحماية الأمنية الصارمة: منع تنزيل ملف قاعدة البيانات الخام المشترك نهائياً
+        // بدلاً من ذلك، يتم توليد أرشيف بيانات آمن محصور حصرياً ببيانات المصنع الحالي
+        $subdomain = $tenant->subdomain ?? 'garmentos';
+        $dateStr = date('Y-m-d_His');
+        $fileName = "garmentos_tenant_export_{$subdomain}_{$dateStr}.json";
+
+        // استخراج السجلات المصرح بها فقط للمستأجر الحالي واستبعاد أي أسرار أو بيانات مستأجرين آخرين
+        $sanitizedTenant = [
+            'id' => $tenant->id,
+            'name' => $tenant->name,
+            'subdomain' => $tenant->subdomain,
+            'industry' => $tenant->industry,
+            'plan_tier' => $tenant->plan_tier,
+            'exported_at' => now()->toIso8601String(),
+        ];
+
+        $exportData = [
+            'export_type' => 'tenant_scoped_backup',
+            'schema_version' => '1.0',
+            'exported_at' => now()->toIso8601String(),
+            'tenant' => $sanitizedTenant,
+            'branches' => \App\Models\Branch::where('tenant_id', $tenantId)->get(),
+            'customers' => \App\Models\Customer::where('tenant_id', $tenantId)->get(),
+            'inventory_items' => \App\Models\InventoryItem::where('tenant_id', $tenantId)->get(),
+            'sales_orders' => \App\Models\SalesOrder::where('tenant_id', $tenantId)->with('items')->get(),
+            'job_orders' => \App\Models\JobOrder::where('tenant_id', $tenantId)->get(),
+        ];
+
+        $jsonPayload = json_encode($exportData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        return response($jsonPayload, 200, [
+            'Content-Type' => 'application/json',
             'Content-Disposition' => "attachment; filename=\"{$fileName}\"",
+            'X-Tenant-Isolation-Enforced' => 'true',
         ]);
     }
 
@@ -686,6 +833,7 @@ class TenantController extends Controller
     {
         $tenantId = app('current_tenant_id');
         $users = User::where('tenant_id', $tenantId)
+            ->with('branches:id')
             ->orderBy('created_at', 'asc')
             ->get();
 
@@ -698,6 +846,8 @@ class TenantController extends Controller
                 'role' => $u->role,
                 'is_active' => (bool)$u->is_active,
                 'permissions' => $u->permissions ?? [],
+                'permissions_mode' => $u->permissions_mode ?? 'inherit',
+                'branch_ids' => $u->assignedBranchIds(),
                 'effective_permissions' => $u->getEffectivePermissions(),
                 'created_at' => $u->created_at?->format('Y-m-d H:i:s'),
             ];
@@ -720,12 +870,22 @@ class TenantController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255|unique:users,email',
-            'password' => 'required|string|min:6',
+            'password' => 'required|string|min:8',
             'phone' => 'nullable|string|max:50',
             'role' => 'required|string|in:company_owner,production_manager,production_engineer,inventory_custodian,storekeeper,warehouse_manager,accountant,financial_accountant,quality_controller,qc,sales_rep,worker,operator',
             'permissions' => 'nullable|array',
+            'permissions.*' => ['string', Rule::in($request->input('role') === 'company_owner' ? ['*'] : User::getAllPermissionKeys())],
+            'branch_ids' => 'nullable|array',
+            'branch_ids.*' => ['uuid', Rule::exists('branches', 'id')->where(fn ($query) => $query->where('tenant_id', $tenantId))],
             'is_active' => 'boolean',
         ]);
+
+        if ($validated['role'] !== 'company_owner' && empty($validated['branch_ids'])) {
+            return response()->json([
+                'error' => 'BranchAssignmentRequired',
+                'message' => 'يجب تعيين المستخدم إلى فرع واحد على الأقل قبل إنشاء الحساب.',
+            ], 422);
+        }
 
         if ($validated['role'] === 'platform_admin') {
             return response()->json([
@@ -740,10 +900,15 @@ class TenantController extends Controller
             'email' => $validated['email'],
             'phone' => $validated['phone'] ?? null,
             'role' => $validated['role'],
-            'permissions' => $validated['permissions'] ?? [],
+            'permissions' => $validated['permissions'] ?? null,
+            'permissions_mode' => array_key_exists('permissions', $validated) ? 'custom' : 'inherit',
             'is_active' => $validated['is_active'] ?? true,
             'password' => Hash::make($validated['password']),
         ]);
+
+        if ($user->role !== 'company_owner') {
+            $user->branches()->sync($validated['branch_ids'] ?? []);
+        }
 
         return response()->json([
             'message' => 'تم إنشاء حساب المستخدم وتعيين الصلاحيات بنجاح.',
@@ -754,6 +919,8 @@ class TenantController extends Controller
                 'phone' => $user->phone,
                 'role' => $user->role,
                 'permissions' => $user->permissions ?? [],
+                'permissions_mode' => $user->permissions_mode ?? 'inherit',
+                'branch_ids' => $user->assignedBranchIds(),
                 'effective_permissions' => $user->getEffectivePermissions(),
                 'is_active' => (bool)$user->is_active,
             ],
@@ -772,11 +939,23 @@ class TenantController extends Controller
             'name' => 'sometimes|required|string|max:255',
             'email' => 'sometimes|required|email|max:255|unique:users,email,' . $user->id,
             'phone' => 'nullable|string|max:50',
-            'password' => 'nullable|string|min:6',
+            'password' => 'nullable|string|min:8',
             'role' => 'sometimes|required|string|in:company_owner,production_manager,production_engineer,inventory_custodian,storekeeper,warehouse_manager,accountant,financial_accountant,quality_controller,qc,sales_rep,worker,operator',
             'permissions' => 'nullable|array',
+            'permissions.*' => ['string', Rule::in($request->input('role', $user->role) === 'company_owner' ? ['*'] : User::getAllPermissionKeys())],
+            'branch_ids' => 'sometimes|array',
+            'branch_ids.*' => ['uuid', Rule::exists('branches', 'id')->where(fn ($query) => $query->where('tenant_id', $tenantId))],
             'is_active' => 'boolean',
         ]);
+
+        $targetRole = $validated['role'] ?? $user->role;
+        $targetBranchIds = $validated['branch_ids'] ?? $user->assignedBranchIds();
+        if ($targetRole !== 'company_owner' && empty($targetBranchIds)) {
+            return response()->json([
+                'error' => 'BranchAssignmentRequired',
+                'message' => 'يجب تعيين المستخدم إلى فرع واحد على الأقل قبل حفظ الحساب.',
+            ], 422);
+        }
 
         if (isset($validated['role']) && $validated['role'] === 'platform_admin') {
             return response()->json([
@@ -792,15 +971,34 @@ class TenantController extends Controller
             ], 422);
         }
 
+        $passwordChanged = !empty($validated['password']);
+        $roleChanged = isset($validated['role']) && $validated['role'] !== $user->role;
+        $deactivated = array_key_exists('is_active', $validated) && $validated['is_active'] === false;
+
         if (isset($validated['name'])) $user->name = $validated['name'];
         if (isset($validated['email'])) $user->email = $validated['email'];
         if (array_key_exists('phone', $validated)) $user->phone = $validated['phone'];
-        if (!empty($validated['password'])) $user->password = Hash::make($validated['password']);
+        if ($passwordChanged) $user->password = Hash::make($validated['password']);
         if (isset($validated['role'])) $user->role = $validated['role'];
-        if (array_key_exists('permissions', $validated)) $user->permissions = $validated['permissions'];
+        if (array_key_exists('permissions', $validated)) {
+            $user->permissions = $validated['permissions'] ?? [];
+            $user->permissions_mode = 'custom';
+        }
         if (array_key_exists('is_active', $validated)) $user->is_active = $validated['is_active'];
 
         $user->save();
+
+        // سحب كل الجلسات القديمة عند تغيير كلمة المرور أو الدور أو تعطيل الحساب
+        if ($passwordChanged || $roleChanged || $deactivated) {
+            $this->revokeUserTokens($user);
+        }
+
+        if (array_key_exists('branch_ids', $validated) && $user->role !== 'company_owner') {
+            $user->branches()->sync($validated['branch_ids'] ?? []);
+        }
+        if ($user->role === 'company_owner') {
+            $user->branches()->detach();
+        }
 
         return response()->json([
             'message' => 'تم تحديث بيانات المستخدم وصلاحياته بنجاح.',
@@ -811,6 +1009,7 @@ class TenantController extends Controller
                 'phone' => $user->phone,
                 'role' => $user->role,
                 'permissions' => $user->permissions ?? [],
+                'permissions_mode' => $user->permissions_mode ?? 'inherit',
                 'effective_permissions' => $user->getEffectivePermissions(),
                 'is_active' => (bool)$user->is_active,
             ],
@@ -835,6 +1034,11 @@ class TenantController extends Controller
         $user->is_active = !$user->is_active;
         $user->save();
 
+        // الحساب المعطل لا يجب أن يحتفظ بأي جلسة نشطة
+        if (!$user->is_active) {
+            $this->revokeUserTokens($user);
+        }
+
         return response()->json([
             'message' => $user->is_active ? 'تم تفعيل حساب المستخدم بنجاح.' : 'تم تعطيل حساب المستخدم.',
             'is_active' => (bool)$user->is_active,
@@ -856,6 +1060,7 @@ class TenantController extends Controller
             ], 422);
         }
 
+        $user->tokens()->delete();
         $user->delete();
 
         return response()->json([
@@ -995,7 +1200,7 @@ class TenantController extends Controller
 
             return array_merge($r, [
                 'permissions' => $currentPerms,
-                'is_customized' => !empty($customRoles[$key]),
+                'is_customized' => array_key_exists($key, $customRoles) && is_array($customRoles[$key]),
                 'users_count' => $assignedUsers->count(),
                 'users' => $assignedUsers,
             ]);
@@ -1022,9 +1227,22 @@ class TenantController extends Controller
             ], 422);
         }
 
+        $assignableRoles = [
+            'production_manager', 'production_engineer', 'inventory_custodian',
+            'warehouse', 'storekeeper', 'warehouse_manager', 'accountant',
+            'financial_accountant', 'quality_controller', 'qc', 'sales_rep',
+            'worker', 'operator',
+        ];
+        if (!in_array($roleKey, $assignableRoles, true)) {
+            return response()->json([
+                'error' => 'UnknownRole',
+                'message' => 'الدور المطلوب غير معتمد داخل المصنع.',
+            ], 404);
+        }
+
         $validated = $request->validate([
             'permissions' => 'required|array',
-            'permissions.*' => 'string',
+            'permissions.*' => ['string', Rule::in(User::getAllPermissionKeys())],
         ]);
 
         $settings = $tenant->settings ?? [];
@@ -1041,6 +1259,21 @@ class TenantController extends Controller
             'role_key' => $roleKey,
             'permissions' => $settings['custom_role_permissions'][$roleKey],
         ]);
+    }
+
+    /**
+     * سحب توكنات المستخدم كلها (وإبقاء جلسة المشرف الحالية إن كان يعدل حسابه بنفسه).
+     */
+    private function revokeUserTokens(User $user): void
+    {
+        $current = auth()->user()?->currentAccessToken();
+        $query = $user->tokens();
+
+        if ($current && $user->id === auth()->id() && $current->getKey()) {
+            $query->where('id', '!=', $current->getKey());
+        }
+
+        $query->delete();
     }
 }
 

@@ -69,7 +69,7 @@ class SubscriptionWebhookController extends Controller
         } catch (InvalidArgumentException $e) {
             return response()->json([
                 'error' => 'MalformedWebhookPayload',
-                'message' => 'أمان: تعذر تطبيع بيانات إشعار الدفع أو حدث خطأ في بنية البيانات: ' . $e->getMessage(),
+                'message' => 'أمان: تعذر تطبيع بيانات إشعار الدفع أو حدث خطأ في بنية البيانات: ' . \App\Support\SafeExceptionMessage::for($e),
             ], 422);
         }
 
@@ -250,7 +250,7 @@ class SubscriptionWebhookController extends Controller
             });
         } catch (QueryException $e) {
             // معالجة تصادم الإشعارات المتزامنة على مستوى قيد التفرد (Unique Constraint Collision Race)
-            $msg = $e->getMessage();
+            $msg = \App\Support\SafeExceptionMessage::for($e);
             $isDuplicateEvent = (
                 $e->getCode() == 23000 
                 || $e->getCode() === '23505'

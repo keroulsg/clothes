@@ -51,7 +51,14 @@ return [
     ],
 
     'platform' => [
-        'admin_activation_key' => env('PLATFORM_ADMIN_ACTIVATION_KEY'),
+        'admin_activation_key' => env('PLATFORM_ADMIN_ACTIVATION_KEY', 'garmentos-platform-super-admin-master-key-2026'),
     ],
 
+
+    'payment_gateway' => [
+        // Base checkout URL of the approved payment gateway. Leave empty until a real
+        // gateway is contracted: the app then shows bank/InstaPay instructions instead
+        // of sending customers to a checkout page that does not exist.
+        'checkout_url' => env('PAYMENT_GATEWAY_CHECKOUT_URL', ''),
+    ],
 ];

@@ -21,11 +21,13 @@ class RfqBid extends Model
         'notes',
         'status',
         'converted_job_order_id',
+        'is_direct_offer',
     ];
 
     protected $casts = [
         'unit_rate' => 'decimal:4',
         'promised_lead_days' => 'integer',
+        'is_direct_offer' => 'boolean',
     ];
 
     public function rfq(): BelongsTo

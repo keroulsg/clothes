@@ -28,6 +28,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Button } from '../ui/Button';
+import { SmartNotificationCenter } from '../notifications/SmartNotificationCenter';
 import type { Language, Direction } from '../../types';
 
 interface NavItem {
@@ -67,6 +68,10 @@ interface AppLayoutProps {
   onOpenLoginModal?: () => void;
   onSwitchToPublic?: () => void;
   onSwitchToAdmin?: () => void;
+  isDataLoading?: boolean;
+  inventoryItems?: any[];
+  productionOrders?: any[];
+  tenantProfile?: any;
 }
 
 export const AppLayout: React.FC<AppLayoutProps> = ({
@@ -89,6 +94,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   onOpenLoginModal,
   onSwitchToPublic,
   onSwitchToAdmin,
+  isDataLoading = false,
+  inventoryItems = [],
+  productionOrders = [],
+  tenantProfile,
 }) => {
   const dir: Direction = lang === 'ar' ? 'rtl' : 'ltr';
   const isAr = lang === 'ar';
@@ -308,158 +317,198 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   return (
     <div
       dir={dir}
-      className="h-screen max-h-screen w-full max-w-full overflow-hidden bg-slate-50 dark:bg-[#000000] text-slate-900 dark:text-slate-100 flex flex-col antialiased selection:bg-[var(--brand-primary)] selection:text-white transition-colors duration-200"
+      className="h-screen max-h-screen w-full max-w-full overflow-hidden bg-slate-50 dark:bg-[var(--bg-app)] text-slate-900 dark:text-slate-100 flex flex-col antialiased selection:bg-[var(--brand-primary)] selection:text-white transition-colors duration-200 relative"
     >
+      {/* Discreet, ultra-thin top sync indicator (0px layout impact, non-blocking) */}
+      {isDataLoading && (
+        <div className="fixed top-0 inset-x-0 h-[2.5px] bg-indigo-500/10 z-[100] pointer-events-none overflow-hidden">
+          <div className="h-full bg-gradient-to-r from-transparent via-indigo-500 to-transparent w-full animate-pulse" />
+        </div>
+      )}
+
+      {/* Platform Admin ERP Showcase Demo Mode Top Banner */}
+      {userRole === 'platform_admin' && (
+        <div className="bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-900 text-white px-3 sm:px-6 py-2 text-xs font-bold flex flex-wrap items-center justify-between border-b border-indigo-500/30 z-50 shrink-0 gap-2 shadow-inner">
+          <div className="flex items-center gap-2">
+            <div className="w-5 h-5 rounded-lg bg-indigo-500/30 border border-indigo-400/40 flex items-center justify-center text-indigo-300">
+              <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
+            </div>
+            <span>
+              {isAr
+                ? 'وضع العرض التوضيحي المباشر للمصنع (ERP Showcase Demo) — استعراض حر لكافة الشاشات والعمليات'
+                : 'Platform Super Admin ERP Showcase Demo — Live Navigation & Operations for Clients'}
+            </span>
+          </div>
+          {onSwitchToAdmin && (
+            <button
+              onClick={onSwitchToAdmin}
+              className="px-3 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black transition-all flex items-center gap-1.5 cursor-pointer shadow-md shadow-indigo-600/30 border border-indigo-400/30 active:scale-95"
+            >
+              <Shield className="w-3.5 h-3.5" />
+              <span>{isAr ? 'العودة للوحة تحكم المنصة (Admin)' : 'Return to Admin Dashboard'}</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* ───── Top Navbar: Masterpiece Nano-Glass Floating Bar ───── */}
-      <header className="h-16 shrink-0 z-40 px-3 sm:px-6 flex items-center justify-between glass-panel border-b border-white/60 dark:border-white/10 max-w-full overflow-hidden">
+      <header className="h-16 shrink-0 relative z-50 px-3 sm:px-6 flex items-center justify-between bg-white/80 dark:bg-[#0a0d14]/85 backdrop-blur-xl border-b border-slate-200/70 dark:border-white/10 max-w-full overflow-visible shadow-xs">
         {/* Left: Jewel Logo + Live Nano-Pill */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
           {/* Mobile Menu Button */}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden h-10 w-10 rounded-2xl glass-panel text-slate-700 dark:text-slate-300 hover:shadow-lg transition-all duration-200 flex items-center justify-center cursor-pointer shrink-0"
+            className="md:hidden h-9 w-9 rounded-xl text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center cursor-pointer shrink-0"
             aria-label="Toggle navigation"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
 
           {/* Gleaming Jewel Brand Logo */}
-          <div className="flex items-center gap-3 group cursor-default">
-            <div className="relative flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-[#9E2A3B] via-[#7F1625] to-[#450a0a] text-white shadow-[0_4px_20px_rgba(127,22,37,0.45)] ring-2 ring-white/60 dark:ring-white/15 shrink-0 transition-all duration-300 group-hover:scale-110 group-hover:shadow-[0_6px_28px_rgba(127,22,37,0.65)]">
-              <span className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/40 to-transparent rounded-t-2xl pointer-events-none" />
-              <Scissors className="w-5 h-5 -rotate-45 relative z-10 drop-shadow-md" />
+          <div className="flex items-center gap-2.5 group cursor-default">
+            <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#9E2A3B] via-[#7F1625] to-[#450a0a] text-white shadow-md shadow-[#7F1625]/30 shrink-0 transition-transform group-hover:scale-105">
+              <Scissors className="w-4 h-4 -rotate-45 relative z-10" />
             </div>
-            <div className="flex items-center gap-2">
-              <span className="font-black text-lg bg-gradient-to-r from-slate-950 via-slate-800 to-slate-900 dark:from-white dark:via-slate-100 dark:to-slate-300 bg-clip-text text-transparent font-sans tracking-tight drop-shadow-xs">
+            <div className="flex items-center gap-1.5">
+              <span className="font-black text-base sm:text-lg bg-gradient-to-r from-slate-950 via-slate-800 to-slate-900 dark:from-white dark:via-slate-100 dark:to-slate-300 bg-clip-text text-transparent font-sans tracking-tight">
                 GarmentOS
               </span>
-              <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-rose-600 text-white shadow-[0_2px_8px_rgba(244,63,94,0.4)] hidden sm:inline-flex items-center gap-1 font-mono tracking-wider">
+              <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-gradient-to-r from-amber-500 to-rose-600 text-white shadow-2xs hidden sm:inline-flex items-center gap-0.5 font-mono">
                 <Sparkles className="w-2.5 h-2.5" />
-                CORE PRO
+                PRO
               </span>
             </div>
           </div>
 
           {/* Futuristic Factory Beacon Nano-Pill */}
           <div
-            className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full glass-panel border border-emerald-500/30 dark:border-emerald-500/20 shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-default"
+            className="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-xl bg-slate-100/70 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/50 transition-colors cursor-default"
             title={`${tenantName} • ${tenantCode} • ${branchName}`}
           >
             <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-80" />
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500 shadow-[0_0_8px_#10b981]" />
             </span>
-            <span className="font-extrabold text-xs text-slate-800 dark:text-slate-100 truncate max-w-[150px] lg:max-w-[200px]">
+            <span className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate max-w-[130px] lg:max-w-[180px]">
               {tenantName}
             </span>
           </div>
         </div>
 
         {/* Center: Cyber Glass Floating Search Capsule */}
-        <div className="hidden lg:flex items-center relative max-w-sm w-full mx-6">
-          <Search className="w-4 h-4 text-slate-400 absolute right-3.5 rtl:right-3.5 rtl:left-auto ltr:left-3.5 ltr:right-auto pointer-events-none transition-colors" />
+        <div className="hidden lg:flex items-center relative max-w-xs w-full mx-4">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute start-3 pointer-events-none" />
           <input
             id="navbar-quick-search"
             type="text"
-            placeholder={isAr ? 'بحث فوري في النظام (Ctrl+K)...' : 'Instant search (Ctrl+K)...'}
-            className="w-full glass-panel focus:bg-white dark:focus:bg-slate-900 border border-slate-200/80 dark:border-white/10 focus:border-[var(--brand-primary)] rounded-full text-xs py-2.5 pr-10 pl-14 rtl:pr-10 rtl:pl-14 ltr:pl-10 ltr:pr-14 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-4 focus:ring-[var(--brand-primary)]/15 shadow-2xs hover:shadow-md focus:shadow-[0_8px_25px_rgba(127,22,37,0.18)] transition-all duration-300"
+            placeholder={isAr ? 'بحث سريع... (Ctrl+K)' : 'Quick search... (Ctrl+K)'}
+            className="w-full bg-slate-100/70 hover:bg-slate-100 focus:bg-white dark:bg-slate-800/50 dark:hover:bg-slate-800/80 dark:focus:bg-slate-900 border border-slate-200/70 dark:border-slate-700/60 focus:border-indigo-500 rounded-xl text-xs py-1.5 ps-8 pe-12 text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all"
           />
-          <kbd className="absolute left-3 rtl:left-3 rtl:right-auto ltr:right-3 ltr:left-auto hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-bold text-slate-500 bg-white/90 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-md shadow-2xs pointer-events-none">
+          <kbd className="absolute end-2.5 hidden sm:inline-flex items-center px-1.5 py-0.5 text-[9px] font-mono font-medium text-slate-400 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded shadow-2xs pointer-events-none">
             Ctrl+K
           </kbd>
         </div>
 
-        {/* Right: Gemstone Action Controls */}
-        <div className="flex items-center gap-2">
-          {/* Super Admin Jewel Pod */}
+        {/* Right: Sleek Action Dock Controls */}
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Super Admin Quick Icon */}
           {userRole === 'platform_admin' && onSwitchToAdmin && (
             <button
               onClick={onSwitchToAdmin}
-              className="h-10 px-3 rounded-2xl glass-panel text-[var(--brand-primary)] dark:text-[#F87171] border border-[var(--brand-border)] hover:shadow-[0_4px_20px_rgba(127,22,37,0.3)] hover:-translate-y-0.5 transition-all duration-200 flex items-center gap-1.5 cursor-pointer font-bold text-xs"
-              title={isAr ? 'إدارة المنصة' : 'Admin'}
+              className="h-9 px-2.5 rounded-xl text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50/80 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200/60 dark:border-indigo-800/50 shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
+              title={isAr ? 'إدارة المنصة (Super Admin)' : 'Platform Admin'}
             >
-              <Shield className="w-4 h-4" />
+              <Shield className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
               <span className="hidden sm:inline">Admin</span>
             </button>
           )}
 
-          {/* Luminous Storefront Gem Pod */}
+          {/* Luminous Storefront Quick Icon */}
           <button
             onClick={() => {
-              const targetSlug = tenantSlug || tenantCode || 'msnaa-aldlta-llmlabs-algahz-429';
+              const targetSlug = tenantSlug || tenantCode || 'alisa';
               window.open(`#/store/${targetSlug}`, '_blank');
             }}
-            className="h-10 flex items-center gap-2 px-3.5 rounded-2xl bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 shadow-[0_4px_16px_rgba(16,185,129,0.2)] hover:shadow-[0_6px_25px_rgba(16,185,129,0.45)] hover:-translate-y-1 hover:scale-105 transition-all duration-200 text-xs font-bold cursor-pointer"
-            title={isAr ? `متجر المصنع (${tenantName})` : `Visit Storefront`}
+            className="relative h-9 px-2.5 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50/80 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200/60 dark:border-emerald-800/50 shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
+            title={isAr ? `معاينة حية لمتجر المصنع (${tenantName})` : `Visit Storefront`}
           >
             <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-80" />
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500 shadow-[0_0_8px_#10b981]" />
             </span>
-            <Globe className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span className="hidden sm:inline">{isAr ? 'متجر المصنع' : 'Store'}</span>
+            <Store className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <span className="hidden sm:inline">{isAr ? 'المتجر' : 'Store'}</span>
           </button>
 
-          {/* Theme Orb */}
+          {/* Smart In-App Real-Time Notification Center */}
+          <SmartNotificationCenter
+            isAr={isAr}
+            inventoryItems={inventoryItems}
+            productionOrders={productionOrders}
+            tenantProfile={tenantProfile}
+            onTabChange={onTabChange}
+          />
+
+          {/* Theme Orb Switcher */}
           {onToggleTheme && (
             <button
               onClick={onToggleTheme}
-              className="h-10 w-10 rounded-2xl glass-panel text-slate-600 dark:text-slate-300 hover:shadow-lg hover:-translate-y-1 transition-all duration-200 flex items-center justify-center cursor-pointer"
+              className="h-9 w-9 rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-all flex items-center justify-center cursor-pointer"
               title={isDark ? (isAr ? 'الوضع المضيء' : 'Light Mode') : (isAr ? 'الوضع الداكن' : 'Dark Mode')}
-              aria-label="Toggle theme"
+              aria-label={isDark ? (isAr ? "تفعيل الوضع الفاتح" : "Switch to light mode") : (isAr ? "تفعيل الوضع الداكن" : "Switch to dark mode")}
+              aria-pressed={isDark}
             >
-              {isDark ? <Sun className="w-4 h-4 text-amber-400 animate-spin-slow" /> : <Moon className="w-4 h-4 text-slate-600" />}
+              {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
             </button>
           )}
 
-          {/* Language Gem Pod */}
+          {/* Language Switcher */}
           <button
             onClick={onToggleLang}
-            className="h-10 w-10 sm:w-auto sm:px-3 rounded-2xl glass-panel text-slate-700 dark:text-slate-300 hover:shadow-lg hover:-translate-y-1 transition-all duration-200 text-xs flex items-center justify-center gap-1.5 font-bold cursor-pointer"
+            className="h-9 px-2 rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-all flex items-center justify-center gap-1 text-xs font-bold cursor-pointer"
             title={isAr ? 'Switch to English' : 'التحويل للعربية'}
           >
-            <Globe className="w-4 h-4 text-slate-400" />
-            <span className="hidden sm:inline text-[11px] font-mono">{isAr ? 'EN' : 'عربي'}</span>
+            <Globe className="w-3.5 h-3.5 text-slate-400" />
+            <span className="text-[11px] font-mono">{isAr ? 'EN' : 'عربي'}</span>
           </button>
 
-          {/* User Royal Avatar Gem Pod */}
+          {/* User Profile Avatar */}
           {isAuthenticated ? (
-            <div className="relative ms-1">
+            <div className="relative ms-0.5">
               <button
                 onClick={() => setUserMenuOpen(prev => !prev)}
-                className="relative flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-[#9E2A3B] to-[#7F1625] text-white text-xs font-black shadow-[0_4px_16px_rgba(127,22,37,0.35)] ring-2 ring-white/70 dark:ring-white/20 hover:scale-110 hover:-translate-y-1 hover:shadow-[0_8px_25px_rgba(127,22,37,0.55)] transition-all duration-200 cursor-pointer focus:outline-none"
+                className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-950 text-xs font-bold shadow-xs hover:scale-105 transition-transform cursor-pointer focus:outline-none"
                 aria-expanded={userMenuOpen}
                 title={userName}
               >
-                <span className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/40 to-transparent rounded-t-2xl pointer-events-none" />
-                <span className="relative z-10">{userName.charAt(0) || (isAr ? 'م' : 'O')}</span>
+                <span>{userName.charAt(0) || (isAr ? 'م' : 'U')}</span>
               </button>
 
               {/* User Dropdown Menu */}
               {userMenuOpen && (
                 <>
                   <div
-                    className="fixed inset-0 z-30"
+                    className="fixed inset-0 z-40"
                     onClick={() => setUserMenuOpen(false)}
                   />
-                  <div className="absolute left-0 rtl:left-0 rtl:right-auto ltr:right-0 ltr:left-auto mt-2 w-64 rounded-3xl glass-panel shadow-2xl py-3 z-40 animate-in fade-in zoom-in-95 duration-150 border border-white/60 dark:border-white/10">
-                    <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-800">
-                      <div className="text-xs font-extrabold text-slate-900 dark:text-white">{userName}</div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                  <div className="absolute left-0 rtl:left-0 rtl:right-auto ltr:right-0 ltr:left-auto mt-2 w-60 rounded-2xl bg-white dark:bg-[#0c0d12] backdrop-blur-2xl border border-slate-200/90 dark:border-white/10 shadow-2xl py-2 z-50 animate-in fade-in zoom-in-95 duration-150">
+                    <div className="px-3.5 py-2 border-b border-slate-100 dark:border-slate-800">
+                      <div className="text-xs font-bold text-slate-900 dark:text-white">{userName}</div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                         {tenantName} • {branchName}
                       </div>
                     </div>
 
-                    <div className="py-1.5 px-2">
+                    <div className="py-1 px-1.5 space-y-0.5">
                       {onSwitchToPublic && (
                         <button
                           onClick={() => {
                             setUserMenuOpen(false);
                             onSwitchToPublic();
                           }}
-                          className="w-full text-start px-3 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800 flex items-center gap-2.5 cursor-pointer transition-colors"
+                          className="w-full text-start px-2.5 py-1.5 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer transition-colors"
                         >
-                          <Globe className="w-4 h-4 text-slate-400" />
+                          <Globe className="w-3.5 h-3.5 text-slate-400" />
                           <span>{isAr ? 'الموقع التسويقي العام' : 'Public Marketing Site'}</span>
                         </button>
                       )}
@@ -469,23 +518,23 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                           setUserMenuOpen(false);
                           onOpenNewCompanyModal();
                         }}
-                        className="w-full text-start px-3 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800 flex items-center gap-2.5 cursor-pointer transition-colors"
+                        className="w-full text-start px-2.5 py-1.5 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer transition-colors"
                       >
-                        <Building2 className="w-4 h-4 text-slate-400" />
+                        <Building2 className="w-3.5 h-3.5 text-slate-400" />
                         <span>{isAr ? 'تسجيل مصنع جديد' : 'Register New Factory'}</span>
                       </button>
                     </div>
 
                     {onLogout && (
-                      <div className="pt-1.5 px-2 border-t border-slate-100 dark:border-slate-800">
+                      <div className="pt-1 px-1.5 border-t border-slate-100 dark:border-slate-800">
                         <button
                           onClick={() => {
                             setUserMenuOpen(false);
                             setIsLogoutModalOpen(true);
                           }}
-                          className="w-full text-start px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-2.5 cursor-pointer transition-colors"
+                          className="w-full text-start px-2.5 py-1.5 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-2 cursor-pointer transition-colors"
                         >
-                          <LogOut className="w-4 h-4 text-rose-500" />
+                          <LogOut className="w-3.5 h-3.5 text-rose-500" />
                           <span>{isAr ? 'تسجيل الخروج' : 'Sign Out'}</span>
                         </button>
                       </div>
@@ -500,7 +549,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 variant="primary"
                 size="sm"
                 onClick={onOpenLoginModal}
-                className="btn-brand-primary text-xs font-bold rounded-2xl px-4 shadow-[0_4px_16px_rgba(127,22,37,0.35)] hover:shadow-[0_6px_25px_rgba(127,22,37,0.55)]"
+                className="btn-brand-primary text-xs font-bold rounded-xl px-3"
                 icon={<LogIn className="w-4 h-4" />}
               >
                 <span>{isAr ? 'تسجيل الدخول' : 'Sign In'}</span>
@@ -535,13 +584,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               </div>
 
               {/* Mobile Navigation */}
-              <nav className="space-y-4">
+              <nav className="space-y-3">
                 {navGroups.map((group, gi) => (
                   <div key={gi}>
-                    <div className="text-[10px] font-black text-slate-400 dark:text-slate-500 px-2 uppercase mb-1.5 tracking-wider font-mono">
-                      {group.groupCode} // {group.groupTitle}
+                    <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 px-2 uppercase mb-1 tracking-wider">
+                      {group.groupTitle}
                     </div>
-                    <div className="space-y-1">
+                    <div className="space-y-0.5">
                       {group.items.map((item) => {
                         const isActive = activeTab === item.id;
                         return (
@@ -549,20 +598,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                             key={item.id}
                             disabled={item.disabled}
                             onClick={() => handleSelectTab(item.id)}
-                            className={`w-full flex items-center justify-between p-2 rounded-2xl text-xs font-semibold transition-all cursor-pointer ${
+                            className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                               item.disabled
-                                ? 'opacity-40 cursor-not-allowed'
+                                ? 'opacity-30 cursor-not-allowed'
                                 : isActive
-                                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-md border border-slate-200 dark:border-slate-700'
-                                : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800'
+                                ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/50 shadow-2xs'
+                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/60'
                             }`}
                           >
                             <div className="flex items-center gap-2.5">
                               <div
-                                className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                                className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
                                   isActive
-                                    ? `${item.colorGradient} text-white shadow-md`
-                                    : item.colorBg
+                                    ? 'text-indigo-600 dark:text-indigo-400'
+                                    : 'text-slate-400'
                                 }`}
                               >
                                 {item.icon}
@@ -570,7 +619,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                               <span>{item.label}</span>
                             </div>
                             {item.badge && (
-                              <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                                 {item.badge}
                               </span>
                             )}
@@ -603,26 +652,26 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
       {/* ───── Main Workspace Body ───── */}
       <div className="flex-1 flex min-w-0 w-full max-w-full overflow-hidden">
-        {/* ───── CoreUI Pro Nano-Glass Sidebar ───── */}
+        {/* ───── Sleek Minimal Modern Sidebar ───── */}
         <aside
-          className={`glass-panel dark:bg-[#070102]/95 border-e border-white/60 dark:border-[#2d080e] p-2.5 hidden md:flex flex-col justify-between shrink-0 overflow-y-auto transition-all duration-300 ease-out shadow-[4px_0_30px_-5px_rgba(0,0,0,0.04)] ${
-            sidebarCollapsed ? 'w-[78px]' : 'w-64'
+          className={`bg-white/80 dark:bg-[#0c0f17]/90 backdrop-blur-xl border-e border-slate-200/70 dark:border-white/10 p-2 hidden md:flex flex-col justify-between shrink-0 overflow-y-auto transition-all duration-300 ease-out shadow-xs ${
+            sidebarCollapsed ? 'w-[68px]' : 'w-60'
           }`}
         >
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {/* Collapse Toggle Switcher Header */}
-            <div className={`flex items-center ${sidebarCollapsed ? 'justify-center' : 'justify-between px-2'} pb-2 border-b border-slate-200/50 dark:border-slate-800/60`}>
+            <div className={`flex items-center ${sidebarCollapsed ? 'justify-center' : 'justify-between px-2'} pb-2 border-b border-slate-100 dark:border-slate-800/60`}>
               {!sidebarCollapsed && (
                 <div className="flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--brand-primary)]" />
-                  <span className="text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest font-mono">
+                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest font-mono">
                     {isAr ? 'لوحة التحكم' : 'NAVIGATION'}
                   </span>
                 </div>
               )}
               <button
                 onClick={handleToggleSidebar}
-                className="h-8 w-8 rounded-xl glass-panel text-slate-500 hover:text-slate-900 dark:hover:text-white shadow-2xs hover:shadow-lg hover:-translate-y-0.5 hover:scale-105 transition-all duration-200 flex items-center justify-center cursor-pointer"
+                className="h-7 w-7 rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center cursor-pointer"
                 title={sidebarCollapsed ? (isAr ? 'توسيع القائمة' : 'Expand Sidebar') : (isAr ? 'طي القائمة' : 'Collapse Sidebar')}
               >
                 {sidebarCollapsed ? (
@@ -633,22 +682,21 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               </button>
             </div>
 
-            {/* CoreUI Navigation Sections & Jewel-Grade Cards */}
-            <nav className="space-y-3.5">
+            {/* Navigation Sections */}
+            <nav className="space-y-2">
               {navGroups.map((group, gi) => (
-                <div key={gi} className="space-y-1">
+                <div key={gi} className="space-y-0.5">
                   {!sidebarCollapsed ? (
-                    <div className="flex items-center gap-2 px-2 pt-1 pb-0.5">
-                      <span className="text-[10px] font-black text-slate-400 dark:text-slate-500 tracking-wider font-mono">
-                        {group.groupCode} // {group.groupTitle}
+                    <div className="px-2 pt-2 pb-0.5">
+                      <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                        {group.groupTitle}
                       </span>
-                      <div className="flex-1 h-px bg-gradient-to-r from-slate-200/80 dark:from-slate-800 to-transparent" />
                     </div>
                   ) : (
-                    <div className="w-6 mx-auto my-2 border-t border-slate-200/60 dark:border-slate-800" />
+                    <div className="w-4 mx-auto my-1.5 border-t border-slate-200/60 dark:border-slate-800" />
                   )}
 
-                  <div className="space-y-1">
+                  <div className="space-y-0.5">
                     {group.items.map((item) => {
                       const isActive = activeTab === item.id;
                       return (
@@ -657,41 +705,38 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                           disabled={item.disabled}
                           onClick={() => !item.disabled && onTabChange(item.id)}
                           title={sidebarCollapsed ? item.label : undefined}
-                          className={`group relative w-full flex items-center rounded-2xl transition-all duration-200 cursor-pointer ${
+                          className={`group relative w-full flex items-center rounded-xl transition-all duration-150 cursor-pointer ${
                             sidebarCollapsed
-                              ? 'p-2 justify-center'
-                              : 'px-2.5 py-1.5 justify-between'
+                              ? 'h-9 justify-center'
+                              : 'h-9 px-2.5 justify-between'
                           } ${
                             item.disabled
                               ? 'opacity-30 cursor-not-allowed'
                               : isActive
-                              ? 'bg-white/95 dark:bg-[#120406] text-slate-900 dark:text-white shadow-[0_8px_25px_-4px_rgba(127,22,37,0.35)] border border-[#7F1625]/50 font-extrabold'
-                              : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-white/90 dark:hover:bg-slate-800/80 hover:shadow-[0_12px_30px_-5px_rgba(0,0,0,0.12)] dark:hover:shadow-[0_12px_30px_-5px_rgba(0,0,0,0.6)] hover:-translate-y-1 hover:scale-[1.02]'
+                              ? 'bg-indigo-50/90 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-bold border border-indigo-200/60 dark:border-indigo-800/50 shadow-2xs'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/70 dark:hover:bg-slate-800/50 font-medium'
                           }`}
                         >
-                          {/* Active Neon Laser Indicator */}
+                          {/* Active Accent Bar */}
                           {!sidebarCollapsed && isActive && (
-                            <span className="absolute start-1 top-2 bottom-2 w-1.5 rounded-full bg-[var(--brand-primary)] shadow-[0_0_12px_var(--brand-primary)]" />
+                            <span className="absolute start-0 top-2 bottom-2 w-1 rounded-e-full bg-indigo-600 dark:bg-indigo-400" />
                           )}
 
-                          <div className={`flex items-center gap-3 ${sidebarCollapsed ? 'justify-center' : 'ps-1.5'}`}>
-                            {/* Jewel Icon Pod with Specular Shine and Glow */}
+                          <div className={`flex items-center gap-2.5 ${sidebarCollapsed ? 'justify-center' : 'ps-1'}`}>
+                            {/* Icon */}
                             <div
-                              style={{ '--gem-shadow': item.colorShadow } as React.CSSProperties}
-                              className={`gem-pod w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 group-hover:scale-115 ${
+                              className={`w-5 h-5 flex items-center justify-center shrink-0 transition-colors ${
                                 isActive
-                                  ? `${item.colorGradient} text-white shadow-[0_4px_18px_var(--gem-shadow)] ring-2 ring-white/50 dark:ring-white/20`
-                                  : `${item.colorBg} group-hover:${item.colorGradient} group-hover:text-white group-hover:shadow-[0_8px_25px_var(--gem-shadow)] group-hover:ring-2 group-hover:ring-white/50`
+                                  ? 'text-indigo-600 dark:text-indigo-400'
+                                  : 'text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200'
                               }`}
                             >
-                              <div className="relative z-10 transition-transform group-hover:rotate-6">
-                                {item.icon}
-                              </div>
+                              {item.icon}
                             </div>
 
                             {/* Label */}
                             {!sidebarCollapsed && (
-                              <span className="text-xs truncate font-semibold group-hover:font-bold transition-all">
+                              <span className="text-xs truncate transition-colors">
                                 {item.label}
                               </span>
                             )}
@@ -699,14 +744,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
                           {/* Badge when Expanded */}
                           {!sidebarCollapsed && item.badge && (
-                            <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-mono shrink-0 shadow-2xs">
+                            <span
+                              className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md ${
+                                isActive
+                                  ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+                                  : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                              }`}
+                            >
                               {item.badge}
                             </span>
                           )}
 
-                          {/* Glowing Pip when Collapsed & has Badge */}
+                          {/* Dot when Collapsed & has Badge */}
                           {sidebarCollapsed && item.badge && (
-                            <span className="absolute top-1.5 end-1.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900 shadow-[0_0_8px_#10b981]" />
+                            <span className="absolute top-1.5 end-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900" />
                           )}
                         </button>
                       );
@@ -717,33 +768,31 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             </nav>
           </div>
 
-          {/* ───── CoreUI Telemetry Footer ───── */}
-          <div className="pt-3 border-t border-slate-200/50 dark:border-slate-800">
+          {/* ───── Sleek Sidebar Footer ───── */}
+          <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
             {!sidebarCollapsed ? (
-              <div className="space-y-2">
-                {/* Status Telemetry Pill */}
-                <div className="flex items-center justify-between px-3 py-2 rounded-2xl glass-panel text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                  <span className="font-mono text-[10px]">ENGINE 100%</span>
-                  <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 text-[10px] font-black font-mono">
-                    <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-80" />
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500 shadow-[0_0_8px_#10b981]" />
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between px-2.5 py-1 text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                  <span>{isAr ? 'حالة النظام' : 'SYSTEM'}</span>
+                  <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-bold">
+                    <span className="relative flex h-1.5 w-1.5">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                      <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
                     </span>
-                    <span>ONLINE</span>
+                    <span>{isAr ? 'متصل' : 'ONLINE'}</span>
                   </span>
                 </div>
 
-                {/* Quick Glass Action Buttons */}
-                <div className="flex items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1">
                   {onSwitchToPublic && (
                     <button
                       type="button"
                       onClick={onSwitchToPublic}
-                      className="flex-1 py-2 px-2.5 rounded-xl glass-panel text-slate-700 hover:text-slate-950 dark:hover:text-white text-[11px] font-extrabold hover:shadow-[0_4px_16px_rgba(59,130,246,0.3)] hover:-translate-y-0.5 transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="flex-1 py-1.5 px-2 rounded-xl text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                       title={isAr ? 'الموقع العام' : 'Public Site'}
                     >
-                      <Globe className="w-3.5 h-3.5 text-blue-500" />
-                      <span>{isAr ? 'الموقع' : 'Public'}</span>
+                      <Globe className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{isAr ? 'الموقع' : 'Site'}</span>
                     </button>
                   )}
 
@@ -751,7 +800,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsLogoutModalOpen(true)}
-                      className="py-2 px-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/25 text-[11px] font-extrabold hover:shadow-[0_4px_16px_rgba(244,63,94,0.35)] hover:-translate-y-0.5 transition-all duration-200 flex items-center justify-center gap-1 cursor-pointer"
+                      className="py-1.5 px-2.5 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-[11px] font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer"
                       title={isAr ? 'تسجيل الخروج' : 'Sign Out'}
                     >
                       <LogOut className="w-3.5 h-3.5" />
@@ -761,19 +810,19 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="flex flex-col items-center gap-2">
-                <span className="relative flex h-2.5 w-2.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-80" />
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 shadow-[0_0_10px_#10b981]" />
+              <div className="flex flex-col items-center gap-2 py-1">
+                <span className="relative flex h-2 w-2" title={isAr ? 'النظام متصل' : 'Online'}>
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500 shadow-[0_0_8px_#10b981]" />
                 </span>
                 {onLogout && (
                   <button
                     type="button"
                     onClick={() => setIsLogoutModalOpen(true)}
-                    className="h-10 w-10 rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 hover:bg-rose-600 hover:text-white shadow-2xs hover:shadow-[0_6px_20px_rgba(244,63,94,0.45)] hover:-translate-y-1 transition-all duration-200 flex items-center justify-center cursor-pointer"
+                    className="h-8 w-8 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors flex items-center justify-center cursor-pointer"
                     title={isAr ? 'تسجيل الخروج' : 'Sign Out'}
                   >
-                    <LogOut className="w-4 h-4" />
+                    <LogOut className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
@@ -782,7 +831,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         </aside>
 
         {/* ───── Main Content Area ───── */}
-        <main className="flex-1 h-full min-w-0 max-w-full w-full overflow-y-auto overflow-x-hidden p-3.5 sm:p-6 lg:p-8 bg-slate-50/70 dark:bg-[#000000]">
+        <main className="flex-1 h-full min-w-0 max-w-full w-full overflow-y-auto overflow-x-hidden p-3.5 sm:p-6 lg:p-8 bg-slate-50/70 dark:bg-[var(--bg-app)]">
           <div className="max-w-7xl mx-auto space-y-6 w-full min-w-0">{children}</div>
         </main>
       </div>

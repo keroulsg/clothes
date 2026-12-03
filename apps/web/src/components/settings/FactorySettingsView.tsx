@@ -1,3 +1,4 @@
+import { getBackupDisplay } from '../../utils/backupDisplay';
 import React, { useState, useEffect } from 'react';
 import {
   Building2,
@@ -1078,7 +1079,7 @@ export const FactorySettingsView: React.FC<FactorySettingsViewProps> = ({
                 <h4 className="text-sm font-black text-white flex items-center gap-2">
                   <span>{isAr ? 'إدارة النسخ الاحتياطي وأمان البيانات الصناعية' : 'Disaster Recovery & Database Backup'}</span>
                   <span className="text-[10px] px-2.5 py-0.5 rounded-full font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                    {isAr ? 'مشفر ومؤمن AES-256' : 'AES-256 Audited'}
+                    {isAr ? 'نسخ احتياطي' : 'Backup'}
                   </span>
                 </h4>
                 <p className="text-xs text-slate-300 mt-0.5">
@@ -1113,10 +1114,10 @@ export const FactorySettingsView: React.FC<FactorySettingsViewProps> = ({
                 <span>{isAr ? 'محرك قاعدة البيانات' : 'Database Driver'}</span>
               </div>
               <div className="font-mono font-bold text-slate-900 dark:text-white uppercase text-sm">
-                {backupStatus?.driver ? `${backupStatus.driver} Engine` : 'SQLite 3 (WAL)'}
+                {backupStatus?.driver ? `${backupStatus.driver}` : '—'}
               </div>
               <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold block mt-0.5">
-                {isAr ? 'عالي السرعة ومحصن صناعياً' : 'High Performance'}
+                {isAr ? 'المحرك الحالي' : 'Current engine'}
               </span>
             </div>
 
@@ -1126,7 +1127,7 @@ export const FactorySettingsView: React.FC<FactorySettingsViewProps> = ({
                 <span>{isAr ? 'حجم البيانات النشط' : 'Current DB Size'}</span>
               </div>
               <div className="font-mono font-bold text-slate-900 dark:text-white text-sm">
-                {backupStatus?.size_human || '3.23 MB'}
+                {backupStatus?.size_human ?? '—'}
               </div>
               <span className="text-[10px] text-slate-400 block mt-0.5">
                 {isAr ? 'يشمل الأرشفة والمرفقات' : 'Compacted storage'}
@@ -1139,7 +1140,7 @@ export const FactorySettingsView: React.FC<FactorySettingsViewProps> = ({
                 <span>{isAr ? 'السجلات المحمية' : 'Protected Records'}</span>
               </div>
               <div className="font-mono font-bold text-slate-900 dark:text-white text-sm">
-                {backupStatus?.records_summary?.total_records ? `${backupStatus.records_summary.total_records.toLocaleString()}+` : '3,800+'} {isAr ? 'سجل' : 'rows'}
+                {backupStatus?.records_summary ? backupStatus.records_summary.total_records.toLocaleString() : '—'} {isAr ? 'سجل' : 'rows'}
               </div>
               <span className="text-[10px] text-slate-400 block mt-0.5">
                 {isAr ? 'قيود + أوامر قص + مبيعات' : 'Journals, BOMs & Orders'}
@@ -1149,14 +1150,23 @@ export const FactorySettingsView: React.FC<FactorySettingsViewProps> = ({
             <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60">
               <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mb-1">
                 <ShieldCheck className="w-3.5 h-3.5 text-teal-500" />
-                <span>{isAr ? 'حالة التكامل والفحص' : 'Integrity Audit'}</span>
+                <span>{isAr ? 'آخر نسخة احتياطية' : 'Last backup'}</span>
               </div>
-              <div className="font-bold text-emerald-600 dark:text-emerald-400 text-sm">
-                {isAr ? 'سليمة 100% ومطابقة' : '100% Verified'}
-              </div>
-              <span className="text-[10px] text-slate-400 block mt-0.5 font-mono">
-                {backupStatus?.latest_backup_date ? `${backupStatus.latest_backup_date.slice(0, 16)}` : 'Live Synced'}
-              </span>
+              {(() => {
+                const info = getBackupDisplay(backupStatus?.latest_backup_date);
+                return (
+                  <>
+                    <div className={`font-bold text-sm ${info.hasBackup ? 'text-slate-900 dark:text-white' : 'text-amber-600 dark:text-amber-400'}`}>
+                      {info.hasBackup ? info.label : (isAr ? 'لا توجد نسخة احتياطية بعد' : 'No backup yet')}
+                    </div>
+                    <span className="text-[10px] text-slate-400 block mt-0.5">
+                      {info.hasBackup
+                        ? (isAr ? 'لم يتم فحص سلامة النسخة آليا هنا' : 'Integrity is not verified here')
+                        : (isAr ? 'نزّل نسخة أو فعّل الجدولة الليلية' : 'Download one or enable the nightly schedule')}
+                    </span>
+                  </>
+                );
+              })()}
             </div>
           </div>
         </Card>

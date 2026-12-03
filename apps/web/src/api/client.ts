@@ -409,7 +409,8 @@ class ApiClient {
       driver: string;
       size_bytes: number;
       size_human: string;
-      latest_backup_date: string;
+      latest_backup_date: string | null;
+      has_backup?: boolean;
       records_summary: {
         journals: number;
         cutting_orders: number;

@@ -735,7 +735,10 @@ class TenantController extends Controller
         $backupDir = storage_path('app/private/backups/database');
         $latestBackupDate = null;
         if (is_dir($backupDir)) {
-            $files = glob("{$backupDir}/*.{sqlite,sql,gz}", GLOB_BRACE);
+            $files = array_values(array_filter(
+                glob("{$backupDir}/*") ?: [],
+                fn ($f) => is_file($f) && preg_match('/\.(sqlite|sql|gz)$/', $f)
+            ));
             if (!empty($files)) {
                 usort($files, fn($a, $b) => filemtime($b) - filemtime($a));
                 $latestBackupDate = date('Y-m-d H:i:s', filemtime($files[0]));
@@ -747,7 +750,8 @@ class TenantController extends Controller
             'driver' => $connection,
             'size_bytes' => $sizeBytes,
             'size_human' => $sizeHuman,
-            'latest_backup_date' => $latestBackupDate ?? date('Y-m-d H:i:s'),
+            'latest_backup_date' => $latestBackupDate,
+            'has_backup' => $latestBackupDate !== null,
             'records_summary' => [
                 'journals' => $journalsCount,
                 'cutting_orders' => $cuttingCount,
@@ -759,7 +763,7 @@ class TenantController extends Controller
                 'name' => $tenant?->name ?? 'مصنع البطل الروماني',
                 'subdomain' => $tenant?->subdomain ?? 'albatal',
             ],
-            'integrity_status' => 'SECURE_AND_VERIFIED',
+            'integrity_status' => $latestBackupDate !== null ? 'BACKUP_PRESENT' : 'NO_BACKUP',
         ]);
     }
 

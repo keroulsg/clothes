@@ -173,5 +173,8 @@ jobs:
       - name: Install NPM Dependencies
         run: npm ci
 
+      - name: Frontend unit tests
+        run: npm test
+
       - name: Typecheck and Build Frontend
         run: npm run build

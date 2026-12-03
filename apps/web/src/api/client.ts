@@ -34,8 +34,10 @@ export interface ApiTenant {
 
 export interface LoginResponse {
   message: string;
-  access_token: string;
-  token_type: string;
+  /** Always null for web logins: the session lives in an httpOnly cookie the page cannot read. */
+  access_token?: string | null;
+  token_type?: string | null;
+  auth_mode?: 'cookie' | 'bearer';
   user: ApiUser;
   tenant: ApiTenant;
 }
@@ -85,7 +87,8 @@ export class ApiError extends Error {
 
 class ApiClient {
   private baseUrl: string;
-  private token: string | null = null;
+  /** Non-secret flag: the web session cookie (httpOnly) was issued. The credential itself is never readable from JS. */
+  private sessionActive = false;
   private currentTenantId: string | null = null;
   private onUnauthorizedCallback?: () => void;
 
@@ -96,11 +99,14 @@ class ApiClient {
 
   private loadPersistedAuth(): void {
     try {
-      this.token = localStorage.getItem('garmentos_auth_token');
+      // Tokens used to live in localStorage (readable by any injected script). Purge them: those users sign in once more.
+      localStorage.removeItem('garmentos_auth_token');
+      localStorage.removeItem('garmentos_token');
+      this.sessionActive = localStorage.getItem('garmentos_session_active') === '1';
       this.currentTenantId = localStorage.getItem('garmentos_tenant_id');
     } catch {
       // In private browsing mode or restrictive storage environments
-      this.token = null;
+      this.sessionActive = false;
       this.currentTenantId = null;
     }
   }
@@ -109,11 +115,11 @@ class ApiClient {
     this.onUnauthorizedCallback = callback;
   }
 
-  public setAuth(token: string, tenantId?: string | null): void {
-    this.token = token;
+  public setAuth(tenantId?: string | null): void {
+    this.sessionActive = true;
     this.currentTenantId = tenantId || null;
     try {
-      localStorage.setItem('garmentos_auth_token', token);
+      localStorage.setItem('garmentos_session_active', '1');
       if (tenantId) {
         localStorage.setItem('garmentos_tenant_id', tenantId);
       } else {
@@ -125,9 +131,10 @@ class ApiClient {
   }
 
   public clearAuth(): void {
-    this.token = null;
+    this.sessionActive = false;
     this.currentTenantId = null;
     try {
+      localStorage.removeItem('garmentos_session_active');
       localStorage.removeItem('garmentos_auth_token');
       localStorage.removeItem('garmentos_tenant_id');
       localStorage.removeItem('garmentos_user_profile');
@@ -138,11 +145,34 @@ class ApiClient {
   }
 
   public isAuthenticated(): boolean {
-    return !!this.token;
+    return this.sessionActive;
   }
 
-  public getToken(): string | null {
-    return this.token;
+  private readCookie(name: string): string | null {
+    const match = document.cookie.split('; ').find((c) => c.startsWith(`${name}=`));
+    return match ? decodeURIComponent(match.slice(name.length + 1)) : null;
+  }
+
+  /** Ask the API to set the XSRF-TOKEN cookie (needed before the first state-changing request). */
+  private async ensureCsrfCookie(force = false): Promise<void> {
+    if (!force && this.readCookie('XSRF-TOKEN')) return;
+    try {
+      await fetch(`${this.baseUrl}/auth/csrf-cookie`, { credentials: 'include', headers: { Accept: 'application/json' } });
+    } catch {
+      // network errors surface on the real request
+    }
+  }
+
+  /** The API must answer web logins with a cookie session. Anything else means the site domain is not in SANCTUM_STATEFUL_DOMAINS. */
+  private requireCookieSession(res: { auth_mode?: string }): void {
+    if (res.auth_mode !== 'cookie') {
+      this.clearAuth();
+      throw new ApiError(
+        'تعذر إنشاء جلسة آمنة: دومين الموقع غير مضاف في إعدادات SANCTUM_STATEFUL_DOMAINS على السيرفر.',
+        500,
+        'SessionNotCookie'
+      );
+    }
   }
 
   public getTenantId(): string | null {
@@ -161,8 +191,12 @@ class ApiClient {
       headers['Content-Type'] = 'application/json';
     }
 
-    if (this.token) {
-      headers['Authorization'] = `Bearer ${this.token}`;
+    const method = (options.method || 'GET').toUpperCase();
+    const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+    if (isMutation) {
+      await this.ensureCsrfCookie();
+      const xsrf = this.readCookie('XSRF-TOKEN');
+      if (xsrf) headers['X-XSRF-TOKEN'] = xsrf;
     }
 
     if (this.currentTenantId && !headers['X-Tenant-ID']) {
@@ -174,7 +208,15 @@ class ApiClient {
       response = await fetch(url, {
         ...options,
         headers,
+        credentials: 'include',
       });
+      if (response.status === 419 && isMutation) {
+        // XSRF cookie expired or missing: refresh it and retry once
+        await this.ensureCsrfCookie(true);
+        const fresh = this.readCookie('XSRF-TOKEN');
+        if (fresh) headers['X-XSRF-TOKEN'] = fresh;
+        response = await fetch(url, { ...options, headers, credentials: 'include' });
+      }
     } catch (networkError) {
       throw new ApiError(
         'تعذر الاتصال بخادم GarmentOS Cloud. يرجى التحقق من اتصال الإنترنت أو حالة الخادم.',
@@ -212,13 +254,10 @@ class ApiClient {
   public async downloadFile(endpoint: string, defaultFilename: string): Promise<void> {
     const url = endpoint.startsWith('http') ? endpoint : `${this.baseUrl}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
     const headers: Record<string, string> = {};
-    if (this.token) {
-      headers['Authorization'] = `Bearer ${this.token}`;
-    }
     if (this.currentTenantId) {
       headers['X-Tenant-ID'] = this.currentTenantId;
     }
-    const response = await fetch(url, { headers });
+    const response = await fetch(url, { headers, credentials: 'include' });
     if (!response.ok) {
       throw new ApiError('فشل تنزيل التقرير المالي من الخادم', response.status, 'DownloadError');
     }
@@ -241,8 +280,9 @@ class ApiClient {
         body: JSON.stringify(credentials),
       });
 
-      if (res.access_token) {
-        this.setAuth(res.access_token, res.tenant?.id || null);
+      {
+        this.requireCookieSession(res);
+        this.setAuth(res.tenant?.id || null);
         try {
           localStorage.setItem('garmentos_user_profile', JSON.stringify(res.user));
           if (res.tenant) {
@@ -256,8 +296,8 @@ class ApiClient {
       return res;
     },
 
-    setSession: (token: string, user: any, tenant: any): void => {
-      this.setAuth(token, tenant?.id || null);
+    setSession: (user: any, tenant: any): void => {
+      this.setAuth(tenant?.id || null);
       try {
         localStorage.setItem('garmentos_user_profile', JSON.stringify(user));
         if (tenant) {
@@ -299,8 +339,9 @@ class ApiClient {
         body: JSON.stringify(payload),
       });
 
-      if (res.access_token && res.tenant?.id) {
-        this.setAuth(res.access_token, res.tenant.id);
+      if (res.tenant?.id) {
+        this.requireCookieSession(res);
+        this.setAuth(res.tenant.id);
         try {
           localStorage.setItem('garmentos_user_profile', JSON.stringify(res.user));
           localStorage.setItem('garmentos_tenant_profile', JSON.stringify(res.tenant));
@@ -325,8 +366,9 @@ class ApiClient {
         body: JSON.stringify(payload),
       });
 
-      if (res.access_token && res.tenant?.id) {
-        this.setAuth(res.access_token, res.tenant.id);
+      if (res.tenant?.id) {
+        this.requireCookieSession(res);
+        this.setAuth(res.tenant.id);
         try {
           localStorage.setItem('garmentos_user_profile', JSON.stringify(res.user));
           localStorage.setItem('garmentos_tenant_profile', JSON.stringify(res.tenant));
@@ -428,11 +470,10 @@ class ApiClient {
     },
 
     downloadBackup: async (): Promise<void> => {
-      const token = this.token || localStorage.getItem('garmentos_token');
       const tenantId = localStorage.getItem('garmentos_tenant_id') || '';
       const response = await fetch(`${this.baseUrl}/tenant/backup/download`, {
+        credentials: 'include',
         headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(tenantId ? { 'X-Tenant-ID': tenantId } : {}),
         },
       });
@@ -1496,7 +1537,7 @@ class ApiClient {
       });
     },
 
-    impersonateTenant: async (id: string): Promise<{ access_token: string; user: any; tenant: any; message: string }> => {
+    impersonateTenant: async (id: string): Promise<{ access_token?: string | null; auth_mode?: string; user: any; tenant: any; message: string }> => {
       return this.request(`/platform-admin/tenants/${id}/impersonate`, {
         method: 'POST',
       });
@@ -2662,11 +2703,10 @@ class ApiClient {
     },
     downloadRfqAttachment: async (rfqId: string, attachmentId: string): Promise<Blob> => {
       const headers: HeadersInit = { Accept: 'application/octet-stream' };
-      if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
 
       const response = await fetch(
         `${this.baseUrl}/waslat-worsh/rfqs/${rfqId}/attachments/${attachmentId}`,
-        { headers }
+        { headers, credentials: 'include' }
       );
 
       if (!response.ok) {
@@ -2694,8 +2734,7 @@ class ApiClient {
     },
     downloadCommissionReceipt: async (id: string): Promise<Blob> => {
       const headers: HeadersInit = { Accept: 'application/octet-stream' };
-      if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
-      const response = await fetch(`${this.baseUrl}/waslat-worsh/commissions/${id}/receipt`, { headers });
+      const response = await fetch(`${this.baseUrl}/waslat-worsh/commissions/${id}/receipt`, { headers, credentials: 'include' });
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         throw new Error(errorData.message || 'فشل تحميل ملف الإيصال');
@@ -2729,11 +2768,10 @@ class ApiClient {
       });
     },
     getReceiptBlobUrl: async (id: string): Promise<string> => {
-      const token = this.token;
       const headers: HeadersInit = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
       const res = await fetch(`${this.baseUrl}/platform-admin/subscription-requests/${id}/receipt`, {
         headers,
+        credentials: 'include',
       });
       if (!res.ok) {
         throw new Error('فشل تحميل ملف الإيصال');
@@ -2821,8 +2859,7 @@ class ApiClient {
     },
     getAdminCommissionReceiptBlobUrl: async (id: string): Promise<string> => {
       const headers: HeadersInit = {};
-      if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
-      const res = await fetch(`${this.baseUrl}/platform-admin/marketplace-commissions/${id}/receipt`, { headers });
+      const res = await fetch(`${this.baseUrl}/platform-admin/marketplace-commissions/${id}/receipt`, { headers, credentials: 'include' });
       if (!res.ok) {
         throw new Error('فشل تحميل ملف إيصال العمولة');
       }

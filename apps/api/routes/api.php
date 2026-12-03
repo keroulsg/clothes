@@ -19,6 +19,8 @@ Route::prefix('v1')->group(function () {
     Route::get('/health/readiness', [\App\Http\Controllers\Api\HealthController::class, 'readiness']);
 
     // المصادقة والتسجيل مع الحماية من الهجمات بالتخمين (Rate Limiting)
+    // يضبط كوكي XSRF-TOKEN لواجهة الويب قبل أول طلب تعديل (الكوكي تُضاف تلقائياً للطلبات الـ stateful).
+    Route::get('/auth/csrf-cookie', fn () => response()->noContent());
     Route::post('/auth/register-company', [TenantController::class, 'register'])->middleware('throttle:auth');
     Route::post('/auth/register-requester', [TenantController::class, 'registerRequester'])->middleware('throttle:auth');
     Route::post('/auth/login', [TenantController::class, 'login'])->middleware('throttle:auth');

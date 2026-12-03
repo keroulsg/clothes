@@ -152,7 +152,7 @@ class TenantController extends Controller
             ]);
 
             // إصدار رمز المصادقة Sanctum Token
-            $token = $user->createToken('auth-token')->plainTextToken;
+            $auth = \App\Support\WebSessionAuth::establish($request, $user);
 
             $plan = \App\Models\SubscriptionPlan::where('code', $planTier)->first();
             $planPrice = $plan ? (float) $plan->monthly_price : match($planTier) {
@@ -168,9 +168,10 @@ class TenantController extends Controller
                 'message' => $isWaslatWorsh
                     ? 'تم إنشاء حساب وصلة ورش بنجاح وهو بانتظار سداد وتأكيد الباقة عبر إنستاباي أو التحويل البنكي.'
                     : 'تم إنشاء حساب المصنع بنجاح وهو بانتظار سداد وتأكيد الاشتراك عبر إنستاباي.',
-                'token' => $token,
-                'access_token' => $token,
-                'token_type' => 'Bearer',
+                'token' => $auth['token'],
+                'access_token' => $auth['access_token'],
+                'token_type' => $auth['token_type'],
+                'auth_mode' => $auth['auth_mode'],
                 'tenant' => [
                     'id' => $tenant->id,
                     'code' => $tenant->code,
@@ -232,7 +233,7 @@ class TenantController extends Controller
             'plan_code' => 'nullable|string|max:64',
         ]);
 
-        return DB::transaction(function () use ($validated) {
+        return DB::transaction(function () use ($validated, $request) {
             $planCode = $validated['plan_code'] ?? $validated['plan_tier'] ?? 'ww_starter_5';
             $plan = \App\Models\SubscriptionPlan::where('code', $planCode)->first();
             $planPrice = $plan ? (float) $plan->monthly_price : match($planCode) {
@@ -294,13 +295,14 @@ class TenantController extends Controller
                 'consumed_rfq_count' => 0,
             ]);
 
-            $token = $user->createToken('auth-token')->plainTextToken;
+            $auth = \App\Support\WebSessionAuth::establish($request, $user);
 
             return response()->json([
                 'message' => 'تم إنشاء حساب طالب الخدمة في وصلة ورش بنجاح وهو بانتظار سداد وتأكيد الباقة عبر إنستاباي أو التحويل البنكي.',
-                'token' => $token,
-                'access_token' => $token,
-                'token_type' => 'Bearer',
+                'token' => $auth['token'],
+                'access_token' => $auth['access_token'],
+                'token_type' => $auth['token_type'],
+                'auth_mode' => $auth['auth_mode'],
                 'tenant' => [
                     'id' => $tenant->id,
                     'code' => $tenant->code,
@@ -394,12 +396,13 @@ class TenantController extends Controller
             }
         }
 
-        $token = $user->createToken('auth-token')->plainTextToken;
+        $auth = \App\Support\WebSessionAuth::establish($request, $user);
 
         return response()->json([
             'message' => 'تم تسجيل الدخول بنجاح.',
-            'access_token' => $token,
-            'token_type' => 'Bearer',
+            'access_token' => $auth['access_token'],
+            'token_type' => $auth['token_type'],
+            'auth_mode' => $auth['auth_mode'],
             'user' => [
                 'id' => $user->id,
                 'name' => $user->name,
@@ -426,10 +429,7 @@ class TenantController extends Controller
      */
     public function logout(Request $request): JsonResponse
     {
-        $user = $request->user();
-        if ($user && $user->currentAccessToken()) {
-            $user->currentAccessToken()->delete();
-        }
+        \App\Support\WebSessionAuth::terminate($request);
 
         return response()->json([
             'message' => 'تم تسجيل الخروج بنجاح وإلغاء رمز الدخول.',

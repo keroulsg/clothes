@@ -255,8 +255,8 @@ export const CookiesPage: React.FC<LegalPageProps> = ({ lang }) => {
             </h2>
             <p>
               {isAr
-                ? 'تستخدم المنظومة تقنية `localStorage` لتخزين الرموز الأمنية المعتمدة (`garmentos_auth_token`) ومعرّف المستأجر الحالي لتأكيد الصلاحيات وحماية الجلسة من التزييف، بالإضافة لحفظ خيارات الواجهة مثل الوضع الداكن واللغة وحالة طي القائمة الجانبية.'
-                : 'The system uses `localStorage` strictly for active authentication tokens (`garmentos_auth_token`), current tenant identity, and UI preferences including dark mode, language, and sidebar collapse state.'}
+                ? 'تستخدم المنظومة كوكي جلسة آمنة (`httpOnly`) لا يمكن قراءتها من الصفحة للحفاظ على تسجيل الدخول، وتستخدم `localStorage` لمعرّف المستأجر الحالي وخيارات الواجهة مثل الوضع الداكن واللغة وحالة طي القائمة الجانبية.'
+                : 'The system keeps you signed in with a secure `httpOnly` session cookie that page scripts cannot read, and uses `localStorage` only for the current tenant identity and UI preferences including dark mode, language, and sidebar collapse state.'}
             </p>
           </section>
 

@@ -26,6 +26,10 @@ return Application::configure(basePath: dirname(__DIR__))
                 | Request::HEADER_X_FORWARDED_PROTO
         );
 
+        // مصادقة الويب بكوكي httpOnly: تُفعَّل فقط لطلبات الدومينات في SANCTUM_STATEFUL_DOMAINS،
+        // وأي عميل آخر (موبايل/API) يظل على Bearer token.
+        $middleware->statefulApi();
+
         $middleware->append(\App\Http\Middleware\AssignCorrelationId::class);
 
         $middleware->alias([

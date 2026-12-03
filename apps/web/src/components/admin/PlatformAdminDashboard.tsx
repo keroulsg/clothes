@@ -775,10 +775,10 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
     setImpersonatingTenantId(tenant.id);
     try {
       const res = await api.platformAdmin.impersonateTenant(tenant.id);
-      if (res.access_token) {
-        api.auth.setSession(res.access_token, res.user, res.tenant);
+      if (res.auth_mode === 'cookie') {
+        api.auth.setSession(res.user, res.tenant);
         if (onImpersonateTenant) {
-          onImpersonateTenant(res.tenant, res.access_token, res.user);
+          onImpersonateTenant(res.tenant, '', res.user);
         } else if (onSwitchToTenantApp) {
           onSwitchToTenantApp();
         } else {

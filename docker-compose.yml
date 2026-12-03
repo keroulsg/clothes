@@ -75,6 +75,7 @@ services:
       QUEUE_CONNECTION: redis
       CACHE_STORE: redis
       SESSION_DRIVER: redis
+      SESSION_SECURE_COOKIE: "${SESSION_SECURE_COOKIE:-true}"
       FILESYSTEM_DISK: local
       RUN_MIGRATIONS: "${RUN_MIGRATIONS:-true}"
     volumes:

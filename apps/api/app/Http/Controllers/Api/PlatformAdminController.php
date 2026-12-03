@@ -411,12 +411,13 @@ class PlatformAdminController extends Controller
         }
 
         // Store impersonation metadata in token name
-        $token = $user->createToken('admin-impersonate')->plainTextToken;
+        $auth = \App\Support\WebSessionAuth::establish($request, $user, 'admin-impersonate');
 
         return response()->json([
             'message' => 'تم الانتقال لواجهة المصنع بنجاح.',
-            'access_token' => $token,
-            'token_type' => 'Bearer',
+            'access_token' => $auth['access_token'],
+            'token_type' => $auth['token_type'],
+            'auth_mode' => $auth['auth_mode'],
             'user' => [
                 'id' => $user->id,
                 'name' => $user->name,

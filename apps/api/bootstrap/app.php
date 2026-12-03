@@ -48,10 +48,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // عدم تسريب تفاصيل الاستثناءات غير المتوقعة (SQL، مسارات الملفات) في استجابات الـ API
         $exceptions->render(function (\Throwable $e, Request $request) {
             if (!config('app.debug') && ($request->is('api/*') || $request->expectsJson())) {
+                // HttpResponseException تغلّف استجابة جاهزة (مثل 429 من حدود الطلبات
+                // المخصصة) — تُمرَّر لمعالج Laravel ليُخرج استجابتها كما هي.
                 $handled = $e instanceof \Illuminate\Validation\ValidationException
                     || $e instanceof \Illuminate\Auth\AuthenticationException
                     || $e instanceof \Illuminate\Auth\Access\AuthorizationException
                     || $e instanceof \Illuminate\Database\Eloquent\ModelNotFoundException
+                    || $e instanceof \Illuminate\Http\Exceptions\HttpResponseException
                     || $e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
                 if (!$handled) {

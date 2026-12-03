@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Mail\PasswordResetCodeMail;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -10,6 +11,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
@@ -56,6 +58,16 @@ class AuthController extends Controller
                 'created_at' => Carbon::now(),
             ]
         );
+
+        // إرسال الرمز بالبريد — من دونه لا تكتمل استعادة كلمة المرور إطلاقاً.
+        // فشل الإرسال يُسجَّل ولا يُسرَّب للعميل حتى لا تنعرف حالة الحساب من الاستجابة.
+        try {
+            Mail::to($email)->send(new PasswordResetCodeMail($token));
+        } catch (\Throwable $e) {
+            Log::error("Failed to send password reset email to [{$email}]: " . $e->getMessage(), [
+                'exception' => get_class($e),
+            ]);
+        }
 
         Log::info("Password reset requested for [{$email}]. Token generated.");
 

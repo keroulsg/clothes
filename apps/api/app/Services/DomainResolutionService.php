@@ -114,8 +114,10 @@ class DomainResolutionService
                       ->orWhereRaw('LOWER(code) = ?', [$lowerIdentifier])
                       ->orWhereRaw('LOWER(subdomain) = ?', [$lowerIdentifier])
                       ->orWhereRaw('LOWER(name) = ?', [$lowerIdentifier])
-                      ->orWhereRaw('LOWER(REPLACE(name, " ", "-")) = ?', [$lowerIdentifier])
-                      ->orWhereRaw('LOWER(REPLACE(name, " ", "")) = ?', [$lowerIdentifier]);
+                      // ملاحظة: علامات الاقتباس المفردة هنا مقصودة — PostgreSQL يعتبر
+                      // علامات الاقتباس المزدوجة معرّفات أعمدة وليست نصوصاً، فيفشل الاستعلام عليه.
+                      ->orWhereRaw("LOWER(REPLACE(name, ' ', '-')) = ?", [$lowerIdentifier])
+                      ->orWhereRaw("LOWER(REPLACE(name, ' ', '')) = ?", [$lowerIdentifier]);
                 })
                 ->first();
 
@@ -123,19 +125,8 @@ class DomainResolutionService
                 return $tenant;
             }
 
-            // دعم المعرف التجريبي المعياري للمصنع لعرض الديمو والمعاينة المباشرة
-            if (in_array($lowerIdentifier, ['msnaa-aldlta-llmlabs-algahz-429', 'delta-store', 'delta', 'nile-store', 'default'], true)) {
-                $demoTenant = Tenant::withoutGlobalScopes()
-                    ->where('subdomain', 'qa-delta')
-                    ->orWhere('code', 'QA-EG902')
-                    ->orWhere('plan_tier', 'enterprise')
-                    ->first()
-                    ?: Tenant::withoutGlobalScopes()->where('status', 'active')->first();
-
-                if ($demoTenant) {
-                    return $demoTenant;
-                }
-            }
+            // لا يوجد أي معرّف تجريبي بديل: slug غير معروف يعني عدم وجود متجر،
+            // حتى لا يظهر متجر شركة ما لزائر كان يقصد شركة أخرى.
         }
 
         // 4. لا يوجد مستأجر مطابق حتمياً — لا يوجد أي Fallback عشوائي!
